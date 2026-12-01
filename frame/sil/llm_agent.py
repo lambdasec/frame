@@ -171,6 +171,67 @@ def _context_chars(messages: List[Dict[str, Any]]) -> int:
     return sum(len(str(m.get("content") or "")) for m in messages)
 
 
+# Code, JSON and grep output run at about 2.3-2.5 characters a token; prose at about 4. Text added
+# since the last measured call is counted at this rate, which errs towards compacting early.
+CHARS_PER_TOKEN = 2.5
+WINDOW_FRACTION = 0.7       # compact when the prompt passes this share of the window (OptiQ Code)
+
+
+def _prompt_chars(messages: List[Dict[str, Any]]) -> int:
+    """Characters the endpoint tokenises for `messages`: contents plus tool-call arguments."""
+    n = _context_chars(messages)
+    for m in messages:
+        for tc in m.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            n += len(str(fn.get("name") or "")) + len(str(fn.get("arguments") or ""))
+    return n
+
+
+class _TokenGauge:
+    """The prompt's size in tokens, for an endpoint whose context window is known.
+
+    Anchored on the exact `prompt_tokens` of the last call (which counts the tool schemas and
+    the chat template too): text added since is counted at CHARS_PER_TOKEN, text removed by a
+    compaction at the anchor's own measured rate. Before the first answer it is an estimate of
+    the whole prompt, tool schemas included."""
+
+    def __init__(self, window: int, reply_tokens: int, tools: Optional[list]):
+        self.window = window
+        self.limit = max(1, window - max(0, reply_tokens))      # prompt tokens that still fit
+        self.compact_at = max(1, min(int(window * WINDOW_FRACTION), int(self.limit * 0.9)))
+        self.tool_chars = len(json.dumps(tools)) if tools else 0
+        self.anchor: Optional[tuple] = None                      # (prompt_tokens, chars then)
+
+    def note(self, last_call: Optional[Dict[str, Any]], chars: int) -> None:
+        tokens = (last_call or {}).get("prompt_tokens")
+        if isinstance(tokens, int) and tokens > 0 and (last_call or {}).get("status", "ok") == "ok":
+            self.anchor = (tokens, chars)
+
+    def chars_per_token(self) -> float:
+        if self.anchor is None:
+            return CHARS_PER_TOKEN
+        tokens, chars = self.anchor
+        return max(1.0, (chars + self.tool_chars) / tokens)
+
+    def tokens(self, chars: int) -> int:
+        if self.anchor is None:
+            return int((chars + self.tool_chars) / CHARS_PER_TOKEN)
+        tokens, then = self.anchor
+        delta = chars - then
+        rate = CHARS_PER_TOKEN if delta > 0 else self.chars_per_token()
+        return max(0, int(tokens + delta / rate))
+
+
+def _window_of(client) -> Optional[int]:
+    """The client's context window in tokens (`LLMClient.context_window`), or None."""
+    probe = getattr(client, "context_window", None)
+    try:
+        w = probe() if callable(probe) else probe
+    except Exception:          # noqa: BLE001 -- sizing must never stop an agent
+        return None
+    return int(w) if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 else None
+
+
 def _compact_messages(messages: List[Dict[str, Any]], client=None,
                       keep_recent: int = 6, target_chars: Optional[int] = None) -> List[Dict[str, Any]]:
     """Shrink a long transcript by replacing OLD tool-result content with a short placeholder,
@@ -275,8 +336,9 @@ def run_agent(messages: List[Dict[str, Any]], client, *,
     Exactly one of `finalize` (self-terminating: parse the model's no-tool-call
     output) or `check_done` (oracle-terminating: external success check, non-None
     to stop) should be supplied. When `compact_at_chars` is set, the transcript is
-    summarized down once it exceeds that many characters, so long runs stay inside
-    the context window. When `trace` (a llm_trace.TraceWriter) is given, every message
+    compacted once it exceeds that many characters; when the client knows its context window
+    (`client.context_window()`), also once the prompt passes 70% of it in tokens, so long runs
+    stay inside the window. When `trace` (a llm_trace.TraceWriter) is given, every message
     is appended and flushed to disk as it appears and every call's timing/usage is
     logged, so a stall is diagnosable and an interrupted run can resume. Returns an
     AgentResult. `dedupe_tools` is a set of (idempotent) tool names whose exact-argument
@@ -296,6 +358,9 @@ def run_agent(messages: List[Dict[str, Any]], client, *,
     bounds how often it fires; returning None accepts the answer.
     """
     seen_calls: Dict[str, int] = {}
+    window = _window_of(client) if getattr(client, "server_compacts", False) is not True else None
+    gauge = _TokenGauge(window, int(getattr(getattr(client, "config", None), "agent_max_tokens", 0) or 0),
+                        tools) if window else None
 
     def _t_msg():
         if trace is not None:
@@ -330,6 +395,44 @@ def run_agent(messages: List[Dict[str, Any]], client, *,
                              "content": (out or "")[:max_tool_output]})
             _t_msg()
 
+    def _maybe_compact() -> None:
+        # With a known context window the size is measured in tokens (the last call's exact
+        # prompt_tokens plus what was added since) and the history is compacted at 70% of the
+        # window, down to half of that: characters alone undercount code and JSON, and a 150K
+        # character budget passed a 64K-token window before it fired. Without a window the
+        # character budget decides, as before; with both, whichever is reached first.
+        nonlocal messages
+        if getattr(client, "server_compacts", False) is True:
+            return
+        size = _context_chars(messages)
+        target: Optional[int] = None               # a character target for _compact_messages
+        need = 0                                   # characters the compaction must free
+        forced = False
+        if compact_at_chars and size > compact_at_chars:
+            target, need = compact_at_chars // 2, compact_at_chars // 10
+        if gauge is not None:
+            est = gauge.tokens(_prompt_chars(messages))
+            if est > gauge.compact_at:
+                cpt = gauge.chars_per_token()
+                by_tokens = max(0, size - int((est - gauge.compact_at // 2) * cpt))
+                tenth = int(gauge.compact_at // 10 * cpt)
+                target = by_tokens if target is None else min(target, by_tokens)
+                need = tenth if not need else min(need, tenth)
+                forced = est > gauge.limit         # the next call would not fit: take any saving
+        if target is None:
+            return
+        smaller = _compact_messages(messages, client, keep_recent, target_chars=target)
+        freed = size - _context_chars(smaller)
+        if freed >= need or (forced and freed > 0):
+            messages = smaller
+
+    def _call() -> Optional[Dict[str, Any]]:
+        sent = _prompt_chars(messages) if gauge is not None else 0
+        out = client.chat_raw(messages, tools)
+        if gauge is not None and out is not None:
+            gauge.note(getattr(client, "last_call", None), sent)
+        return out
+
     if trace is not None:
         trace.start()
         if not getattr(trace, "resumed", False):   # a resumed trace already holds these
@@ -356,14 +459,9 @@ def run_agent(messages: List[Dict[str, Any]], client, *,
         # Elsewhere a compaction is rare and large: shrink to half the budget, and keep the
         # result only when it frees a tenth of the budget (a smaller saving costs more cache
         # than it saves); between compactions the history only grows.
-        size = _context_chars(messages)
-        if compact_at_chars and getattr(client, "server_compacts", False) is not True \
-                and size > compact_at_chars:
-            smaller = _compact_messages(messages, client, keep_recent, target_chars=compact_at_chars // 2)
-            if size - _context_chars(smaller) >= compact_at_chars // 10:
-                messages = smaller
+        _maybe_compact()
 
-        msg = client.chat_raw(messages, tools)
+        msg = _call()
         if msg is None:
             # Transport failure (after the client's own retries). Log the failed call so it is
             # visible in the trace -- an unlogged failure read as a hunt that found nothing.
@@ -424,7 +522,8 @@ def run_agent(messages: List[Dict[str, Any]], client, *,
         _t_msg()
         content = ""
         for _ in range(3):
-            msg = client.chat_raw(messages, tools)
+            _maybe_compact()
+            msg = _call()
             if trace is not None:
                 trace.append_call(getattr(client, "last_call", {}))
             tc = (msg or {}).get("tool_calls") or []

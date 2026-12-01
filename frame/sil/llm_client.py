@@ -68,6 +68,11 @@ class LLMConfig:
     # stable task prompt (e.g. a big handler inventory) is cached and cheap, so compact only
     # when the growing tail is genuinely large, not on the fixed prefix. ~100k tokens.
     agent_context_budget_chars: int = 400000
+    # The model's context window in tokens. 0 = ask the endpoint (GET {base_url}/models:
+    # context_window / context_length / max_context / max_model_len); when it says nothing the
+    # loop falls back to the character budget above. Known, it compacts by tokens: at 70% of
+    # the window (less the reply's max_tokens), measured from the last call's prompt_tokens.
+    context_window: int = 0
     # Retries for the agentic transport on transient network errors (flaky links).
     agent_retries: int = 5
     # After those retries, keep retrying an unreachable endpoint (network errors, HTTP 408/429/5xx)
@@ -329,6 +334,63 @@ class LLMClient:
             return data["choices"][0]["message"]["content"]
 
     _NO_TEMPERATURE: set = set()
+    # (base_url, model) -> the window the endpoint reported (None: it reported none). One probe
+    # per process: a hunt makes one client per unit.
+    _WINDOWS: Dict[Any, Optional[int]] = {}
+    _WINDOW_KEYS = ("context_window", "context_length", "max_context", "max_model_len",
+                    "max_context_length")
+
+    def context_window(self) -> Optional[int]:
+        """The model's context window in tokens, or None when unknown: `[llm] context_window`,
+        else what `GET {base_url}/models` reports for the model (vLLM, OptiQ, OpenRouter and
+        similar servers list it), asked once per endpoint and model. Never raises."""
+        fixed = int(getattr(self.config, "context_window", 0) or 0)
+        if fixed > 0:
+            return fixed
+        if self._custom_call_fn is not None or not self.config.base_url:
+            return None
+        key = (self.config.base_url, self.config.model)
+        if key not in LLMClient._WINDOWS:
+            LLMClient._WINDOWS[key] = self._probe_window()
+        return LLMClient._WINDOWS[key]
+
+    def _probe_window(self) -> Optional[int]:
+        headers = {"Accept": "application/json"}
+        if self._anthropic():
+            return None        # the Messages API compacts on the server; nothing to size here
+        if self.config.api_key and self.config.api_key.lower() not in ("none", "anything"):
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
+        try:
+            req = urllib.request.Request(f"{self.config.base_url}/models", headers=headers)
+            with urllib.request.urlopen(req, timeout=min(30, self.config.timeout)) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception:      # noqa: BLE001 -- an endpoint without /models is common
+            return None
+        return self._window_from_models(data, self.config.model)
+
+    @classmethod
+    def _window_from_models(cls, data: Any, model: str) -> Optional[int]:
+        """The window a /models answer gives `model`: its own entry's, else a top-level one,
+        else the one entry's when the server lists a single model. None when absent."""
+        def read(d: Any) -> Optional[int]:
+            if not isinstance(d, dict):
+                return None
+            for k in cls._WINDOW_KEYS:
+                v = d.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                    return int(v)
+            return read(d.get("top_provider")) if "top_provider" in d else None
+        entries = data.get("data") if isinstance(data, dict) else data
+        entries = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+        for e in entries:
+            if e.get("id") == model:
+                found = read(e)
+                if found:
+                    return found
+        found = read(data)
+        if found:
+            return found
+        return read(entries[0]) if len(entries) == 1 else None
 
     @property
     def _omit_temperature(self) -> bool:

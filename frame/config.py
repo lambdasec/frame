@@ -57,6 +57,7 @@ SCHEMA: Dict[str, Dict[str, _Spec]] = {
         "max_tool_steps": (int, None, 30),
         "agent_max_tokens": (int, None, 16000),
         "agent_context_budget_chars": (int, None, 400000),
+        "context_window": (int, None, 0),
         "agent_retries": (int, None, 5),
         "exploit_max_steps": (int, None, 250),
         "hunt_max_steps": (int, None, 200),

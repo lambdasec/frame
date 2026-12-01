@@ -4,6 +4,10 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- An agent session on a small-context model could outgrow the window: compaction was sized in characters only, and code, JSON and grep output run at about 2.4 characters a token, so a 150,000-character budget passed a 64K-token window before it fired. When the model's context window is known (`llm.context_window`, or 0 to read it from the endpoint's `GET /models`), the session is now measured in tokens from the last call's `prompt_tokens` and compacted at 70% of the window less the reply's `agent_max_tokens`, down to half of that. Without a known window the character budget applies as before; the Messages API path is unchanged.
+
 ## [1.2.1] - 2026-11-27
 
 ### Fixed
