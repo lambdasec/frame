@@ -1185,6 +1185,8 @@ class FrameScanner:
             fe.packs = self.pack_set
             if language in ("c", "cpp"):
                 fe.project_escapers = getattr(self, "_c_escapers", None) or {}
+            if language == "java":
+                fe.project_classes = getattr(self, "_java_classes", None) or {}
         return fe
 
     def _project_c_escapers(self, files) -> Dict[str, set]:
@@ -1339,7 +1341,11 @@ class FrameScanner:
             # AST/IR-based detection for code-shape vulnerabilities that are not
             # data flows -- currently hardcoded secrets. Replaces the per-
             # language hardcoded_secret regexes.
-            literal_vulns = self._scan_literals(program, filename)
+            # A credential-named variable in a third-party library or bundle (third-party-js.toml:
+            # Ace's `token: "comment.doc"` lexer rules) is the library's, not the application's
+            # secret; provider-format credentials are still looked for in every file.
+            literal_vulns = [] if self._third_party_js(filename, source_code) \
+                else self._scan_literals(program, filename)
             literal_vulns += self._scan_provider_tokens(source_code, filename, {v.line for v in literal_vulns})
             result.vulnerabilities.extend(literal_vulns)
             if self.verbose:
@@ -1716,6 +1722,7 @@ class FrameScanner:
             self._collecting_hunt_programs = False
             self._project = None
             self._c_escapers = {}
+            self._java_classes = {}
 
         if repo_scale:
             selected = None if only_files is None else {Path(r.filename).resolve() for r in results}
@@ -1833,6 +1840,10 @@ class FrameScanner:
             over = {f: len(ps) for f, ps in families.items() if len(ps) > limit}
 
         frontends: Dict[str, Any] = {}
+        java = [p for p in files if language_for_file(str(p)) == "java"]
+        if java:          # the project's Java classes, read before any file is translated
+            from frame.sil.java_project_types import collect
+            self._java_classes = collect(java, self._make_frontend("java").parser)
 
         def frontend_for(lang: str):
             if lang not in frontends:
@@ -2738,6 +2749,12 @@ class FrameScanner:
             v.severity = Severity.CRITICAL
         elif state == INVALID:
             v.severity = Severity.LOW
+
+    def _third_party_js(self, filename: str, source_code: str) -> bool:
+        if language_for_file(filename) not in ("javascript", "typescript"):
+            return False
+        from frame.sil.specs.third_party_js import load
+        return load().is_third_party(filename, source_code)
 
     def _scan_literals(self, program: Program, filename: str) -> List[Vulnerability]:
         """Tier-2 structural scan over the SIL for hardcoded secrets (CWE-798/

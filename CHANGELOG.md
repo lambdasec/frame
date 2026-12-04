@@ -4,6 +4,22 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Error disclosure (CWE-209).** An exception's text (Java `Throwable.getMessage` / `getLocalizedMessage`, C# `Exception.Message` / `StackTrace` / `ToString`) is reported where it reaches a response body or `HttpServletResponse.sendError`'s message, and nowhere else; it is never treated as attacker data.
+- **Directory listing (CWE-548)** as a finding kind, with `serve-index` (`app.use(serveIndex(dir))`) as its first sink, and MarsDB queries as NoSQL sinks (`javascript/marsdb`, `javascript/serve-index` packs).
+- Java directory scans read every project class's declared method return types and supertypes first, so `var c = ds.getConnection()` on a project `DataSource` is a `java.sql.Connection` and its SQL sinks match.
+- The Endor Labs corpus harness scans each application as a project, judges every finding (Claude Haiku 5.5 through the Messages API, `rejudge.py`), reports unjudged and uncertain findings beside each precision figure, scores with and without a repository's `exclude_paths` (`--exclude-paths`), and records each run's provenance and token use. The benchmark was redone with this release; see the report.
+
+### Fixed
+
+- Java and C# `try` blocks whose body always returns or throws: their `catch` handlers were never lowered. The body now starts in a node of its own and each handler is entered from before and after it.
+- A call written inside a Java array index (`SECRETS[new Random().nextInt(n)]`) was not analysed, so a weak-random pick from a constant list was missed.
+- Sequelize instances made by a factory function or bound by a typed setter parameter (`setSequelize(seq: Sequelize)`) have their value origin, so their query sinks match.
+- A regex with no metacharacters matched in full pins the value to that literal and guards it like an equality test.
+- Name-based secret checks skip bundled third-party JavaScript, including libraries recognised by their first call (Ace's `ace.define`); provider token formats are still checked everywhere.
+- "pin" and "pin code" destinations must be unpredictable (CWE-338).
+
 ### Fixed
 
 - An agent session on a small-context model could outgrow the window: compaction was sized in characters only, and code, JSON and grep output run at about 2.4 characters a token, so a 150,000-character budget passed a 64K-token window before it fired. When the model's context window is known (`llm.context_window`, or 0 to read it from the endpoint's `GET /models`), the session is now measured in tokens from the last call's `prompt_tokens` and compacted at 70% of the window less the reply's `agent_max_tokens`, down to half of that. Without a known window the character budget applies as before; the Messages API path is unchanged.

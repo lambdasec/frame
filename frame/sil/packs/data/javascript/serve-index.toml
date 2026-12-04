@@ -1,0 +1,14 @@
+[pack]
+name = "serve-index"
+language = "javascript"
+description = "serve-index: Express / Connect middleware that lists a directory's files"
+detect = { imports = ["serve-index"] }
+references = ["https://github.com/expressjs/serve-index#readme"]
+
+# Mounting serve-index is the explicit switch that turns directory listing on: every file name
+# under the directory (backups, logs, keys) is listed to whoever reaches the route (CWE-548).
+[[sink]]
+call = ["serve-index"]
+args = []
+kind = "directory_listing"
+description = "Directory listing served by serve-index (CWE-548)"

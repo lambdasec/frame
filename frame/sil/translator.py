@@ -36,7 +36,7 @@ from .types import (
 from .instructions import (
     Instr, Load, Store, Alloc, Free, Prune, Call, Assign,
     TaintSource, TaintSink, Sanitize, AssertSafe, Return,
-    TaintKind, SinkKind, resolve_sink_kind, _SINK_KIND_ALIASES, RequestType
+    TaintKind, SinkKind, resolve_sink_kind, _SINK_KIND_ALIASES, RequestType, USAGE_SINK_KINDS
 )
 from .procedure import Procedure, Node, NodeKind, Program, ProcSpec
 from .specs.unpredictable import arguments_for, must_be_unpredictable
@@ -51,7 +51,7 @@ from .kinds import check as _kinds_check, load as _load_kinds
 _KINDS = _load_kinds()
 # Taint that is no attacker data (a weak random number, a generated secret): where a value carries
 # both, the attacker data is the one kept and reported.
-_NOT_ATTACKER_KINDS = frozenset({TaintKind.WEAK_RANDOM, TaintKind.GENERATED_SECRET})
+_NOT_ATTACKER_KINDS = frozenset({TaintKind.WEAK_RANDOM, TaintKind.GENERATED_SECRET, TaintKind.ERROR_DETAIL})
 
 # A plain local variable name: no field, element or call in it.
 _PLAIN_LOCAL = re.compile(r'[A-Za-z_$][\w$]*$')
@@ -136,6 +136,7 @@ class VulnType(Enum):
     INSECURE_COOKIE = "insecure_cookie"         # CWE-614
     INSECURE_COOKIE_HTTPONLY = "insecure_cookie_httponly"  # CWE-1004
     CSRF = "csrf"                               # CWE-352 (CSRF protection disabled)
+    DIRECTORY_LISTING = "directory_listing"     # CWE-548 (directory listing switched on)
 
     # A08: Software/Data Integrity Failures
     DESERIALIZATION = "deserialization"         # CWE-502
@@ -2815,6 +2816,33 @@ class SILTranslator:
         has_dot = bool(re.search(r"\[[^\]]*\.[^\]]*\]", p))
         return start, end, has_dot
 
+    @staticmethod
+    def _literal_regex(pattern: str):
+        """(anchored at start, anchored at end) for a pattern that is literal text: every
+        character plain or a backslash-escaped punctuation mark; None for anything with a
+        metacharacter, a class escape (`\\d`, `\\w`, `\\s`) or no text at all."""
+        p = pattern
+        start = p.startswith(("^", "\\A"))
+        if start:
+            p = p[1:] if p.startswith("^") else p[2:]
+        end = p.endswith(("$", "\\Z")) and not p.endswith("\\$")
+        if end:
+            p = p[:-1] if p.endswith("$") else p[:-2]
+        if not p:
+            return None
+        i = 0
+        while i < len(p):
+            c = p[i]
+            if c == "\\":
+                if i + 1 >= len(p) or p[i + 1].isalnum() or p[i + 1] == "_":
+                    return None
+                i += 2
+                continue
+            if c in ".^$*+?()[]{}|":
+                return None
+            i += 1
+        return start, end
+
     @classmethod
     def _regex_text(cls, exp, language: str):
         """The pattern behind a regex literal argument, or None. The frontends keep the
@@ -3157,6 +3185,13 @@ class SILTranslator:
         """The sink kinds a match of `pattern` (`how` = full | prefix | search) makes the whole
         value harmless for -- it is made of letters, digits, underscores, hyphens (and dots) --
         or None when the pattern proves nothing."""
+        literal = cls._literal_regex(pattern)
+        if literal is not None:
+            # no metacharacter (`http://ifconfig\\.pro`): a match pins the whole value to that
+            # text, as an exact comparison with a constant does
+            start, end = literal
+            if how == "full" or (how == "prefix" and end) or (how == "search" and start and end):
+                return cls._EXACT_VALUE_KINDS
         anchors = cls._safe_charset_regex(pattern)
         if anchors is None:
             return None
@@ -6418,11 +6453,7 @@ class SILTranslator:
 
         # Usage-based sinks (weak_hash, weak_crypto) don't need taint flow
         # The mere usage of the function is the vulnerability
-        usage_based_kinds = {'weak_hash', 'weak_crypto', 'insecure_random',
-                             'insecure_cookie', 'insecure_cookie_httponly',
-                             'deserialize_unsafe', 'csrf_disabled',
-                             'cert_validation'}
-        if instr.kind.value in usage_based_kinds:
+        if instr.kind.value in USAGE_SINK_KINDS:
             # For insecure_cookie, we need to check the description for setSecure(false)
             if instr.kind.value == 'insecure_cookie':
                 # Only flag if the description mentions setSecure (handled by translator)
@@ -6523,21 +6554,22 @@ class SILTranslator:
         # flowing directly to the sink without going through a variable
         embedded_sources = self._get_embedded_source_calls(instr.exp, instr.kind)
         for func_name, source_kind_str in embedded_sources:
-            if self._inline_kind_mismatch(source_kind_str, instr.kind.value):
+            sink_kind = self._inline_sink(source_kind_str, instr.kind)
+            if sink_kind is None:
                 continue
             # This is a direct taint source -> sink flow
             # Create vulnerability check for this direct flow
             check = VulnerabilityCheck(
                 formula=And(
                     Source(Var(func_name), source_kind_str),
-                    Sink(Var(func_name), instr.kind.value)
+                    Sink(Var(func_name), sink_kind.value)
                 ),
-                vuln_type=VulnType.from_sink_kind(instr.kind),
+                vuln_type=VulnType.from_sink_kind(sink_kind),
                 location=instr.loc or Location.unknown(),
-                description=f"Tainted data from '{func_name}' flows to {instr.kind.value} sink",
+                description=f"Tainted data from '{func_name}' flows to {sink_kind.value} sink",
                 source_var=func_name,
                 source_location=instr.loc or Location.unknown(),
-                sink_type=instr.kind.value,
+                sink_type=sink_kind.value,
                 procedure_name=proc_name,
             )
             checks.append(check)
@@ -6555,17 +6587,20 @@ class SILTranslator:
             if any(self._sanitizes_kind(inline_sanitized_for.get(v, set()), instr.kind)
                    for v in chain_vars):
                 continue
+            sink_kind = self._inline_sink(src_kind, instr.kind)
+            if sink_kind is None:
+                continue
             check = VulnerabilityCheck(
                 formula=And(
                     Source(Var(src_chain), src_kind),
-                    Sink(Var(src_chain), instr.kind.value)
+                    Sink(Var(src_chain), sink_kind.value)
                 ),
-                vuln_type=VulnType.from_sink_kind(instr.kind),
+                vuln_type=VulnType.from_sink_kind(sink_kind),
                 location=instr.loc or Location.unknown(),
-                description=f"Tainted data from '{src_chain}' flows to {instr.kind.value} sink",
+                description=f"Tainted data from '{src_chain}' flows to {sink_kind.value} sink",
                 source_var=src_chain,
                 source_location=instr.loc or Location.unknown(),
-                sink_type=instr.kind.value,
+                sink_type=sink_kind.value,
                 procedure_name=proc_name,
             )
             checks.append(check)
@@ -7193,6 +7228,10 @@ class SILTranslator:
     ) -> VulnerabilityCheck:
         """Create a vulnerability check for taint flow to sink"""
         taint_info = state.get_taint_info(tainted_var)
+        # An exception's text sent to the client is error disclosure (CWE-209), not XSS.
+        detail = taint_info is not None and taint_info.source_kind == TaintKind.ERROR_DETAIL
+        if detail and sink_kind in (SinkKind.HTML_OUTPUT, SinkKind.XSS):
+            sink_kind = SinkKind.ERROR_DISCLOSURE
 
         # Build Frame formula
         parts = []
@@ -7235,6 +7274,10 @@ class SILTranslator:
         # (dropped by translate_procedure).
         weak = taint_info is not None and taint_info.source_kind == TaintKind.WEAK_RANDOM
         if weak != (sink_kind == SinkKind.UNPREDICTABLE):
+            check.kind_mismatch = True
+        # An exception's text matters only where it reaches the client, and a disclosure sink only
+        # for an exception's text.
+        if detail != (sink_kind == SinkKind.ERROR_DISCLOSURE):
             check.kind_mismatch = True
         # A request object as a whole is not attacker data: only what its type lists is (read from it
         # by _request_path / _request_call), so the object itself reaching a sink is no finding.
@@ -10042,10 +10085,22 @@ class SILTranslator:
         must be unpredictable, and only weak-random output does there."""
         if str(source_kind) in (TaintKind.IDENTITY.value, TaintKind.REQUEST.value):
             return True
+        detail = str(source_kind) == TaintKind.ERROR_DETAIL.value
+        disclosure = str(getattr(sink_kind, "value", sink_kind)) == SinkKind.ERROR_DISCLOSURE.value
+        if detail or disclosure:          # an exception's text and a disclosure sink only pair together
+            return not (detail and disclosure)
         if str(source_kind) == TaintKind.GENERATED_SECRET.value:
             return str(getattr(sink_kind, "value", sink_kind)) != SinkKind.PASSWORD_STORE.value
         weak = str(source_kind) == TaintKind.WEAK_RANDOM.value
         return weak != (str(getattr(sink_kind, "value", sink_kind)) == SinkKind.UNPREDICTABLE.value)
+
+    @classmethod
+    def _inline_sink(cls, source_kind: object, sink_kind: SinkKind) -> Optional[SinkKind]:
+        """The sink kind an inline source reaching `sink_kind` is reported as (an exception's text in
+        a response body is error disclosure, not XSS), or None when the kinds do not pair."""
+        if str(source_kind) == TaintKind.ERROR_DETAIL.value and sink_kind in (SinkKind.HTML_OUTPUT, SinkKind.XSS):
+            sink_kind = SinkKind.ERROR_DISCLOSURE
+        return None if cls._inline_kind_mismatch(source_kind, sink_kind.value) else sink_kind
 
     def _unpredictable_arg_checks(self, instr: Instr, state: SymbolicState,
                                   proc_name: str) -> List[VulnerabilityCheck]:

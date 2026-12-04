@@ -80,16 +80,15 @@ Two CVEs run the whole loop on the same target (SSRF, XXE). Full table and how t
 it: [`cve_bench/`](cve_bench/README.md).
 
 **[Endor Labs corpus](#real-world-benchmark-endor-labs-corpus)**: 5 production
-applications, pooled ground truth of 193 vulnerabilities. Frame's full
-mode is the sound symbolic core plus an LLM detection and triage layer. Recall,
-precision, and F1:
+applications, pooled ground truth of 191 vulnerabilities in scope. Frame's full
+mode is the sound symbolic core plus an LLM layer (detection, authorization hunt,
+triage). Recall, precision, and F1, redone 2026-12-04:
 
 | Scanner | Recall | Precision | F1 |
 |---------|:------:|:---------:|:--:|
-| Frame, symbolic core only | 0.37 | 0.45 | 0.41 |
-| Frame, + LLM detection | 0.71 | 0.46 | 0.56 |
-| Frame, + LLM detection + triage | 0.67 | 0.51 | 0.58 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.40 | 0.45 |
+| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
+| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall and F1. Endor's numbers use their own
@@ -183,15 +182,14 @@ thesis. This benchmark scores Frame on the 5 real-world applications in
 (`anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`, `shopizer`).
 
 Real apps ship no labels, so this benchmark scores against a pooled, judge-confirmed
-ground truth of 193 vulnerabilities (the union of Frame and Semgrep findings).
+ground truth of 191 vulnerabilities in scope (the union of Frame and Semgrep findings).
 [`endor_corpus/README.md`](endor_corpus/README.md) explains how it is built.
 
 | Scanner | Recall | Precision | F1 |
 |---------|:------:|:---------:|:--:|
-| Frame, symbolic core only | 0.37 | 0.45 | 0.41 |
-| Frame, + LLM detection | 0.71 | 0.46 | 0.56 |
-| Frame, + LLM detection + triage | 0.67 | 0.51 | 0.58 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.40 | 0.45 |
+| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
+| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall and F1. Endor's numbers use their own

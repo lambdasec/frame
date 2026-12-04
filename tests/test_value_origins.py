@@ -210,3 +210,39 @@ def test_js_values_another_file_exports(tmp_path):
         "app.get('/b', async (req, res) => { await models.sequelize.query('SELECT ' + req.query.b); res.send('ok'); });\n")
     results = FrameScanner(verify=False).scan_directory(str(tmp_path), None)
     assert sorted(v.line for r in results for v in r.vulnerabilities if v.cwe_id == "CWE-89") == [5, 6]
+
+
+# ---- JS/TS: a module value built by a factory, and rebound from a typed parameter -------------
+
+_SEQ_ROUTE = ("import { type Request, type Response } from 'express'\nimport * as models from '../models/index'\n\n"
+              "export function search () {\n  return (req: Request, res: Response) => {\n"
+              "    models.sequelize.query(`SELECT * FROM p WHERE name = '${req.query.q}'`)\n"
+              "      .then((rows) => { res.json(rows) })\n  }\n}\n")
+_SEQ_SERVER = ("import express from 'express'\nimport { search } from './routes/search'\n"
+               "const app = express()\napp.get('/rest/search', search())\n")
+
+
+@pytest.mark.parametrize("models, flagged", [
+    # juice-shop's models/index.ts: a factory declared after its use, and a setter whose
+    # parameter is declared as the same library type
+    ("import { Sequelize } from 'sequelize'\nlet sequelize = createSequelize()\n"
+     "function createSequelize () {\n  return new Sequelize('d', 'u', 'p', { dialect: 'sqlite' })\n}\n"
+     "function setSequelize (seq: Sequelize) {\n  sequelize = seq\n}\n"
+     "export { sequelize, setSequelize }\n", True),
+    ("import { Sequelize } from 'sequelize'\n"
+     "function createSequelize () { return new Sequelize('d', 'u', 'p', {}) }\n"
+     "const sequelize = createSequelize()\nexport { sequelize }\n", True),
+    # rebound from a parameter of no known type: the value is unknown, never guessed
+    ("import { Sequelize } from 'sequelize'\nlet sequelize = createSequelize()\n"
+     "function createSequelize () { return new Sequelize('d', 'u', 'p', {}) }\n"
+     "function setSequelize (seq) { sequelize = seq }\nexport { sequelize, setSequelize }\n", False),
+])
+def test_ts_module_value_from_factory_and_typed_rebinding(tmp_path, models, flagged):
+    (tmp_path / "models").mkdir()
+    (tmp_path / "routes").mkdir()
+    (tmp_path / "models" / "index.ts").write_text(models)
+    (tmp_path / "routes" / "search.ts").write_text(_SEQ_ROUTE)
+    (tmp_path / "server.ts").write_text(_SEQ_SERVER)
+    results = FrameScanner(verify=False).scan_directory(str(tmp_path), None)
+    found = {(r.filename.rsplit("/", 1)[-1], v.cwe_id) for r in results for v in r.vulnerabilities}
+    assert (("search.ts", "CWE-89") in found) is flagged

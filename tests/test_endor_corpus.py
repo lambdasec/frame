@@ -500,3 +500,60 @@ def test_to_ground_truth_json_only_real_positives():
     assert len(gt) == 1          # only the real vuln becomes a positive label
     assert gt[0]["status"] == "true_positive"
     assert gt[0]["commit"] == "abc"
+
+
+# --------------------------------------------------------------------------- #
+# Scope and scoring (measure_frame)
+# --------------------------------------------------------------------------- #
+
+def test_exclude_paths_are_out_of_scope_and_not_collected(tmp_path):
+    (tmp_path / "data" / "static" / "codefixes").mkdir(parents=True)
+    (tmp_path / "data" / "static" / "codefixes" / "a_1.ts").write_text("x")
+    (tmp_path / "routes").mkdir()
+    (tmp_path / "routes" / "login.ts").write_text("x")
+    ex = ["data/static/codefixes/"]
+    assert not R.in_scope("data/static/codefixes/a_1.ts", ex)
+    assert R.in_scope("data/static/codefixes2/a.ts", ex)
+    assert R.in_scope("routes/login.ts", ex)
+    names = {f.name for f in R.collect_files(tmp_path, ex)}
+    assert names == {"login.ts"}
+    # without the repository's exclusions the snippet is scanned
+    assert "a_1.ts" in {f.name for f in R.collect_files(tmp_path)}
+
+
+def test_juice_shop_excludes_codefixes():
+    repo = next(r for r in R.load_corpus() if r["name"] == "juice-shop")
+    assert "data/static/codefixes/" in repo["exclude_paths"]
+
+
+def test_score_applies_one_scope_to_ground_truth_and_every_tool(tmp_path):
+    from benchmarks.endor_corpus import measure_frame as M
+    gt = [
+        {"repo": "juice-shop", "path": "routes/login.ts", "cwe": "CWE-89", "line": 3},
+        {"repo": "juice-shop", "path": "data/static/codefixes/a_1.ts", "cwe": "CWE-89", "line": 1},
+    ]
+    cache = [
+        {"repo": "juice-shop", "tool": "frame", "path": "routes/login.ts", "line": 3,
+         "cwe": "CWE-89", "status": "true_positive"},
+        {"repo": "juice-shop", "tool": "frame", "path": "data/static/codefixes/a_1.ts",
+         "line": 1, "cwe": "CWE-89", "status": "false_positive"},
+        {"repo": "juice-shop", "tool": "semgrep", "path": "frontend/lib/jquery.min.js",
+         "line": 1, "cwe": "CWE-79", "status": "false_positive"},
+    ]
+    scan = {"repos_missing": [r for r in M.REPOS if r != "juice-shop"], "findings": [
+        {"repo": "juice-shop", "path": "routes/login.ts", "line": 4, "cwe": "CWE-89"},
+        {"repo": "juice-shop", "path": "data/static/codefixes/a_1.ts", "line": 1, "cwe": "CWE-89"},
+        {"repo": "juice-shop", "path": "routes/new.ts", "line": 9, "cwe": "CWE-22"},
+    ]}
+    (tmp_path / "gt.json").write_text(json.dumps(gt))
+    (tmp_path / "cache.json").write_text(json.dumps(cache))
+    r = M.score(scan, tmp_path / "gt.json", tmp_path / "cache.json", exclude_paths=True)
+    assert r["ground_truth"] == {"entries": 2, "in_scope": 1, "out_of_scope": {"juice-shop": 1}}
+    assert (r["frame"]["recall_matched"], r["frame"]["total_gt"]) == (1, 1)
+    assert (r["frame"]["tp"], r["frame"]["fp"], r["frame"]["unjudged"]) == (1, 0, 1)
+    # a minified bundle is out of scope for Semgrep as for Frame
+    assert (r["semgrep"]["tp"], r["semgrep"]["fp"]) == (0, 0)
+
+    old = M.score(scan, tmp_path / "gt.json", tmp_path / "cache.json")
+    assert old["ground_truth"]["in_scope"] == 2
+    assert (old["frame"]["tp"], old["frame"]["fp"]) == (1, 1)

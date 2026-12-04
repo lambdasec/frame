@@ -26,8 +26,19 @@ description = "Classpath resource by name"
 
 [[spec]]
 name = "Throwable.getMessage"
-is_sink = "info_disclosure"
-description = "Exception message (information exposure)"
+is_source = "error_detail"
+description = "Exception message (internal detail; CWE-209 where it reaches the client)"
+
+[[spec]]
+name = "Throwable.getLocalizedMessage"
+is_source = "error_detail"
+description = "Exception message (internal detail; CWE-209 where it reaches the client)"
+
+[[spec]]
+name = "HttpServletResponse.sendError"
+is_sink = "error_disclosure"
+sink_args = [1]
+description = "Error page message sent to the client (CWE-209)"
 
 [[spec]]
 name = "ServletResponse.getWriter().print"
@@ -268,6 +279,11 @@ description = "Spring ResponseEntity"
 name = "ResponseEntity.body"
 is_sink = "html"
 description = "Spring response body"
+
+[[spec]]
+name = "ResponseEntity.BodyBuilder.body"
+is_sink = "html"
+description = "Spring response body (ResponseEntity.badRequest().body(x))"
 
 [[spec]]
 name = "RedirectView"

@@ -19,6 +19,9 @@
 #                        actual SHAs are recorded in corpus.lock.json by --lock)
 #   supported_patterns   glob patterns for Frame-supported source files to scan
 #   unsupported_languages languages present that Frame cannot analyze (reported, not scanned)
+#   exclude_paths        optional paths (relative to the repo) the app ships but never runs;
+#                        scanned and scored by default, out of scope with
+#                        `measure_frame --exclude-paths` (ground truth and every tool alike)
 #   notes                free-form context, including any URL corrections
 
 # Frame currently supports: Python, Java, JavaScript, TypeScript, C, C++, C#.
@@ -91,6 +94,10 @@ repos:
       - "**/*.tsx"
       - "**/*.jsx"
     unsupported_languages: []
+    exclude_paths:
+      # Candidate fixes for the "coding challenge" quiz: the app serves them as text
+      # and never runs them. In scope by default (they are vulnerable code in the repo).
+      - data/static/codefixes/
     notes: >-
       OWASP Juice Shop (TypeScript/JavaScript, Node + Angular). Vendor/build
       directories (node_modules, dist, frontend/dist) are excluded by the runner.

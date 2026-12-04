@@ -1,0 +1,24 @@
+[pack]
+name = "marsdb"
+language = "javascript"
+description = "MarsDB: query selectors and update modifiers on an in-memory Collection (MongoDB query language)"
+detect = { imports = ["marsdb"] }
+references = ["https://github.com/c58/marsdb#readme",
+              "https://github.com/c58/marsdb/blob/master/lib/Collection.js"]
+
+# `new Collection(name)` holds documents queried with MongoDB selectors (`$ne`, `$gt`, `$where`, ...)
+# and changed with MongoDB modifiers. A selector or modifier written from request data can carry
+# operators: NoSQL injection, as with the MongoDB driver (mongodb.toml).
+[[sink]]
+call = ["marsdb.Collection.find", "marsdb.Collection.findOne", "marsdb.Collection.count",
+        "marsdb.Collection.ids", "marsdb.Collection.remove"]
+args = [0]
+kind = "nosql"
+description = "MarsDB query selector"
+
+# update(selector, modifier, options)
+[[sink]]
+call = ["marsdb.Collection.update"]
+args = [0, 1]
+kind = "nosql"
+description = "MarsDB selector and update modifier"

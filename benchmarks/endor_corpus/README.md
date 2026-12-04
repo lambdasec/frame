@@ -27,28 +27,37 @@ The five apps: `anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`,
 
 ## Results
 
-Frame pairs a sound symbolic core (taint + separation logic) with an optional
-local-LLM layer for detection (recall) and triage (precision). Numbers are on the
-pooled ground truth: 193 judge-confirmed vulnerabilities across the 5 apps.
+Frame pairs a sound symbolic core (taint + separation logic) with an optional LLM
+layer for detection, an authorization hunt, and triage. Numbers are on the pooled
+ground truth: 191 judge-confirmed vulnerabilities in scope across the 5 apps.
+Updated 2026-12-04 after [discussion #10](https://github.com/lambdasec/frame/discussions/10);
+the [report](report/frame-ai-sast.md#9-changes-since-the-first-version) lists what changed.
 
 | Scanner | Recall | Precision | F1 |
 | --- | :---: | :---: | :---: |
-| Frame, symbolic core only | 0.37 | 0.45 | 0.41 |
-| Frame, + LLM detection | 0.71 | 0.46 | 0.56 |
-| Frame, + LLM detection + triage | 0.67 | 0.51 | 0.58 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.40 | 0.45 |
+| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
+| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall (0.435) and F1 (0.465). Endor's numbers use
 their own larger, manually-reviewed ground truth. They are quoted for context and
 are not comparable to this harness.
 
-The symbolic core alone finds 0.37 recall. The LLM detection layer recovers about
-65 real, Sonnet-confirmed vulnerabilities that both Frame's symbolic engine and
-Semgrep miss, across Java, JS/TS, and C#. That includes cross-file flows found
-through agentic tool use, and 5 ASP.NET C# vulns in `demo-netflicks` where symbolic
-C# specs and Semgrep both found nothing. Triage then lifts detection precision from
-0.48 to 0.59 while keeping 90% of the true positives.
+Every finding of every tool is judged; findings the judge marks `uncertain` are left
+out of precision for every tool alike.
+Without juice-shop's 16 `data/static/codefixes/` entries (`--exclude-paths`), recall
+is 0.61 for Frame with its LLM layer, 0.43 for the core and 0.55 for Semgrep.
+
+The symbolic core alone is more precise than Semgrep. With the LLM
+layer, Frame leads on webgoat (49 of 73 against 44), anonymous-github (8 of 11
+against 7) and demo-netflicks (6 of 6 against 0), is level on juice-shop (35 of 72
+against 36) and trails on shopizer (9 of 29 against 13). The LLM tiers add 29
+entries the symbolic findings miss, 23 of which Semgrep misses too. Triage keeps 133
+of the core's 135 true positives and drops 72 of its 102 false positives.
+
+The full run cost about $3.1 in Haiku 5.5 tokens (74.6M input, 63.8M of it from the
+prompt cache, 2.7M output) and took about six hours on one machine. It is one run.
 
 LLM findings stay separate from the proven ones. Symbolic findings are "proven."
 LLM findings carry an `llm_detect` or `llm_verified` tier, the latter meaning the
@@ -58,17 +67,13 @@ claimed sink is confirmed in Frame's own sink model, cross-file included.
 
 Read these before quoting the numbers.
 
-- The pooled ground truth is enriched by Frame's own LLM detection. About 65 of the
-  193 vulns were surfaced by Frame's LLM layer, which Semgrep as shipped has no way
-  to find. A fair AI-SAST-vs-AI-SAST comparison would give Semgrep an LLM layer too.
-  So the size of Frame's recall lead is one-sided. The vulns are real, but Semgrep's
-  recall is measured against a denominator Frame helped grow.
-- Agentic detection is noisier than single-file, 0.43 to 0.56 raw precision.
-  Verification and triage recover it.
-- Labels are model-adjudicated by Claude Sonnet 5. They are a lower bound, about
-  0.89 agreement with BenchmarkJava's real labels, not exhaustive human review.
-- `demo-netflicks` was a weak data point for both tools until the LLM layer covered
-  its C#.
+- The pool was built in July from the findings of two tools, Frame and Semgrep, so it
+  favours what those two look for and misses what both missed. About 65 of its 193
+  entries came from Frame's July LLM run, which Semgrep as shipped has no way to
+  find. The pool is kept fixed so results stay comparable across versions.
+- Labels are model-adjudicated. The July Sonnet 5 judge agreed with BenchmarkJava's
+  real labels about 89% of the time; the Haiku 5.5 judge that judged the new findings
+  agrees with Sonnet on 92% (Frame) and 94% (Semgrep) of the findings both judged.
 
 ## The pooled ground truth
 
@@ -91,7 +96,8 @@ pip install -e ".[scan]"
 pip install pyyaml semgrep       # semgrep is optional
 ```
 
-Clone and pin the repos, then scan:
+Clone and pin the repos (the commits are in [`corpus.lock.json`](corpus.lock.json)),
+then scan:
 
 ```bash
 python -m benchmarks.endor_corpus.run_endor_corpus \
@@ -99,17 +105,37 @@ python -m benchmarks.endor_corpus.run_endor_corpus \
 ```
 
 Score Frame against the pooled ground truth (recall by file+CWE, precision from
-cached judge verdicts, at no re-judging cost):
-
-```bash
-python -m benchmarks.endor_corpus.measure_frame --workspace /tmp/endor-corpus
-```
-
-Add the LLM layer (needs an OpenAI-compatible endpoint, see below):
+cached judge verdicts):
 
 ```bash
 python -m benchmarks.endor_corpus.measure_frame --workspace /tmp/endor-corpus \
-  --llm-detect --llm-triage
+  --findings-out /tmp/scan_core.json
+```
+
+Each application is scanned as a project, as `frame scan` does (`--per-file` scans
+file by file, the July method). Add the LLM layer and the authorization hunt (needs
+an endpoint, see below):
+
+```bash
+python -m benchmarks.endor_corpus.measure_frame --workspace /tmp/endor-corpus \
+  --llm-detect --llm-triage --hunt authz --findings-out /tmp/scan_full.json
+```
+
+The output names the unjudged and uncertain findings beside each precision figure.
+A saved scan is rescored with `--findings FILE`; `--exclude-paths` leaves out the
+paths `corpus.yaml` lists (juice-shop's `codefixes/`); `--json` writes the scores
+with the run's provenance (commit, clean tree, scan mode, model, triage threshold,
+tool-step budget, hunt classes, tokens used).
+
+Findings no verdict covers are judged with [`rejudge.py`](rejudge.py), Claude Haiku
+5.5 through the Anthropic Messages API (`ANTHROPIC_API_KEY`), with the July judge's
+prompt and code window; `merge` adds the verdicts to `judged_findings.haiku.json`:
+
+```bash
+python -m benchmarks.endor_corpus.rejudge prompts --workspace /tmp/endor-corpus \
+  --scan /tmp/scan_full.json -o /tmp/prompts.jsonl
+python -m benchmarks.endor_corpus.rejudge run /tmp/prompts.jsonl -o /tmp/verdicts.jsonl
+python -m benchmarks.endor_corpus.rejudge merge /tmp/prompts.jsonl /tmp/verdicts.jsonl
 ```
 
 ## Using the LLM layer
@@ -119,7 +145,16 @@ endpoint. You can point them at a frontier hosted model or a local one. A strong
 model generally does better, so a hosted frontier model is a reasonable choice if
 privacy and cost are not constraints.
 
-Our numbers here use a local model, for privacy and cost. On Apple Silicon we served
+The current numbers use Claude Haiku 5.5 through the Anthropic Messages API, which
+Frame speaks natively (prompt caching included):
+
+```bash
+export FRAME_LLM_BASE_URL=https://api.anthropic.com/v1
+export FRAME_LLM_MODEL=claude-haiku-5-5
+export FRAME_LLM_API_KEY=...
+```
+
+A local model works too. For the first version of these numbers, on Apple Silicon we served
 [`mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit`](https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit)
 with [mlx-optiq](https://mlx-optiq.com), which supports tool-calling and context
 past 16k tokens (both needed for agentic cross-file detection):
@@ -163,10 +198,12 @@ llm_triage=True)`.
 ## Files
 
 ```
-ground_truth.pooled.json          # 193 pooled, judge-confirmed vulns
+ground_truth.pooled.json          # 193 pooled, judge-confirmed vulns (191 in scope)
 ground_truth.<repo>.json          # per-repo Frame verdicts
 ground_truth.<repo>.semgrep.json  # per-repo Semgrep detections
-judged_findings.json              # every judge verdict (the precision cache)
+judged_findings.json              # July Sonnet 5 verdicts
+judged_findings.haiku.json        # every verdict used now: July's plus Haiku 5.5's (the precision cache)
+rejudge.py                        # judge new findings with Haiku 5.5
 corpus.yaml                       # corpus manifest
 ```
 

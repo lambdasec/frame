@@ -286,7 +286,7 @@ A walkthrough: [examples/c-memory-pack](../examples/c-memory-pack/README.md).
 | Template (SSTI) | Broken authentication | XXE (CWE-611) | Null dereference |
 | LDAP / XPath / XML | Session fixation | Secrets, unsafe deserialization | Integer overflow |
 | Header and log | CSRF (CWE-352) | Weak crypto, hashing, random | Format string |
-| | | | Allocation sized by a peer (CWE-770) |
+| | | Exception text sent to the client (CWE-209), directory listing switched on (CWE-548) | Allocation sized by a peer (CWE-770) |
 
 Weak randomness is reported by where the value goes, not by the call: the output of a non-cryptographic generator (`java.util.Random`, Python's `random`, JS `Math.random`, C's `rand()`) is CWE-338 when it becomes a cookie's value, a cryptographic key, IV, nonce or salt (`frame/sil/specs/data/unpredictable.toml`), and nothing when it picks a delay, a sample or a test value. It is also CWE-338 when it is written to something whose name says it must be unpredictable: a variable, field or buffer named as a token, secret, password, nonce, salt, IV, OTP, CSRF token or session id (`reset_token = str(random.randint(...))`, `token[i] = charset[rand() % 62]`), or the result of a function so named (`generate_token()` returning it, or C's `new_session_token(char *out)` writing it into `out`). The words are data (`unpredictable.toml` `[destinations]`); `token_length` and `salt_size` name something about the value, not the value. A digest is as predictable as its input, so `rand()` bytes hashed with SHA-256 are still predictable. A `SecureRandom` declared as `Random` is not weak, and a random number is never attacker data at an injection sink. C# still reports each `System.Random` call (CWE-330).
 

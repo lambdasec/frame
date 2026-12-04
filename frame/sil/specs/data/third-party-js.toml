@@ -21,3 +21,6 @@ library_names = ["jquery", "jquery-ui", "jqueryui", "bootstrap", "angular", "bac
 versioned_library_names = ["prototype"]
 # A file name carrying a version (`foo-1.2.js`).
 version_in_name = true
+# A library's module file, known by the call its first statement makes (after comments): Ace
+# editor's modes, themes and workers (`mode-java.js`) each begin `ace.define("ace/...", ...)`.
+library_module_calls = ["ace.define"]

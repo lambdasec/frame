@@ -33,7 +33,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from benchmarks.endor_corpus import summarize as S
 
@@ -59,7 +59,9 @@ GENERATED_RE = re.compile(r"(\.min\.(js|css|mjs)|\.bundle\.js|-min\.js|\.map)$",
 # the corrected version of a challenge) are false positives -- every SAST tool
 # excludes them. NB: only the `_correct` fixtures are excluded, NOT the plain
 # vulnerable challenge snippets (e.g. juice-shop data/static/codefixes/*_1.ts),
-# which are real vulnerabilities in the ground truth.
+# which are real vulnerabilities in the ground truth. Code an app ships but never
+# runs is listed per repository as `exclude_paths` (corpus.yaml) and can be scored
+# out of scope with `measure_frame --exclude-paths`; it is still scanned.
 TEST_PATH_RE = re.compile(
     r"(^|/)(test|tests|__tests__)/"
     r"|/src/test/"
@@ -196,15 +198,33 @@ def clone_or_update(url: str, dest: Path, checkout: Optional[str]
 # File collection and counting
 # --------------------------------------------------------------------------- #
 
-def collect_files(repo_dir: Path) -> List[Path]:
-    """Walk repo_dir, pruning vendored/build dirs, returning all files."""
+def is_excluded(rel_path: str, exclude_paths: Sequence[str] = ()) -> bool:
+    """True for a path under one of the repository's `exclude_paths` (corpus.yaml)."""
+    p = str(rel_path).replace("\\", "/").lstrip("./")
+    return any(p == e.rstrip("/") or p.startswith(e.rstrip("/") + "/") for e in exclude_paths)
+
+
+def in_scope(rel_path: str, exclude_paths: Sequence[str] = (), full_path=None) -> bool:
+    """The benchmark's scope, applied alike to every tool's findings and to the ground
+    truth: application code only (no tests, vendored or generated files, nothing the
+    repository's `exclude_paths` names)."""
+    rel = str(rel_path).replace("\\", "/")
+    dirs = rel.split("/")[:-1]
+    if any(d in EXCLUDE_DIRS or d.startswith(".") for d in dirs):
+        return False                          # a directory `collect_files` never walks into
+    return not (is_generated(rel) or is_test_file(rel) or is_vendored(rel, full_path)
+                or is_excluded(rel, exclude_paths))
+
+
+def collect_files(repo_dir: Path, exclude_paths: Sequence[str] = ()) -> List[Path]:
+    """Walk repo_dir, pruning vendored/build dirs, returning the in-scope files."""
     files: List[Path] = []
     for root, dirs, filenames in os.walk(repo_dir):
         dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS and not d.startswith(".")]
         for fn in filenames:
             p = Path(root) / fn
             rel = p.relative_to(repo_dir).as_posix()
-            if is_generated(fn) or is_test_file(rel) or is_vendored(rel, p):
+            if not in_scope(rel, exclude_paths, p):
                 continue
             files.append(p)
     return files
@@ -364,7 +384,11 @@ def run_semgrep(repo_dir: Path, allowed_exts: set, config: str,
     # --error makes semgrep exit non-zero on findings; we treat that as success.
     log(f"  running semgrep ({config}) ...")
     r = run(cmd, timeout=3600)
-    status: Dict[str, Any] = {"config": config, "returncode": r.returncode}
+    # `p/default` is a registry ruleset that changes over time: record the Semgrep
+    # version, and keep the SARIF, whose tool.driver.rules lists every rule that ran.
+    version = run(["semgrep", "--version"]).stdout.strip() or None
+    status: Dict[str, Any] = {"config": config, "semgrep_version": version,
+                              "returncode": r.returncode, "sarif": str(sarif_path)}
     if not sarif_path.exists():
         status["error"] = f"semgrep produced no SARIF: {r.stderr.strip()[:400]}"
         return status

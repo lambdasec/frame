@@ -15,7 +15,7 @@ except ModuleNotFoundError:                 # pragma: no cover - 3.10
 
 PATH = Path(__file__).parent / "data" / "third-party-js.toml"
 _KEYS = {"directories", "minified_markers", "minified_suffixes", "minified_line_length", "library_names",
-         "versioned_library_names", "version_in_name"}
+         "versioned_library_names", "version_in_name", "library_module_calls"}
 
 
 class ThirdPartyJS(NamedTuple):
@@ -25,6 +25,7 @@ class ThirdPartyJS(NamedTuple):
     minified_line_length: int
     library_name: Pattern
     version_in_name: bool
+    library_module_calls: Tuple[str, ...] = ()
 
     def is_third_party(self, filename: str, source: str) -> bool:
         fn = (filename or "").replace("\\", "/")
@@ -36,6 +37,10 @@ class ThirdPartyJS(NamedTuple):
         base = fn.rsplit("/", 1)[-1]
         if (self.version_in_name and re.search(r"[-_.]\d+\.\d+", base)) or self.library_name.search(base):
             return True
+        if self.library_module_calls:
+            head = re.sub(r"\A(?:\s+|//[^\n]*\n|/\*.*?\*/)*", "", (source or "")[:4096], flags=re.S)
+            if any(head.startswith(call + "(") for call in self.library_module_calls):
+                return True
         return any(len(line) > self.minified_line_length for line in (source or "").splitlines())
 
 
@@ -63,7 +68,8 @@ def load(path: Path = PATH) -> ThirdPartyJS:
         minified_suffixes=_strings(name, "minified_suffixes", data["minified_suffixes"]),
         minified_line_length=data["minified_line_length"],
         library_name=re.compile(rf"(?:^|[-_.])(?:{libs}|{versioned})(?:[-_.]|\d|$)", re.I),
-        version_in_name=data["version_in_name"])
+        version_in_name=data["version_in_name"],
+        library_module_calls=_strings(name, "library_module_calls", data["library_module_calls"]))
 
 
 __all__ = ["PATH", "ThirdPartyJS", "load"]

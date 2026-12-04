@@ -1,0 +1,3 @@
+language = "javascript"
+packs = ["javascript/serve-index"]
+description = "serve-index: mounting the middleware turns directory listing on (CWE-548)"

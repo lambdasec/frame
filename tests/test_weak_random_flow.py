@@ -115,6 +115,13 @@ def dest_cwes(code, language, name):
      "  user.save(sessionId);\n}\nmodule.exports = { f };\n", [2]),
     ("java", "A.java", "import java.util.Random;\nclass A {\n  long newNonce() {\n"
      "    return new Random().nextLong();\n  }\n}\n", [4]),
+    # a secret picked from a list by a weak-random index (WebGoat's JWT secret), the index
+    # written inline: the call in the index is lowered before the read
+    ("java", "A.java", "import java.util.Random;\nclass A {\n  static final String[] WORDS = {\"a\", \"b\"};\n"
+     "  String secret() {\n    String password = WORDS[new Random().nextInt(WORDS.length)];\n"
+     "    return password;\n  }\n}\n", [5, 6]),
+    ("java", "A.java", "import java.util.Random;\nclass A {\n  int f() {\n"
+     "    int resetPin = new Random().nextInt(10000);\n    return resetPin;\n  }\n}\n", [4]),
     ("c", "t.c", "#include <stdlib.h>\n\nvoid new_session_id(char *out, size_t n)\n{\n"
      "    for (size_t i = 0; i + 1 < n; i++)\n        out[i] = \"0123456789abcdef\"[rand() % 16];\n}\n", [6]),
     ("c", "t.c", "#include <stdio.h>\n#include <stdlib.h>\n#include <openssl/sha.h>\n\n"
@@ -137,6 +144,10 @@ def test_a_predictable_value_where_the_name_says_it_must_not_be(language, name, 
      "  return crypto.randomBytes(16).toString('hex');\n}\nmodule.exports = { makeCsrfToken };\n"),
     ("java", "A.java", "import java.security.SecureRandom;\nclass A {\n  long newNonce() {\n"
      "    return new SecureRandom().nextLong();\n  }\n}\n"),
+    ("java", "A.java", "import java.util.Random;\nclass A {\n  static final String[] TIPS = {\"a\", \"b\"};\n"
+     "  String tip() {\n    String tip = TIPS[new Random().nextInt(TIPS.length)];\n    return tip;\n  }\n}\n"),
+    ("java", "A.java", "import java.util.Random;\nclass A {\n  int f() {\n"
+     "    int spinnerDelay = new Random().nextInt(100);\n    return spinnerDelay;\n  }\n}\n"),
     ("c", "t.c", "#include <stdlib.h>\n\nvoid shuffle_deck(int out[52])\n{\n"
      "    for (int i = 0; i < 52; i++)\n        out[i] = rand() % 52;\n}\n"),
     ("c", "t.c", "#include <stdio.h>\n#include <openssl/rand.h>\n#include <openssl/sha.h>\n\n"

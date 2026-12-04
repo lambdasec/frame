@@ -1116,18 +1116,18 @@ description = "Dev exception middleware (CWE-209)"
 
 [[spec]]
 name = "Exception.ToString"
-is_sink = "info_disclosure"
-description = "Exception to string (CWE-209)"
+is_source = "error_detail"
+description = "Exception text with stack trace (internal detail; CWE-209 where it reaches the client)"
 
 [[spec]]
 name = "Exception.StackTrace"
-is_sink = "info_disclosure"
-description = "Stack trace (CWE-209)"
+is_source = "error_detail"
+description = "Stack trace (internal detail; CWE-209 where it reaches the client)"
 
 [[spec]]
 name = "Exception.Message"
-is_sink = "info_disclosure"
-description = "Exception message (CWE-209)"
+is_source = "error_detail"
+description = "Exception message (internal detail; CWE-209 where it reaches the client)"
 
 [[spec]]
 name = "ServerCertificateValidationCallback"

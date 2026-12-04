@@ -350,7 +350,7 @@ def _apply_nested_call_sinks(program: Program, packs: Sequence[Pack]) -> None:
     res.send(x) : null`) has no Call instruction for the rules to reach: named by its receiver's
     origin (`express.Response.send`), a sink rule or typed spec row for that name gets a
     TaintSink for its sink arguments, before the instruction it is written in."""
-    from ..instructions import Return, TaintSink, resolve_sink_kind
+    from ..instructions import USAGE_SINK_KINDS, Return, TaintSink, resolve_sink_kind
     from ..types import ExpConst, ExpFieldAccess, ExpVar
     from ..value_origins import origin_in_scope, typed_names
     index = _RuleIndex()
@@ -389,6 +389,18 @@ def _apply_nested_call_sinks(program: Program, packs: Sequence[Pack]) -> None:
                         # a receiver known by its value (`res`, `conn`): calls on an import are the
                         # frontend's, by name
                         origin = origin_in_scope(program, proc.name, head, imports=False) if dot else None
+                        imported = (program.imports or {}).get(head) if head and not origin else None
+                        if imported:
+                            # a call on an imported module value is the frontend's to name, except a
+                            # usage sink (`app.use(serveIndex("ftp"))`), which needs no argument
+                            # flow: the call written there is the finding
+                            qualified = f"{imported}.{rest}" if dot else str(imported)
+                            usage = [r for _, r in index.match(qualified, None)
+                                     if not r.args and resolve_sink_kind(r.kind).value in USAGE_SINK_KINDS]
+                            if usage and (str(call), f"{qualified} (nested call)") not in have:
+                                out.append(TaintSink(loc=instr.loc, exp=call, kind=resolve_sink_kind(usage[-1].kind),
+                                                     description=f"{qualified} (nested call)"))
+                            continue
                         if not origin or origin in modules:
                             continue
                         name = f"{origin}.{rest}"

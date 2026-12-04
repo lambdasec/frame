@@ -76,6 +76,9 @@ IOException = ["Exception"]
 SQLException = ["Exception"]
 ServletException = ["Exception"]
 NamingException = ["Exception"]
+# Spring Security: AuthenticationException and AccessDeniedException extend RuntimeException.
+AuthenticationException = ["RuntimeException"]
+AccessDeniedException = ["RuntimeException"]
 
 # Documented return types of factory methods, so `var b = f.newDocumentBuilder()` has a type (a
 # `var` initialised by `new T(...)` needs no entry).
@@ -97,6 +100,13 @@ createDefault = "CloseableHttpClient"
 # class used as a qualifier, a variable's declared type, or an earlier link's result): the next link
 # gets a receiver type, so it resolves to a canonical callee instead of an unknown `$chain.method`.
 [return_types]
+# Spring's ResponseEntity status builders (`ResponseEntity.badRequest().body(x)`): BodyBuilder.
+"ResponseEntity.badRequest" = "org.springframework.http.ResponseEntity.BodyBuilder"
+"ResponseEntity.internalServerError" = "org.springframework.http.ResponseEntity.BodyBuilder"
+"ResponseEntity.unprocessableEntity" = "org.springframework.http.ResponseEntity.BodyBuilder"
+"ResponseEntity.status" = "org.springframework.http.ResponseEntity.BodyBuilder"
+"ResponseEntity.accepted" = "org.springframework.http.ResponseEntity.BodyBuilder"
+"ResponseEntity.created" = "org.springframework.http.ResponseEntity.BodyBuilder"
 # JDK conversions documented to return a String: the next call of a chain
 # (`Float.toString(r).substring(2)`) is made on that String
 "Integer.toString" = "java.lang.String"

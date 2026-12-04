@@ -1,0 +1,3 @@
+language = "javascript"
+packs = ["javascript/marsdb"]
+description = "MarsDB (in-memory MongoDB): request data in a Collection selector or update modifier"

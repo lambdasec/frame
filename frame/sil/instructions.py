@@ -90,6 +90,9 @@ class TaintKind(Enum):
     # `crypto.randomBytes`): not attacker data, but a credential once handed out. It matters only
     # where a credential is stored (SinkKind.PASSWORD_STORE), and only there.
     GENERATED_SECRET = "generated_secret"
+    # An exception's text (message, stack trace): internal detail, never attacker data. It is a
+    # finding only where it reaches the client (a response body, `sendError`'s message): CWE-209.
+    ERROR_DETAIL = "error_detail"
 
     def __str__(self) -> str:
         return self.value
@@ -197,6 +200,13 @@ class RequestType:
         return RequestType(f"{self.name}.{'.'.join(path)}", fields, methods, kinds=kinds, headers=headers)
 
 
+# Sink kinds whose call is the finding, with no attacker data needed (`crypto.createHash('md5')`,
+# `csrf().disable()`, mounting `serve-index`): the translator reports the call itself.
+USAGE_SINK_KINDS = frozenset({"weak_hash", "weak_crypto", "insecure_random", "insecure_cookie",
+                              "insecure_cookie_httponly", "deserialize_unsafe", "csrf_disabled",
+                              "directory_listing", "cert_validation"})
+
+
 class SinkKind(Enum):
     """
     Types of security-sensitive sinks.
@@ -277,6 +287,7 @@ class SinkKind(Enum):
     DESERIALIZATION = "deserialize"  # Object deserialization (CWE-502)
     DESERIALIZE_UNSAFE = "deserialize_unsafe"  # Inherently-unsafe deserializer, usage-based (CWE-502)
     CSRF_DISABLED = "csrf_disabled"  # CSRF protection disabled in security config (CWE-352)
+    DIRECTORY_LISTING = "directory_listing"  # Directory listing switched on, usage-based (CWE-548)
 
     # A09: Logging & Alerting Failures
     LOG = "log"                 # Log injection (CWE-117)

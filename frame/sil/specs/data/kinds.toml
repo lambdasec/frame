@@ -237,6 +237,10 @@ kind = "csrf_disabled"
 vuln = "csrf"
 
 [[sink]]
+kind = "directory_listing"
+vuln = "directory_listing"
+
+[[sink]]
 kind = "log"
 vuln = "log_injection"
 aliases = ["log_injection"]
@@ -589,6 +593,11 @@ category = "crypto"
 type = "csrf"
 cwe = "CWE-352"
 category = "access-control"
+
+[[vuln]]
+type = "directory_listing"
+cwe = "CWE-548"
+category = "hardening"
 
 [[vuln]]
 type = "deserialization"

@@ -2,12 +2,19 @@
 layout: post
 title: "Frame: Grounding LLM Vulnerability Detection with a Sound Separation-Logic Core"
 date: 2026-07-02
-description: "A neuro-symbolic SAST that pairs a sound symbolic core with a verified, tiered LLM layer. On the Endor Labs real-world corpus it reaches 0.67 recall at 0.51 precision versus Semgrep's 0.52/0.40, and finds ~65 vulnerabilities across Java, JS/TS, and C# that both a symbolic engine and Semgrep miss."
+last_modified_at: 2026-12-04
+description: "A neuro-symbolic SAST that pairs a sound symbolic core with a verified, tiered LLM layer. On the Endor Labs real-world corpus, Frame with its LLM layer (Claude Haiku 5.5) reaches 0.56 recall at 0.82 precision against Semgrep's 0.52/0.47; the symbolic core alone reaches 0.40/0.57."
 ---
+
+> **Updated 2026-12-04.** The benchmark was redone after the feedback in
+> [discussion #10](https://github.com/lambdasec/frame/discussions/10), with a new release of
+> Frame. What changed in the method and why is in
+> [Section 9](#9-changes-since-the-first-version). Every number below is from the new run;
+> the July numbers are not mixed in.
 
 ## Abstract
 
-Static application security testing lives with a tension between recall and precision. Sound symbolic analyzers are precise but miss vulnerabilities that depend on context, unknown frameworks, or flows that span files. Pattern scanners cast a wider net and pay for it in false positives. Pure-LLM scanners are broad but ungrounded and non-deterministic. Frame is a neuro-symbolic SAST built around one idea: keep a sound symbolic engine as the backbone, add an LLM for breadth, and have the symbolic engine ground and verify what the LLM proposes. The symbolic core does taint analysis and separation-logic verification with Z3. An optional LLM layer detects vulnerabilities the core misses, including cross-file flows, via an agentic loop that reads and greps the repository. It checks each proposal against the core's own sink model and tiers findings so LLM output is never confused with proven results. A final pass triages away false positives. On the Endor Labs real-world corpus (five production applications, 193 model-judged pooled vulnerabilities) Frame's full mode reaches 0.67 recall at 0.51 precision (F1 0.58) against Semgrep OSS's 0.52 / 0.40 / 0.45. The LLM layer recovers about 65 confirmed vulnerabilities that both the symbolic engine and Semgrep miss, across Java, JavaScript/TypeScript, and C#, including a C# application where both traditional engines report nothing. The whole layer runs on a local model. We report the limitations of the evaluation candidly, including the fact that the pooled ground truth is enriched by Frame's own LLM detection.
+Static application security testing lives with a tension between recall and precision. Sound symbolic analyzers are precise but miss vulnerabilities that depend on context, unknown frameworks, or flows that span files. Pattern scanners cast a wider net and pay for it in false positives. Pure-LLM scanners are broad but ungrounded and non-deterministic. Frame is a neuro-symbolic SAST built around one idea: keep a sound symbolic engine as the backbone, add an LLM for breadth, and have the symbolic engine ground and verify what the LLM proposes. The symbolic core does taint analysis and separation-logic verification with Z3. An optional LLM layer detects vulnerabilities the core misses, including cross-file flows, via an agentic loop that reads and greps the repository, and hunts for broken access control handler by handler. It checks each proposal against the core's own sink model and tiers findings so LLM output is never confused with proven results. A final pass triages away false positives. On the Endor Labs real-world corpus (five production applications, 191 model-judged pooled vulnerabilities in scope), Frame with its LLM layer reaches 0.56 recall at 0.82 precision (F1 0.66) against Semgrep OSS's 0.52 / 0.47 / 0.49. The symbolic core alone reaches 0.40 recall at 0.57 precision (F1 0.47). The LLM layer uses Claude Haiku 5.5 and cost about $3 for the whole corpus. We report the limitations of the evaluation candidly, including that the pooled ground truth was built from the findings of Frame and Semgrep only.
 
 ## 1. Introduction
 
@@ -16,29 +23,29 @@ A security scanner that a developer trusts has to be both precise and thorough. 
 Frame takes a neuro-symbolic position. The symbolic engine is the sound backbone and stays the default. An LLM is added for what it is good at, breadth and context, and the symbolic engine is used to ground it. Concretely:
 
 - The LLM detects vulnerabilities the symbolic core misses. For flows that span files it runs as an agent with `read_file` and `grep` tools over the repository.
+- An authorization hunt audits the request handlers the engine maps, a few at a time, for missing or broken access checks.
 - Every LLM finding is checked against Frame's own sink model. A finding whose claimed sink is one the symbolic engine recognizes is promoted to a higher-confidence tier. LLM output and proven symbolic output are never merged into one undifferentiated list.
 - A triage pass drops confident false positives, recovering precision.
 
-This report describes the architecture, the local-LLM implementation, and an evaluation on real-world code. Contributions:
+This report describes the architecture, the implementation, and an evaluation on real-world code. Contributions:
 
 1. A neuro-symbolic SAST design where the symbolic engine grounds and tiers LLM findings rather than the LLM overriding the symbolic result.
-2. An agentic, cross-file detection loop driven by a local, OpenAI-compatible model.
-3. Symbolic sink-verification of LLM claims, including the cross-file case, which yields a high-precision subset.
-4. A real-world evaluation with an explicit, honest account of its limitations.
+2. An agentic, cross-file detection loop that runs against any OpenAI-compatible endpoint or the Anthropic Messages API.
+3. Symbolic sink-verification of LLM claims, including the cross-file case.
+4. A real-world evaluation with an explicit, honest account of its limitations, and a harness that records enough provenance to reproduce it.
 
 The headline is one table. Everything after it is how we got there and why the numbers should be read with care.
 
 | Scanner | Recall | Precision | F1 |
 |---|:---:|:---:|:---:|
-| Frame, symbolic core only | 0.37 | 0.45 | 0.41 |
-| Frame, + LLM detection | 0.71 | 0.46 | 0.56 |
-| Frame, + LLM detection + triage | 0.67 | 0.51 | 0.58 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.40 | 0.45 |
+| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
+| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
 | Endor AI SAST (published, different ground truth) | 0.44 | 0.50 | 0.47 |
 
 ## 2. Motivating examples
 
-**Precision: a finding that is real-looking but not real.** Frame's symbolic layer, run over a real application, flags a regular-expression denial-of-service pattern inside a bundled, minified JavaScript library it ships. The pattern is there, but the library code is not reachable from any request the application serves. Across the corpus, 264 of Frame's 371 symbolic false positives are exactly this class: `CWE-1333` (ReDoS) and `CWE-1321` (prototype pollution) matched inside vendored libraries. A tool that reports them is not wrong about the syntax; it is wrong about the context. Triage exists to remove them.
+**Precision: a finding that is real-looking but not real.** A taint engine reports a flow when request data reaches a sink. Whether that flow matters depends on more than the flow. The symbolic core's most common false positive on this corpus is NoSQL injection: request data reaches a MongoDB query, but as a string (`opt.owner + "/" + opt.repo`, or an id Mongoose casts to an ObjectId), and a string cannot carry an operator such as `{$ne: null}`. A tool that reports them is not wrong about the data flow; it is wrong about the consequence. Triage exists to remove them.
 
 **Recall: a vulnerability the symbolic engine cannot express.** Consider this handler from the C# application in the corpus ([`DotNetFlicks.Web/Controllers/MovieController.cs`](https://github.com/Contrast-Security-OSS/demo-netflicks/blob/2c3dd095c3f9e18d44940678fe68e9ff60f7a740/DotNetFlicks.Web/Controllers/MovieController.cs#L82)):
 
@@ -53,7 +60,7 @@ public ActionResult Edit(EditMovieViewModel vm)
 }
 ```
 
-This is a state-changing POST action whose anti-forgery-token attribute has been commented out. It is a cross-site request forgery vulnerability (`CWE-352`). No taint reaches a sink here; the bug is the absence of a control, expressed as a comment. A symbolic engine has nothing to prove. A reader who understands ASP.NET sees it at once. This is the kind of finding the LLM layer is meant to add.
+This is a state-changing POST action whose anti-forgery-token attribute has been commented out. It is a cross-site request forgery vulnerability (`CWE-352`). No taint reaches a sink here; the bug is the absence of a control, expressed as a comment. A symbolic engine has nothing to prove. A reader who understands ASP.NET sees it at once. This is the kind of finding the LLM layer is meant to add, and in this run it does.
 
 **Why not just prompt an LLM.** Endor Labs' own published comparison puts a strong general model (Claude Opus 4.7) at 0.718 precision with near-bottom recall on this corpus. Broad prompting alone is neither complete nor grounded. The design question is not "LLM or symbolic" but "how does the symbolic engine keep the LLM honest."
 
@@ -63,9 +70,11 @@ This is a state-changing POST action whose anti-forgery-token attribute has been
 
 Source code is parsed by a per-language frontend into SIL, Frame's intermediate representation. From SIL the two layers proceed.
 
-**Symbolic core (always on).** Taint analysis tracks untrusted data from sources to sinks; separation logic reasons about the heap; Z3 discharges the resulting queries. What survives is a set of proven findings. This layer is sound in the sense that it reports a taint-to-sink vulnerability only when it can construct the flow. It is the default, and it is unchanged by anything the LLM layer does.
+**Symbolic core (always on).** Taint analysis tracks untrusted data from sources to sinks; separation logic reasons about the heap; Z3 discharges the resulting queries. A directory scan analyses the project as a whole, following taint across imports. What survives is a set of proven findings. This layer reports a taint-to-sink vulnerability only when it can construct the flow. It is the default, and it is unchanged by anything the LLM layer does.
 
-**LLM detection (optional).** On security-relevant files the model is asked, with the file in context, to report genuine vulnerabilities as structured JSON. When a repository root is configured the model runs as an agent: it may call `read_file` and `grep` to inspect other files (helpers, callers, configuration, sinks defined elsewhere) before deciding. This is how cross-file flows are found.
+**LLM detection (optional).** On security-relevant files the model is asked, with the file in context, to report genuine vulnerabilities as structured JSON. The model runs as an agent: it may call `read_file` and `grep` to inspect other files (helpers, callers, configuration, sinks defined elsewhere) before deciding. This is how cross-file flows are found.
+
+**Authorization hunt (optional).** Broken access control turns on intent, which taint analysis cannot see. The hunt groups the request handlers the engine maps into small units and gives each unit a fresh agent, with the engine itself as a tool (handler facts, callers, guards on a path). A finding must state the invariant it breaks and a request that violates it.
 
 **Symbolic verification and tiering.** Each LLM finding is checked against Frame's own sink model. Frame collects the sinks its symbolic layer recognizes, in the reported file and in every file the agent read, and asks whether a sink of the finding's vulnerability class sits at the claimed location. If so, the finding is promoted to the `llm_verified` tier: the LLM supplied a flow the symbolic engine could not complete, but the dangerous operation at the end of that flow is one Frame independently recognizes. Findings that do not ground stay in the lower `llm_detect` tier. Proven symbolic findings are never relabeled.
 
@@ -75,37 +84,44 @@ The invariant across the layers: the LLM proposes, the symbolic engine verifies,
 
 ## 4. Implementation
 
-The LLM layers speak to any OpenAI-compatible `/v1/chat/completions` endpoint, so the model can be a hosted frontier model or a local one. The results in this report use a local model, for privacy and cost: `mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit`, served on Apple Silicon with [mlx-optiq](https://mlx-optiq.com):
+The LLM layers speak to any OpenAI-compatible `/v1/chat/completions` endpoint, or to the Anthropic Messages API directly (which caches prompts). The results in this report use Claude Haiku 5.5 through the Messages API:
 
 ```bash
-pip install mlx-optiq
-optiq kv-cache mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit --target-bits 5.0 -o ./kv
-optiq serve --model mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit \
-  --kv-config ./kv/kv_config.json --port 47317 --mtp
+export FRAME_LLM_BASE_URL=https://api.anthropic.com/v1
+export FRAME_LLM_MODEL=claude-haiku-5-5
+export FRAME_LLM_API_KEY=...
+python -m benchmarks.endor_corpus.measure_frame --workspace /tmp/endor-corpus \
+  --llm-detect --llm-triage --hunt authz
 ```
 
-We validated two capabilities the agentic loop needs. Tool calling works: given a tool schema, the server returns well-formed `tool_calls`. Long context works: a 13.5k-token request that buries one vulnerable line in filler is answered correctly. Latency on this setup is about 5 seconds per tool-calling round and about 24 seconds for a 13.5k-token read. That is slow next to a symbolic scan, which is why the layer is opt-in, but a local model makes deep, iterative exploration free to run.
+A local model works the same way; the first version of this report used `mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit` served with [mlx-optiq](https://mlx-optiq.com). We moved to a hosted model for this run because its numbers are cheaper for others to reproduce exactly.
 
-Detection uses structured JSON output and fails safe: any transport or parse error yields no findings rather than a guess. A candidate heuristic keeps a scan tractable by sending only security-relevant files to the model (request handlers, database and process calls, file and template operations, deserialization, and the ASP.NET equivalents). The layers are off by default and are enabled with `frame scan --ai` or `FrameScanner(llm_detect=True, llm_triage=True)`.
+**Cost.** The full run over the five applications sent 74.6M input tokens, 63.8M of them served from the prompt cache, and received 2.7M output tokens: about $3.1 at Haiku 5.5's prices. Judging the 365 findings no earlier run had produced cost another $0.12. The run took just under six hours on one machine, with model calls made one at a time.
+
+Detection uses structured JSON output and fails safe: any transport or parse error yields no findings rather than a guess. A candidate filter keeps a scan tractable by sending the model only files whose translated program has a source or a sink. The layers are off by default and are enabled with `frame scan --ai` or `FrameScanner(llm_detect=True, llm_triage=True)`.
 
 ## 5. Evaluation methodology
 
-**Corpus.** We use the five real-world applications Endor Labs named in their public AI-SAST benchmark: `anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`, and `shopizer`. We exclude the three non-application entries in their list: OWASP BenchmarkJava (synthetic, and already covered by Frame's main benchmarks), `doublestar` (Go, unsupported), and the XBOW set (mostly PHP, unsupported).
+**Corpus.** We use the five real-world applications Endor Labs named in their public AI-SAST benchmark: `anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`, and `shopizer`, pinned to the commits in [`corpus.lock.json`](../corpus.lock.json). We exclude the three non-application entries in their list: OWASP BenchmarkJava (synthetic, and already covered by Frame's main benchmarks), `doublestar` (Go, unsupported), and the XBOW set (mostly PHP, unsupported).
 
-**Pooled ground truth.** Real applications ship no labels. We build a pooled ground truth: run Frame (symbolic and its LLM detection layer) and Semgrep OSS, adjudicate every finding with an LLM judge (Claude Sonnet 5, one finding at a time, reading a window around each), and keep the union of confirmed true positives. The result is 193 vulnerabilities. This is a lower bound. It contains only vulnerabilities some engine found and the judge confirmed; anything all engines missed is absent, so a finding outside the set is not necessarily a false positive.
+**Scope.** One rule decides what counts, applied alike to Frame's findings, Semgrep's findings and the ground truth: application code only, so no tests, no generated or minified files, and no vendored directories (`node_modules`, `vendor`, `dist`, ...). Two of the 193 ground-truth entries fall outside it, which leaves 191.
 
-| Repository | Language(s) | Pooled vulns |
+**Pooled ground truth.** Real applications ship no labels. In July we built a pooled ground truth: run Frame (symbolic and its LLM detection layer) and Semgrep OSS, adjudicate every finding with an LLM judge (Claude Sonnet 5, one finding at a time, reading a window around each), and keep the union of confirmed true positives. The result is 193 vulnerabilities. This is a lower bound. It contains only vulnerabilities some engine found and the judge confirmed; anything all engines missed is absent, so a finding outside the set is not necessarily a false positive. The pool is unchanged in this update, so the numbers here are on the same denominator as the first version.
+
+| Repository | Language(s) | Pooled vulns in scope |
 |---|---|:---:|
 | [webgoat](https://github.com/WebGoat/WebGoat) | Java, JS/TS | 73 |
 | [juice-shop](https://github.com/juice-shop/juice-shop) | JS/TS | 72 |
 | [shopizer](https://github.com/shopizer-ecommerce/shopizer) | Java, JS/TS | 29 |
-| [anonymous-github](https://github.com/tdurieux/anonymous_github) | JS/TS | 12 |
-| [demo-netflicks](https://github.com/Contrast-Security-OSS/demo-netflicks) | C#, JS | 7 |
-| **Total** | | **193** |
+| [anonymous-github](https://github.com/tdurieux/anonymous_github) | JS/TS | 11 |
+| [demo-netflicks](https://github.com/Contrast-Security-OSS/demo-netflicks) | C#, JS | 6 |
+| **Total** | | **191** |
 
-**Judge validation.** The judge is a stand-in for manual review, so we checked it against real labels. On a BenchmarkJava sample, where ground truth is known, the Sonnet 5 judge agreed with the official labels about 89% of the time. Labels carry a `claude_code:*` source so they stay distinct from any hand-validated set.
+**Judging precision.** Every finding every tool reports is judged; none is left out of precision for lack of a verdict. New findings are judged by Claude Haiku 5.5 with the same prompt and code window as the July Sonnet 5 judge. On the findings both judged, Haiku agrees with Sonnet on 92% of Frame's and 94% of Semgrep's. Findings the judge marks `uncertain` are left out of precision, for every tool alike.
 
-**Matching.** A finding matches a ground-truth entry on the same file and the same CWE. We match on file and CWE rather than exact line because two tools routinely report the same vulnerability at different lines (the query is built on one line and executed several lines later). Closely equivalent CWE families are normalized (for example `CWE-73` and `CWE-22`, `CWE-89` sibling classes) so no tool is penalized for a labeling choice. Recall is matched entries over 193; precision is true positives over judged findings.
+**Matching.** A finding matches a ground-truth entry on the same file and the same CWE. We match on file and CWE rather than exact line because two tools routinely report the same vulnerability at different lines (the query is built on one line and executed several lines later). Closely equivalent CWE families are normalized (for example `CWE-73` and `CWE-22`, or `CWE-639` and `CWE-862` as access control) so no tool is penalized for a labeling choice. Recall is matched entries over 191; precision is true positives over judged findings.
+
+**One run.** The LLM layer is non-deterministic and this is a single run. We report it as such rather than picking the best of several.
 
 ## 6. Results
 
@@ -113,31 +129,27 @@ Detection uses structured JSON output and fails safe: any transport or parse err
 
 <p align="center"><img src="assets/fig2_scoreboard.png" alt="Scoreboard" width="720"></p>
 
-Frame's full mode beats Semgrep OSS on all three axes. Endor's published numbers are shown for context only and are hatched, because they are computed on Endor's own larger, many-tool, manually-reviewed ground truth, a different denominator that is not comparable to this harness.
+With its LLM layer, Frame beats Semgrep OSS on all three axes. The symbolic core alone is more precise than Semgrep (0.57 against 0.47). Endor's published numbers are shown for context only and are hatched, because they are computed on Endor's own larger, many-tool, manually-reviewed ground truth, a different denominator that is not comparable to this harness.
 
-**What each layer contributes.** Figure 3 traces the layers. The symbolic core alone reaches 0.37 recall at 0.45 precision. Adding LLM detection lifts recall to 0.71, at a small precision cost. Adding triage trades a little of that recall back for precision, landing at 0.67 recall and 0.51 precision, the best F1 of the three.
-
-<p align="center"><img src="assets/fig3_ablation.png" alt="Layer ablation" width="560"></p>
-
-**Where the LLM layer helps.** Figure 5 breaks coverage down by repository. The pattern is not uniform. On webgoat and juice-shop the symbolic core already finds a large share and the LLM adds a substantial tail. On shopizer the symbolic core finds 1 of 29 and the LLM adds 16. On demo-netflicks the symbolic core finds 0 and the LLM adds 5, all in C#. The gap between each bar and the ground-truth marker is what neither Frame nor Semgrep found.
+**Where the LLM layer helps.** Figure 5 breaks recall down by repository. Inside the full run, the symbolic findings match 78 entries and the LLM tiers add 29 more; 23 of those 29 are vulnerabilities Semgrep also misses. The gap between each bar and the ground-truth marker is what Frame did not find. Across the corpus, 51 of the 191 entries are matched by neither Frame nor Semgrep in this run. All 51 were found by Frame in July, by its symbolic core or its LLM run then, and this run does not find them again; an LLM layer on a different model does not rediscover the same findings one for one.
 
 <p align="center"><img src="assets/fig5_per_repo.png" alt="Per-repository coverage" width="700"></p>
 
-In total the LLM layer contributes 68 confirmed detections (about 65 net after de-duplication against existing entries), spanning Java, JavaScript/TypeScript, and C#. Every one is a vulnerability that both Frame's symbolic engine and Semgrep miss.
+Frame leads on webgoat (49 against Semgrep's 44 of 73), anonymous-github (8 against 7 of 11) and demo-netflicks (6 against 0 of 6), is level on juice-shop (35 against 36 of 72), and trails on shopizer (9 against 13 of 29). Shopizer is the weakest repository for Frame: most of its entries are Java hardening classes (debugging code left enabled, weak cryptography, CSRF, permissive CORS) rather than taint flows, which is where the symbolic core is weakest.
 
-**Triage.** Figure 4 shows the triage pass measured on the detection output. It keeps 27 of 30 true positives (90%) and drops 13 of 32 false positives (41%), moving detection precision from 0.48 to 0.59. Triage is the same local model taking a second, skeptical look at its own detections.
+**Triage.** Figure 4 shows what triage did to the symbolic core's own findings, matched one for one between the core-only run and the full run. Of 135 true positives it kept 133; of 102 false positives it dropped 72. The core's precision moves from 0.57 to 0.82.
 
 <p align="center"><img src="assets/fig4_triage.png" alt="Triage effect" width="720"></p>
 
-**Verification.** Figure 6 shows the effect of sink-verification on a judged sample. The sink-verified tier is 4 for 4 true positives; the unverified tier is 5 true positives against 4 false positives. Grounding a finding in a sink the symbolic engine recognizes is a strong precision signal. It does not catch everything, because some real vulnerabilities are in classes Frame has no sink model for (verbose-error information exposure, for instance), which is why the unverified tier is kept rather than discarded.
+**Verification.** Figure 6 shows precision by LLM tier. The sink-verified tier is 19 true positives against 3 false positives (0.86); the unverified tier is 216 against 50 (0.81). After triage the gap between the tiers is small, so on this corpus verification mostly tells the user which LLM findings end in a sink Frame knows, rather than separating good findings from bad. The unverified tier is kept because many real findings are in classes Frame has no sink model for, such as missing authorization.
 
 <p align="center"><img src="assets/fig6_verification.png" alt="Sink-verification" width="520"></p>
 
 ## 7. Case studies
 
-**7.1 Triage removes a context false positive.** The 264 vendored-library matches from Section 2 are the bulk of the symbolic layer's false positives. They are syntactically real regex or object-merge patterns sitting in code the application never reaches from a request. Triage, reading the surrounding context, rejects them. This is the mechanism behind the precision recovery in Figure 4.
+**7.1 Triage removes a context false positive.** The symbolic core's largest false-positive class is NoSQL injection: 49 of its findings in anonymous-github and juice-shop are queries whose tainted value is always a string, built by concatenation or cast to an ObjectId, so it cannot carry an operator. Triage, reading the surrounding code, rejects most of them. This is the mechanism behind the 72 dropped false positives in Figure 4.
 
-**7.2 Single-file detection recovers an interprocedural SQL injection.** From webgoat ([`SqlInjectionLesson5.java`](https://github.com/WebGoat/WebGoat/blob/0fec33936a472330718f3e2eb000694f31633b4d/src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson5.java#L55)):
+**7.2 An LLM finding the engine now proves.** From webgoat ([`SqlInjectionLesson5.java`](https://github.com/WebGoat/WebGoat/blob/0fec33936a472330718f3e2eb000694f31633b4d/src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson5.java#L55)):
 
 ```java
 public AttackResult completed(String query) {   // request-derived parameter
@@ -151,7 +163,7 @@ protected AttackResult injectableQuery(String query) {
             ...
 ```
 
-The request parameter flows through `completed` into `injectableQuery` and reaches `executeQuery`. The symbolic engine did not connect this particular chain. The LLM reported it as `CWE-89`, and because `executeQuery` is a sink Frame recognizes, verification promoted it to the `llm_verified` tier. The judge confirmed it.
+In the first version only the LLM layer reported this: the symbolic engine did not know what `dataSource.getConnection()` returns, because `dataSource` is a project class (`LessonDataSource`) declared in another file. A directory scan now reads every Java class's declared return types and supertypes first, so the call is typed as a `java.sql.Connection` and the symbolic core proves the flow on its own. This is the loop the design is meant to support: what the LLM finds and the judge confirms becomes a precise model in the engine.
 
 **7.3 Agentic detection follows a flow across files.** Detection was run on a handler that delegates to a helper in another file:
 
@@ -189,9 +201,9 @@ finding: CWE-89 at route.js:4  (tier: llm_detect)
    searchProducts function in dbHelper.js."
 ```
 
-The source and the sink are in different files. The agent read the helper, confirmed the sink with a grep, and reported the flow, three model calls end to end. Neither single-file analysis nor a taint engine that does not cross this boundary would connect it.
+The source and the sink are in different files. The agent read the helper, confirmed the sink with a grep, and reported the flow, three model calls end to end.
 
-**7.4 C# coverage where both traditional engines report nothing.** demo-netflicks is an ASP.NET application whose logic is in C#. Frame's symbolic C# analysis parses all 115 files and reports zero vulnerabilities; Semgrep reports zero true positives (its only output on this repo is 32 false positives in vendored JavaScript). The LLM layer found five real vulnerabilities. One ([`DotNetFlicks.Accessors/Accessors/MovieAccessor.cs`](https://github.com/Contrast-Security-OSS/demo-netflicks/blob/2c3dd095c3f9e18d44940678fe68e9ff60f7a740/DotNetFlicks.Accessors/Accessors/MovieAccessor.cs#L56)):
+**7.4 C#: the engine and the LLM together.** demo-netflicks is an ASP.NET application whose logic is in C#. Semgrep reports no true positives on it. Frame's symbolic C# analysis now finds four of its six entries: a command injection and a path traversal in the sign-in manager, a path traversal in the account manager, and an XXE in the person manager. The LLM layer adds the other two, the commented-out anti-forgery token from Section 2 (`CWE-352`) and this SQL injection ([`DotNetFlicks.Accessors/Accessors/MovieAccessor.cs`](https://github.com/Contrast-Security-OSS/demo-netflicks/blob/2c3dd095c3f9e18d44940678fe68e9ff60f7a740/DotNetFlicks.Accessors/Accessors/MovieAccessor.cs#L56)), which sink verification promoted to `llm_verified`:
 
 ```csharp
 _db.Database.ExecuteSqlRaw(
@@ -199,26 +211,34 @@ _db.Database.ExecuteSqlRaw(
     + request.UserId + "','" + request.Search + "')");
 ```
 
-Request fields are concatenated straight into `ExecuteSqlRaw`: SQL injection, `CWE-89`. The others include the commented-out anti-forgery token from Section 2 (`CWE-352`), a command injection and a path traversal in the sign-in manager, and an XXE. On this application the LLM layer is the only source of coverage either tool provides.
-
 ## 8. Threats to validity
 
-**Asymmetric ground truth.** This is the most important caveat. The pooled ground truth is enriched by Frame's own LLM detection: about 65 of the 193 vulnerabilities were surfaced by Frame's LLM layer, which Semgrep, as shipped, has no mechanism to find. A fair AI-SAST-versus-AI-SAST comparison would give Semgrep an LLM layer too. The vulnerabilities are real and Semgrep genuinely misses them, but the magnitude of Frame's recall lead reflects one-sided tooling. Semgrep's recall is measured against a denominator Frame helped grow. We report the number and the reason together.
+**A pool built from two tools.** The ground truth is the judge-confirmed union of what Frame and Semgrep found in July. It favours the kinds of vulnerability those two tools look for, it misses everything both missed, and about 65 of its 193 entries came from Frame's July LLM run, which Semgrep as shipped has no way to find. Semgrep's recall is measured against a denominator Frame helped grow. We kept the pool fixed so the update is comparable with the first version; a pool from many tools, as Endor built, would be a fairer denominator.
 
-**Model-adjudicated labels.** Ground truth is judged by an LLM, not by hand. Agreement with real labels was about 89% on a synthetic sample. This is a fast, imperfect stand-in for human review. Treat every number as resting on that 89%.
+**Model-adjudicated labels.** Ground truth and precision are judged by LLMs, not by hand. The Sonnet 5 judge agreed with BenchmarkJava's real labels about 89% of the time; the Haiku 5.5 judge agrees with Sonnet on 92 to 94% of the findings both judged. That second figure is agreement between two models, not accuracy against people. Treat every number as resting on both.
 
-**Agentic noise.** Agentic detection is noisier than single-file detection, with raw precision between 0.43 and 0.56. Verification and triage recover it, but the raw layer is not something to ship unfiltered.
+**Non-determinism.** The LLM layers are non-deterministic and this is one run. The symbolic core is deterministic; the LLM tiers are not, which is one reason they are opt-in and clearly separated.
 
-**Non-determinism.** The LLM layers are non-deterministic. Runs vary. The symbolic core is deterministic; the LLM tiers are not, which is one reason they are opt-in and clearly separated.
+**Generalization.** Five applications in three languages are a start, not a population. The C# result in particular rests on one application with six entries.
 
-**Generalization.** Five applications in three languages are a start, not a population. The C# result in particular rests on one application.
+## 9. Changes since the first version
 
-## 9. Related work
+The first version of this report (July 2026) was questioned in [discussion #10](https://github.com/lambdasec/frame/discussions/10). We redid the benchmark with a new release of Frame. What changed:
+
+- **Every finding is judged.** In July, findings with no cached verdict were left out of precision. Now none is: the new findings were judged with Haiku 5.5, and the harness prints the count of unjudged findings beside every precision figure.
+- **One scope for everyone.** Tests, generated and minified files and vendored directories are out of scope for Frame, Semgrep and the ground truth alike. July's Semgrep precision (0.40) counted Semgrep findings in vendored code that Frame's were not; with the same scope it is 0.47.
+- **`codefixes/`.** juice-shop ships 16 ground-truth entries in `data/static/codefixes/`, the vulnerable snippets of its coding challenges. They are real vulnerable code in the repository, so they stay in by default; `--exclude-paths` scores without them. Without them, recall is 0.61 for Frame with its LLM layer, 0.43 for the core and 0.55 for Semgrep.
+- **Project scans.** The harness scans each application as a project, as `frame scan` does, so taint follows imports across files. `--per-file` reproduces the July method. Run with the July commit and the July judge, the harness reproduces the July core numbers (0.38 recall, 0.45 precision).
+- **Provenance and cost.** Each run records the Frame commit, whether the tree was clean, the scan mode, the model, the triage threshold, the tool-step budget, the hunt classes and the tokens used. The cost of this run is in Section 4.
+- **Semgrep.** The baseline is `p/default`, a registry ruleset that changes over time. Semgrep's July detections are reused unchanged; the harness now records the Semgrep version and keeps the SARIF.
+- **Engine improvements** (each with tests, none specific to this corpus): Sequelize instances bound through factories and typed setters; MarsDB queries and `serve-index` directory listings as sinks; a call written inside a Java array index is analysed (`SECRETS[new Random().nextInt(n)]`); Java calls on project classes typed by their declared return types; Java and C# `catch` blocks lowered correctly when the `try` body always returns; exception text reaching a response reported as CWE-209; a regex that pins a value to one literal treated as an equality guard; name-based secret checks skipped in bundled third-party JavaScript.
+
+## 10. Related work
 
 SMT-based separation logic reduces heap reasoning to first-order queries (the heap-as-array encoding), which is the basis of Frame's symbolic core. Symbolic and abstract-interpretation analyzers such as Infer and Grasshopper prove memory and shape properties. Pattern-based scanners such as Semgrep and CodeQL match syntactic and dataflow signatures at scale. A growing line of work prompts LLMs to find vulnerabilities directly; Endor Labs' AI-SAST benchmark reports both an LLM-driven detector and traditional baselines on real-world code. Frame differs from the pure-LLM line by keeping a sound symbolic engine as the backbone and using it to verify and tier LLM output. It differs from the symbolic line by using an LLM to reach findings the symbolic models cannot express.
 
-## 10. Conclusion
+## 11. Conclusion
 
-Sound symbolic analysis and LLMs are complementary. Kept apart, each has a known failure mode: the symbolic engine misses what its models cannot express, and the LLM invents what it cannot prove. Frame puts them together with the symbolic engine in charge of the truth: it detects with the LLM, verifies with the symbolic sink model, tiers so nothing is confused with a proof, and triages away the noise. On real-world code the result is higher recall and higher precision than a mature pattern scanner, on a local model, with every finding either proven or clearly labeled. The honest asterisk is the asymmetric ground truth, and we would rather state it than hide it.
+Sound symbolic analysis and LLMs are complementary. Kept apart, each has a known failure mode: the symbolic engine misses what its models cannot express, and the LLM invents what it cannot prove. Frame puts them together with the symbolic engine in charge of the truth: it detects with the LLM, verifies with the symbolic sink model, tiers so nothing is confused with a proof, and triages away the noise. On real-world code the result is higher recall and much higher precision than a mature pattern scanner, for about $3 of a small hosted model, with every finding either proven or clearly labeled. The pool it is measured on was built from two tools; we would rather state that than hide it.
 
-Artifacts, the pooled ground truth, and the harness are in the [Frame repository](https://github.com/lambdasec/frame).
+Artifacts, the pooled ground truth, every judge verdict, and the harness are in the [Frame repository](https://github.com/lambdasec/frame).

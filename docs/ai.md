@@ -52,7 +52,7 @@ Everything else about the model (timeouts, streaming, retries, agent budgets, wa
 
 With a hosted endpoint, code snippets leave the machine; a server on your own machine keeps them local ([below](#local-on-apple-silicon)).
 
-On the [Endor Labs corpus](../benchmarks/endor_corpus/README.md), detection plus triage reaches 0.67 recall at 0.51 precision (Semgrep: 0.52 / 0.40); the model recovers about 65 vulnerabilities in Java, JS/TS and C# that both the engine and Semgrep miss.
+On the [Endor Labs corpus](../benchmarks/endor_corpus/README.md), the LLM layer (detection, the authorization hunt and triage, on Claude Haiku 5.5) reaches 0.56 recall at 0.82 precision, against 0.40 / 0.57 for the engine alone and 0.52 / 0.47 for Semgrep; triage keeps 133 of the engine's 135 true positives and drops 72 of its 102 false positives.
 
 ## Hunting authorization flaws (`--hunt-authz`)
 

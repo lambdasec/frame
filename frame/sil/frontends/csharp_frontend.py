@@ -335,7 +335,7 @@ class CSharpFrontend:
         stack = [node]
         while stack:
             n = stack.pop()
-            if n.type == "parameter":
+            if n.type in ("parameter", "catch_declaration"):    # `catch (Exception e)` types e
                 nm = n.child_by_field_name("name")
                 add(self._get_text(nm) if nm is not None else "", type_text(n.child_by_field_name("type")))
             elif n.type == "variable_declaration":
@@ -3466,6 +3466,12 @@ class CSharpFrontend:
         if self._current_proc:
             self._current_proc.has_exception_handler = True
 
+        before = self._current_node            # a handler can be entered before the body ends
+        if before is not None and self._current_proc is not None:
+            start = self._current_proc.new_node(NodeKind.NORMAL)    # the body in nodes of its own
+            self._current_proc.add_node(start)
+            self._current_proc.connect(before.id, start.id)
+            self._current_node = start
         body = node.child_by_field_name("body")
         if body:
             self._translate_block(body)
@@ -3473,18 +3479,24 @@ class CSharpFrontend:
         # A catch runs only when the body throws, so it is an alternative to the normal exit, not a
         # continuation of it: in sequence, every path ran every handler (`v = ""` in a handler
         # overwrote what the body assigned). As in Java, an exception is approximated as leaving
-        # the body at its end; the paths join before the finally block.
+        # the body at its end, or before it (a body that always returns has no end, and its
+        # handlers would otherwise never run); the paths join before the finally block.
         proc = self._current_proc
         catches = [c for c in node.children if c.type == "catch_clause"]
-        if proc is not None and catches and self._current_node is not None:
-            after_body = self._current_node
+        after_body = self._current_node
+        entries = [n for n in (after_body, before) if n is not None]
+        entries = [n for i, n in enumerate(entries) if all(n is not m for m in entries[:i])]
+        if proc is not None and catches and entries:
             join = proc.new_node(NodeKind.JOIN)
             proc.add_node(join)
-            proc.connect(after_body.id, join.id)
+            reached = after_body is not None
+            if after_body is not None:
+                proc.connect(after_body.id, join.id)
             for clause in catches:
                 handler = proc.new_node(NodeKind.NORMAL)
                 proc.add_node(handler)
-                proc.connect(after_body.id, handler.id)
+                for entry in entries:
+                    proc.connect(entry.id, handler.id)
                 self._current_node = handler
                 for part in clause.named_children:
                     if part.type == "catch_filter_clause":          # `when (cond)`: its own effects
@@ -3497,7 +3509,8 @@ class CSharpFrontend:
                     self._translate_block(catch_body)
                 if self._current_node is not None:
                     proc.connect(self._current_node.id, join.id)
-            self._current_node = join
+                    reached = True
+            self._current_node = join if reached else None
         for child in node.children:
             if child.type == "finally_clause":
                 for fc in child.children:

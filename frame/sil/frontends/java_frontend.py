@@ -1811,6 +1811,13 @@ class JavaFrontend:
         else:
             owner = None
         qualified = JAVA_RETURN_TYPES.get(f"{owner}.{self._get_text(name)}") if owner else None
+        if qualified is None and owner and getattr(self, "project_classes", None):
+            # a class another file of the project declares (`java_project_types`, directory scans)
+            from frame.sil.java_project_types import return_type
+            found = return_type(self.project_classes, owner.split("<", 1)[0].rsplit(".", 1)[-1],
+                                self._get_text(name), JAVA_RETURN_TYPES)
+            if found:
+                return self._implicit_import(found) if "." in found else found
         return self._implicit_import(qualified) if qualified else None
 
     def _own_method_type(self, method: str) -> Optional[str]:
@@ -3266,12 +3273,18 @@ class JavaFrontend:
         if self._current_proc:
             self._current_proc.has_exception_handler = True
 
+        before = self._current_node            # a handler can be entered before the body ends
+        if before is not None and self._current_proc is not None:
+            start = self._current_proc.new_node(NodeKind.NORMAL)    # the body in nodes of its own
+            self._current_proc.add_node(start)
+            self._current_proc.connect(before.id, start.id)
+            self._current_node = start
         body = node.child_by_field_name("body")
         if body:
             self._translate_block(body)
-        self._translate_handlers(node)
+        self._translate_handlers(node, before)
 
-    def _translate_handlers(self, node: TSNode) -> None:
+    def _translate_handlers(self, node: TSNode, before=None) -> None:
         """Lower the catch clauses of a try as branches, then the finally.
 
         A catch runs only when the body throws, so it is an alternative to the
@@ -3279,25 +3292,33 @@ class JavaFrontend:
         every path run every handler (and a handler that rethrows ended every
         path). Exceptions are approximated as leaving the body at its end:
         after the body, control either skips the handlers or enters one of
-        them, and all of these paths join before the finally block."""
+        them, and all of these paths join before the finally block. A handler is also entered
+        from before the body (`before`): a body that always returns or throws has no end, and
+        its handlers would otherwise never run."""
         proc = self._current_proc
         catches = [c.child_by_field_name("body") for c in node.children
                    if c.type == "catch_clause"]
         catches = [c for c in catches if c is not None]
-        if proc and catches and self._current_node is not None:
-            after_body = self._current_node
+        after_body = self._current_node
+        entries = [n for n in (after_body, before) if n is not None]
+        entries = [n for i, n in enumerate(entries) if all(n is not m for m in entries[:i])]
+        if proc and catches and entries:
             join_node = proc.new_node(NodeKind.JOIN)
             proc.add_node(join_node)
-            proc.connect(after_body.id, join_node.id)
+            reached = after_body is not None
+            if after_body is not None:
+                proc.connect(after_body.id, join_node.id)
             for catch_body in catches:
                 handler = proc.new_node(NodeKind.NORMAL)
                 proc.add_node(handler)
-                proc.connect(after_body.id, handler.id)
+                for entry in entries:
+                    proc.connect(entry.id, handler.id)
                 self._current_node = handler
                 self._translate_block(catch_body)
                 if self._current_node is not None:
                     proc.connect(self._current_node.id, join_node.id)
-            self._current_node = join_node
+                    reached = True
+            self._current_node = join_node if reached else None
         for child in node.children:
             if child.type == "finally_clause":
                 for fc in child.children:
@@ -3322,10 +3343,16 @@ class JavaFrontend:
                 if r.type == "resource":
                     self._translate_resource(r)
 
+        before = self._current_node            # a handler can be entered before the body ends
+        if before is not None and self._current_proc is not None:
+            start = self._current_proc.new_node(NodeKind.NORMAL)    # the body in nodes of its own
+            self._current_proc.add_node(start)
+            self._current_proc.connect(before.id, start.id)
+            self._current_node = start
         body = node.child_by_field_name("body")
         if body:
             self._translate_block(body)
-        self._translate_handlers(node)
+        self._translate_handlers(node, before)
 
     def _translate_resource(self, node: TSNode) -> None:
         """Translate a single try-with-resources resource (``var x = expr``) as
@@ -3630,7 +3657,14 @@ class JavaFrontend:
         elif node.type == "array_access":
             arr = node.child_by_field_name("array")
             idx = node.child_by_field_name("index")
-            return ExpIndex(self._translate_expression(arr), self._translate_expression(idx))
+            # a call written in the index (`SECRETS[new Random().nextInt(n)]`) runs before the
+            # read: lowered like a call argument, so its spec (a weak-random source) applies
+            outer, self._in_call_args = self._in_call_args, True
+            try:
+                index = self._translate_expression(idx)
+            finally:
+                self._in_call_args = outer
+            return ExpIndex(self._translate_expression(arr), index)
 
         elif node.type == "method_invocation":
             hoisted = self._hoist_nested_call(node)

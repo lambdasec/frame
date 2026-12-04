@@ -1,26 +1,37 @@
 #!/usr/bin/env python3
 """Measure Frame against the pooled real-world ground truth -- free, no re-judging.
 
-Re-scans Frame over the 5 real-world corpus repos and scores it against:
-  * ground_truth.pooled.json  -> RECALL  (of the N known vulns, how many Frame finds)
-  * judged_findings.json       -> PRECISION on findings whose verdict is already
-    cached (Frame findings we previously judged); genuinely NEW findings (created
-    by detector improvements) are reported separately as "unjudged" -- only those
-    would ever need a fresh `claude -p` verdict.
+Scans Frame over the 5 real-world corpus repos and scores it against:
+  * ground_truth.pooled.json  -> RECALL  (of the known vulns, how many Frame finds)
+  * judged_findings.json       -> PRECISION on findings whose verdict is cached;
+    findings with no cached verdict are counted as "unjudged" and printed next to
+    the precision they are left out of.
 
-This is the fix-and-measure loop for improving Frame: change a detector, re-run
-this, watch recall climb and cached-precision hold, at zero judging cost.
+Scope is the same for every tool and for the ground truth (`run_endor_corpus.in_scope`):
+application code only: tests, vendored and generated files are never scanned or scored.
+`--exclude-paths` also scores each repository's `exclude_paths` (corpus.yaml: code the
+app ships but never runs, such as juice-shop's codefixes/ quiz snippets) out of scope,
+for the ground truth and every tool alike.
+
+Scanning and scoring are separate: `--findings-out FILE` saves the scan with its
+provenance (Frame commit, LLM settings), and `--findings FILE` rescores a saved scan
+with no scanning at all.
 
 Usage:
-    python -m benchmarks.endor_corpus.measure_frame --workspace /tmp/endor-corpus
+    python -m benchmarks.endor_corpus.measure_frame --workspace /tmp/endor-corpus \\
+        --findings-out frame-symbolic.json
+    python -m benchmarks.endor_corpus.measure_frame --findings frame-symbolic.json
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import platform
+import subprocess
 import sys
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -43,6 +54,9 @@ _CWE_FAMILY = {
     "CWE-80": "CWE-79",    # basic XSS ~ XSS
     "CWE-259": "CWE-798",  # hardcoded password ~ hardcoded credentials
     "CWE-326": "CWE-327",  # inadequate encryption strength ~ broken crypto
+    # improper access control (CWE-284) and its children: the same flaw is labelled IDOR,
+    # missing or incorrect authorization depending on the tool or judge
+    "CWE-285": "CWE-284", "CWE-639": "CWE-284", "CWE-862": "CWE-284", "CWE-863": "CWE-284",
 }
 
 
@@ -65,32 +79,139 @@ def _rel(path: str, repo: str) -> str:
     return p.lstrip("./")
 
 
+def load_corpus() -> Dict[str, Dict[str, Any]]:
+    return {c["name"]: c for c in yaml.safe_load((HERE / "corpus.yaml").read_text())["repos"]}
+
+
+def _excludes(corpus: Dict[str, Dict[str, Any]], repo: str) -> List[str]:
+    return list((corpus.get(repo) or {}).get("exclude_paths") or [])
+
+
+def provenance(llm_triage: bool, llm_detect: bool) -> Dict[str, Any]:
+    """What a reader needs to replay a scan: the Frame commit and the LLM settings."""
+    import frame
+    from frame import config
+    root = Path(frame.__file__).resolve().parent.parent
+
+    def git(*a: str) -> str:
+        r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True)
+        return r.stdout.strip()
+
+    prov: Dict[str, Any] = {
+        "frame_commit": git("rev-parse", "HEAD") or None,
+        "frame_tree_dirty": bool(git("status", "--porcelain", "--", "frame")),
+        "python": platform.python_version(),
+        "scanned_at": datetime.now(timezone.utc).isoformat(),
+        "llm_detect": llm_detect, "llm_triage": llm_triage,
+    }
+    if llm_detect or llm_triage:
+        prov["llm_model"] = config.setting("llm", "model")
+        prov["llm_drop_threshold"] = config.setting("llm", "drop_threshold")
+        prov["llm_max_tool_steps"] = config.setting("llm", "max_tool_steps")
+    prov["aggressive_detectors"] = bool(config.setting("engine", "aggressive_detectors"))
+    return prov
+
+
 def scan_repo(repo: str, repo_dir: Path, patterns: List[str],
-              llm_triage: bool = False, llm_detect: bool = False) -> List[Tuple[str, int, str]]:
+              llm_triage: bool = False, llm_detect: bool = False,
+              per_file: bool = False, hunt: Optional[List[str]] = None,
+              hunt_status: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Scan the repository's in-scope files as one project (cross-file analysis, as `frame
+    scan DIR` runs), or with `per_file` each file on its own (how the July 2026 numbers
+    were measured)."""
     from frame.sil import FrameScanner
     exts = R.patterns_to_extensions(patterns)
     sc = FrameScanner(language="python", verify=False,
-                      llm_triage=llm_triage, llm_detect=llm_detect)
+                      llm_triage=llm_triage, llm_detect=llm_detect,
+                      hunt_authz=bool(hunt), hunt_options={"classes": list(hunt)} if hunt else None)
+    files = [fp for fp in R.collect_files(repo_dir) if fp.suffix.lower() in exts]
+    root = repo_dir.resolve()
+    if per_file:
+        results = []
+        for fp in files:
+            try:
+                results.append(sc.scan_file(str(fp)))
+            except Exception:
+                continue
+    else:
+        results = sc.scan_directory(str(repo_dir), pattern=None, extensions=sorted(exts),
+                                    exclude_dirs=sorted(R.EXCLUDE_DIRS), only_files=files,
+                                    project_root=str(repo_dir))
+        if hunt and hunt_status is not None:
+            hunt_status[repo] = {k: v for k, v in (sc.last_hunt_status or {}).items()
+                                 if k in ("stop", "units", "deferred", "unresolved", "error")}
+    wanted = {fp.resolve() for fp in files}
     out = []
-    for fp in R.collect_files(repo_dir):
-        if fp.suffix.lower() not in exts:
+    for res in results:
+        fp = Path(res.filename).resolve()
+        if fp not in wanted:                  # a file the project analysis read for context
             continue
-        try:
-            res = sc.scan_file(str(fp))
-        except Exception:
-            continue
-        rel = str(fp.resolve().relative_to(repo_dir.resolve()))
+        rel = str(fp.relative_to(root))
         for v in res.vulnerabilities:
-            out.append((rel, v.line, v.cwe_id))
+            out.append({"repo": repo, "path": rel, "line": v.line, "cwe": v.cwe_id,
+                        "type": getattr(v.type, "value", str(v.type)),
+                        "source_var": getattr(v, "source_var", None)})
     return out
 
 
-def measure(workspace: Path, gt_path: Path, cache_path: Path,
-            window: int = 5, llm_triage: bool = False, llm_detect: bool = False) -> Dict[str, Any]:
-    corpus = {c["name"]: c for c in yaml.safe_load(
-        (HERE / "corpus.yaml").read_text())["repos"]}
-    gt = json.loads(gt_path.read_text())
+def _count_llm_tokens() -> List[Any]:
+    """Record every LLM client the scan creates, so the run's tokens can be summed."""
+    from frame.sil import llm_client
+    clients: List[Any] = []
+    init = llm_client.LLMClient.__init__
+
+    def recording_init(self, *a, **kw):
+        init(self, *a, **kw)
+        clients.append(self)
+    llm_client.LLMClient.__init__ = recording_init
+    return clients
+
+
+def scan(workspace: Path, llm_triage: bool = False, llm_detect: bool = False,
+         repos: Optional[List[str]] = None, per_file: bool = False,
+         hunt: Optional[List[str]] = None) -> Dict[str, Any]:
+    corpus = load_corpus()
+    clients = _count_llm_tokens() if (llm_triage or llm_detect or hunt) else []
+    hunt_status: Dict[str, Any] = {}
+    if llm_triage:
+        # the documented pairing: Java's context-dependent detectors (CSRF disabled,
+        # field-initializer secrets) only with triage, which drops their false positives
+        from frame import config
+        config.override("engine", "aggressive_detectors", True)
+    findings: List[Dict[str, Any]] = []
+    missing = []
+    for repo in REPOS:
+        rd = workspace / repo
+        if (repos and repo not in repos) or not rd.exists():
+            missing.append(repo)
+            continue
+        findings += scan_repo(repo, rd, corpus[repo]["supported_patterns"],
+                              llm_triage, llm_detect, per_file, hunt, hunt_status)
+    prov = provenance(llm_triage, llm_detect or bool(hunt))
+    if hunt:
+        prov["hunt_classes"] = list(hunt)
+        prov["hunt_status"] = hunt_status
+    prov["scan_mode"] = "per-file" if per_file else "project"
+    if clients:
+        prov["llm_tokens"] = {k: sum(c.stats.get(k, 0) for c in clients)
+                              for k in ("prompt_tokens", "cached_tokens", "completion_tokens")}
+    return {"provenance": prov, "repos_missing": missing, "findings": findings}
+
+
+def score(scan_result: Dict[str, Any], gt_path: Path, cache_path: Path,
+          window: int = 5, exclude_paths: bool = False) -> Dict[str, Any]:
+    corpus = load_corpus()
+    if not exclude_paths:
+        corpus = {k: {**v, "exclude_paths": []} for k, v in corpus.items()}
+    gt_all = json.loads(gt_path.read_text())
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else []
+    scanned = [r for r in REPOS if r not in scan_result.get("repos_missing", [])]
+
+    def scoped(repo: str, path: str) -> bool:
+        return R.in_scope(_rel(path, repo), _excludes(corpus, repo))
+
+    gt = [e for e in gt_all if scoped(e["repo"], e.get("path"))]
+    out_of_scope = Counter(e["repo"] for e in gt_all if not scoped(e["repo"], e.get("path")))
 
     # verdict cache: (repo, rel, cwe) -> list of (line, status)
     verdicts: Dict[Tuple[str, str, str], List[Tuple[int, str]]] = defaultdict(list)
@@ -100,112 +221,116 @@ def measure(workspace: Path, gt_path: Path, cache_path: Path,
         key = (c["repo"], _rel(c.get("path"), c["repo"]), _norm_cwe(c.get("cwe")))
         verdicts[key].append((int(c.get("line") or 0), c.get("status")))
 
-    # ground-truth positives per repo: (rel, cwe) -> [lines]
     gt_by_repo: Dict[str, List[Tuple[str, str, int]]] = defaultdict(list)
     for e in gt:
         gt_by_repo[e["repo"]].append(
             (_rel(e.get("path"), e["repo"]), _norm_cwe(e.get("cwe")), int(e.get("line") or 0)))
 
-    # Semgrep reference (Semgrep is not re-run). Recall is matched the SAME
-    # file+CWE way as Frame -- against Semgrep's actual detections (all its judged
-    # findings, regardless of TP/FP verdict) -- so Semgrep is credited for
-    # anything it detected, and its recall is re-evaluated fairly as the GT grows
-    # with Frame-confirmed vulns. Precision is intrinsic (its own TP/(TP+FP)).
+    # Semgrep reference (Semgrep is not re-run: its detections and verdicts are the
+    # committed ones). Recall is matched the SAME file+CWE way as Frame, against all of
+    # Semgrep's detections; precision is its own judged findings. Both in scope.
     sem_file_cwe: Dict[str, set] = defaultdict(set)
     for repo in REPOS:
         sf = HERE / f"ground_truth.{repo}.semgrep.json"
         if sf.exists():
             for rr in json.loads(sf.read_text()):
-                if isinstance(rr, dict) and "_comment" not in rr:
+                if isinstance(rr, dict) and "_comment" not in rr and scoped(repo, rr.get("path")):
                     sem_file_cwe[repo].add((_rel(rr.get("path"), repo), _norm_cwe(rr.get("cwe"))))
     sem_recall_repo: Counter = Counter()
     for e in gt:
-        repo = e["repo"]
-        if (_rel(e.get("path"), repo), _norm_cwe(e.get("cwe"))) in sem_file_cwe.get(repo, set()):
-            sem_recall_repo[repo] += 1
-    # Precision on the SAME scope as Frame: exclude test/fixture files (Frame no
-    # longer scans them, so Semgrep's test-file findings must be dropped too for a
-    # fair comparison).
-    sem_prec = Counter()
+        if (_rel(e.get("path"), e["repo"]), _norm_cwe(e.get("cwe"))) in sem_file_cwe.get(e["repo"], set()):
+            sem_recall_repo[e["repo"]] += 1
+    sem_prec: Counter = Counter()
     for c in cache:
-        if c.get("tool") == "semgrep":
-            if R.is_test_file(_rel(c.get("path"), c["repo"])):
-                continue
-            if c.get("status") == "true_positive":
-                sem_prec["tp"] += 1
-            elif c.get("status") == "false_positive":
-                sem_prec["fp"] += 1
+        if c.get("tool") == "semgrep" and c["repo"] in scanned and scoped(c["repo"], c.get("path")):
+            sem_prec[c.get("status") or "unjudged"] += 1
 
-    total_gt = sum(len(v) for v in gt_by_repo.values())
+    findings_by_repo: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for f in scan_result["findings"]:
+        if scoped(f["repo"], f["path"]):
+            findings_by_repo[f["repo"]].append(f)
+
     matched_gt = 0
-    prec = Counter()  # cached_tp / cached_fp / unjudged
+    prec: Counter = Counter()
     per_repo = {}
-
     for repo in REPOS:
-        rd = workspace / repo
-        if not rd.exists():
-            per_repo[repo] = {"error": "not cloned"}
+        if repo not in scanned:
+            per_repo[repo] = {"error": "not scanned"}
             continue
-        findings = scan_repo(repo, rd, corpus[repo]["supported_patterns"], llm_triage=llm_triage, llm_detect=llm_detect)
-        findings_norm = [(rel, line, _norm_cwe(cwe)) for rel, line, cwe in findings]
-
-        # recall: which GT entries does Frame hit? Match at FILE + CWE (not exact
-        # line): two tools routinely report the SAME vuln at different lines (the
-        # query is built on one line, executed several lines later), so a tight
-        # line window under-counts real recall.
+        findings_norm = [(f["path"], f["line"], _norm_cwe(f["cwe"])) for f in findings_by_repo[repo]]
+        # Recall at FILE + CWE (not exact line): two tools routinely report the
+        # same vuln at different lines (the query is built on one line, executed
+        # several lines later).
         gt_entries = gt_by_repo.get(repo, [])
         frame_file_cwe = {(frel, fcwe) for frel, _, fcwe in findings_norm}
         hit = sum(1 for grel, gcwe, _ in gt_entries if (grel, gcwe) in frame_file_cwe)
         matched_gt += hit
 
-        # precision via cache
-        rp = Counter()
+        rp: Counter = Counter()
         for frel, fline, fcwe in findings_norm:
-            cands = verdicts.get((repo, frel, fcwe), [])
             status = None
-            for cline, cstatus in cands:
+            for cline, cstatus in verdicts.get((repo, frel, fcwe), []):
                 if abs((fline or 0) - cline) <= window:
                     status = cstatus
                     if cstatus == "true_positive":
                         break
             if status == "true_positive":
-                rp["cached_tp"] += 1
+                rp["tp"] += 1
             elif status == "false_positive":
-                rp["cached_fp"] += 1
+                rp["fp"] += 1
+            elif status in ("uncertain", "error"):
+                rp["uncertain"] += 1
             else:
                 rp["unjudged"] += 1
         prec.update(rp)
-        per_repo[repo] = {
-            "findings": len(findings), "gt_vulns": len(gt_entries),
-            "frame_recall": hit, "semgrep_recall": sem_recall_repo.get(repo, 0),
-            **dict(rp)}
+        per_repo[repo] = {"findings": len(findings_norm), "gt_vulns": len(gt_entries),
+                          "frame_recall": hit, "semgrep_recall": sem_recall_repo.get(repo, 0),
+                          **dict(rp)}
 
-    cached_dec = prec["cached_tp"] + prec["cached_fp"]
-    sem_dec = sem_prec["tp"] + sem_prec["fp"]
-    sem_matched = sum(sem_recall_repo.values())
+    total_gt = sum(len(gt_by_repo.get(r, [])) for r in scanned)
+    dec = prec["tp"] + prec["fp"]
+    sem_dec = sem_prec["true_positive"] + sem_prec["false_positive"]
+    sem_matched = sum(sem_recall_repo[r] for r in scanned)
     return {
-        "recall": {
-            "matched": matched_gt, "total_gt": total_gt,
-            "value": round(matched_gt / total_gt, 3) if total_gt else None},
-        "precision_cached": {
-            "tp": prec["cached_tp"], "fp": prec["cached_fp"],
-            "value": round(prec["cached_tp"] / cached_dec, 3) if cached_dec else None,
-            "unjudged_new_findings": prec["unjudged"]},
+        "provenance": scan_result.get("provenance"),
+        "ground_truth": {"entries": len(gt_all), "in_scope": len(gt),
+                         "out_of_scope": dict(out_of_scope)},
+        "frame": {
+            "recall_matched": matched_gt, "total_gt": total_gt,
+            "recall": round(matched_gt / total_gt, 3) if total_gt else None,
+            "tp": prec["tp"], "fp": prec["fp"],
+            "precision": round(prec["tp"] / dec, 3) if dec else None,
+            "uncertain": prec["uncertain"], "unjudged": prec["unjudged"]},
         "semgrep": {
             "recall_matched": sem_matched, "total_gt": total_gt,
             "recall": round(sem_matched / total_gt, 3) if total_gt else None,
-            "tp": sem_prec["tp"], "fp": sem_prec["fp"],
-            "precision": round(sem_prec["tp"] / sem_dec, 3) if sem_dec else None},
+            "tp": sem_prec["true_positive"], "fp": sem_prec["false_positive"],
+            "precision": round(sem_prec["true_positive"] / sem_dec, 3) if sem_dec else None,
+            "uncertain": sem_prec["uncertain"] + sem_prec["error"],
+            "unjudged": sem_prec["unjudged"]},
         "per_repo": per_repo,
     }
+
+
+def _row(name: str, s: Dict[str, Any]) -> str:
+    recall = f"{s['recall_matched']}/{s['total_gt']} = {s['recall']}"
+    prec = f"{s['tp']}TP/{s['fp']}FP = {s['precision']}"
+    left_out = f"{s['unjudged']} unjudged, {s['uncertain']} uncertain"
+    return f"{name:<10}{recall:<22}{prec:<24}{left_out}"
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(prog="measure_frame",
                                 description="Measure Frame vs pooled ground truth (free).")
-    p.add_argument("--workspace", required=True, type=Path)
+    p.add_argument("--workspace", type=Path, help="directory holding the cloned corpus repos")
+    p.add_argument("--findings", type=Path,
+                   help="score a scan saved with --findings-out instead of scanning")
+    p.add_argument("--findings-out", type=Path, help="save the scan and its provenance here")
+    p.add_argument("--json", type=Path, help="write the scores as JSON here")
     p.add_argument("--ground-truth", type=Path, default=HERE / "ground_truth.pooled.json")
-    p.add_argument("--cache", type=Path, default=HERE / "judged_findings.json")
+    p.add_argument("--cache", type=Path, default=HERE / "judged_findings.haiku.json",
+                   help="verdict cache (default: the Haiku 5.5 judge; judged_findings.json is the "
+                        "July Sonnet 5 judge)")
     p.add_argument("--llm-triage", action="store_true",
                    help="Enable the LLM triage pass (needs FRAME_LLM_BASE_URL + "
                         "FRAME_LLM_MODEL env, e.g. a local MLX/optillm endpoint). "
@@ -213,29 +338,57 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--llm-detect", action="store_true",
                    help="Enable the LLM detection pass (adds findings the symbolic "
                         "layer missed; needs the same endpoint env). Measures recall lift.")
+    p.add_argument("--hunt", metavar="CLASSES",
+                   help="also run the agentic hunt for these flaw classes, comma-separated "
+                        "(authz, limits, race, ...; `frame scan --hunt`); needs the LLM endpoint")
+    p.add_argument("--per-file", action="store_true",
+                   help="scan each file on its own, without cross-file analysis (how the "
+                        "July 2026 numbers were measured)")
+    p.add_argument("--repos", nargs="+", choices=REPOS,
+                   help="scan only these repositories (the rest count as not scanned)")
+    p.add_argument("--exclude-paths", action="store_true",
+                   help="also score corpus.yaml's exclude_paths (code the app never runs, "
+                        "e.g. juice-shop's codefixes/) out of scope, for every tool alike")
     args = p.parse_args(argv)
+    if bool(args.findings) == bool(args.workspace):
+        p.error("give exactly one of --workspace (scan) or --findings (rescore a saved scan)")
 
-    r = measure(args.workspace, args.ground_truth, args.cache,
-                llm_triage=args.llm_triage, llm_detect=args.llm_detect)
-    rc, pc, sem = r["recall"], r["precision_cached"], r["semgrep"]
-    frame_recall = f"{rc['matched']}/{rc['total_gt']} = {rc['value']}"
-    frame_prec = f"{pc['tp']}TP/{pc['fp']}FP = {pc['value']}"
-    sem_recall = f"{sem['recall_matched']}/{sem['total_gt']} = {sem['recall']}"
-    sem_prec = f"{sem['tp']}TP/{sem['fp']}FP = {sem['precision']}"
+    if args.findings:
+        scan_result = json.loads(args.findings.read_text())
+    else:
+        scan_result = scan(args.workspace, llm_triage=args.llm_triage, llm_detect=args.llm_detect,
+                           repos=args.repos, per_file=args.per_file,
+                           hunt=args.hunt.split(",") if args.hunt else None)
+        if args.findings_out:
+            args.findings_out.write_text(json.dumps(scan_result, indent=1) + "\n")
+
+    r = score(scan_result, args.ground_truth, args.cache,
+              exclude_paths=args.exclude_paths)
+    if args.json:
+        args.json.write_text(json.dumps(r, indent=2) + "\n")
+    g, prov = r["ground_truth"], r["provenance"] or {}
     print("=== Frame vs Semgrep on the pooled real-world ground truth ===")
-    print(f"{'':<10}{'RECALL (of known vulns)':<28}{'PRECISION (judged)':<24}")
-    print(f"{'Frame':<10}{frame_recall:<28}{frame_prec:<24}")
-    print(f"{'Semgrep':<10}{sem_recall:<28}{sem_prec:<24}")
-    gap = sem["recall_matched"] - rc["matched"]
-    print(f"\nGap to Semgrep recall: Frame needs ~{gap} more of the known vulns "
-          f"({rc['value']} -> {sem['recall']}).")
-    print(f"Frame has +{pc['unjudged_new_findings']} new findings not yet judged "
-          f"(Frame precision above is on judged/cached findings only; Semgrep is fully judged).")
+    print(f"ground truth: {g['in_scope']} of {g['entries']} entries in scope "
+          f"(out of scope: {g['out_of_scope'] or 'none'})")
+    print(f"frame commit: {prov.get('frame_commit')}"
+          f"{' (frame/ has local changes)' if prov.get('frame_tree_dirty') else ''}; "
+          f"scan={prov.get('scan_mode', 'per-file')} llm_detect={prov.get('llm_detect')} llm_triage={prov.get('llm_triage')}"
+          + (f" model={prov.get('llm_model')} drop_threshold={prov.get('llm_drop_threshold')}"
+             if prov.get("llm_detect") or prov.get("llm_triage") else ""))
+    if prov.get("llm_tokens"):
+        print(f"llm tokens: {prov['llm_tokens']}")
+    print(f"\n{'':<10}{'RECALL':<22}{'PRECISION (judged)':<24}LEFT OUT OF PRECISION")
+    print(_row("Frame", r["frame"]))
+    print(_row("Semgrep", r["semgrep"]))
+    print("\nSemgrep is not re-run: its detections and verdicts are the committed ones.")
     print("\nper-repo (frame / semgrep recall of gt_vulns):")
     for repo, s in r["per_repo"].items():
-        print(f"  {repo:<18} frame={s.get('frame_recall', 0)}/{s['gt_vulns']}  "
-              f"semgrep={s.get('semgrep_recall', 0)}/{s['gt_vulns']}  "
-              f"(frame findings={s['findings']})")
+        if "error" in s:
+            print(f"  {repo:<18} {s['error']}")
+            continue
+        print(f"  {repo:<18} frame={s['frame_recall']}/{s['gt_vulns']}  "
+              f"semgrep={s['semgrep_recall']}/{s['gt_vulns']}  "
+              f"(frame findings={s['findings']}, unjudged={s.get('unjudged', 0)})")
     return 0
 
 

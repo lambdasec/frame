@@ -100,4 +100,4 @@ description = "a password-hashing salt"
 [destinations]
 words = ["token", "secret", "password", "passwd", "passphrase", "nonce", "salt", "otp", "csrf",
          "sessionid", "session id", "session key", "api key", "private key", "signing key",
-         "access key", "encryption key", "crypto key", "auth key", "iv"]
+         "access key", "encryption key", "crypto key", "auth key", "iv", "pin", "pincode", "pin code"]

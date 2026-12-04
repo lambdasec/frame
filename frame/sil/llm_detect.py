@@ -33,13 +33,24 @@ from frame.sil.llm_agent import (
 # over a terse "JSON only" prompt at equal precision, so it is the default. It
 # requires a free-text call (no forced json_object) and a larger token budget --
 # see LLMClient.detect_complete / LLMConfig.max_tokens.
+# The classes the detectors look for: the ones Frame reports (specs/data/kinds.toml), named so the
+# model checks each instead of stopping at injection.
+VULN_CLASSES = (
+    "Look for: injection (SQL, NoSQL / query-operator, command, code / eval, template, LDAP, "
+    "XPath, log, HTTP header); XSS, including client-side (Angular / React sanitizer bypasses, "
+    "JSONP callbacks, HTML built from stored data); path traversal; SSRF; open redirect, "
+    "including client-side; XXE; unsafe deserialization; prototype pollution; broken "
+    "authentication (JWT signature or algorithm not verified, weak password rules); broken "
+    "authorization (IDOR, a client-supplied user id, a missing role check, mass assignment); "
+    "CSRF protection disabled or missing on a state-changing endpoint; sensitive data exposure "
+    "(exception messages or stack traces returned to the client, secrets in responses or logs); "
+    "weak cryptography and predictable randomness for secrets.")
+
 DETECT_SYSTEM = (
     "You are a precise application-security auditor. Analyze the given source file for "
     "REAL, exploitable vulnerabilities. First reason step by step about attacker-controlled "
-    "inputs and the dangerous operations they can reach: injection (SQL / command / code), "
-    "path traversal, SSRF, XSS, unsafe deserialization, open redirect, XXE, and broken "
-    "authentication or authorization. Ignore style issues, defense-in-depth suggestions, and "
-    "speculative items. THEN, after the reasoning, output ONLY a JSON object on its own line: "
+    "inputs and the dangerous operations they can reach. " + VULN_CLASSES + " Ignore style "
+    "issues, defense-in-depth suggestions, and speculative items. THEN, after the reasoning, output ONLY a JSON object on its own line: "
     '{"findings": [{"reasoning": "<1 sentence>", "cwe": "CWE-89", "line": <int>, '
     '"type": "<short_snake_case>", "confidence": 0.0-1.0}]}. '
     "Use an empty findings array if there are no real vulnerabilities."
@@ -337,10 +348,8 @@ DETECT_REPO_SCHEMA = {
 
 DETECT_REPO_SYSTEM = (
     "You are a precise application-security auditor reviewing an entire code "
-    "repository. Find REAL, exploitable vulnerabilities: injection (SQL / command / "
-    "code), path traversal, SSRF, XSS, unsafe deserialization, open redirect, XXE, "
-    "and broken authentication or authorization. Ignore style issues, "
-    "defense-in-depth suggestions, and speculative items.\n\n"
+    "repository. Find REAL, exploitable vulnerabilities. " + VULN_CLASSES + " Ignore "
+    "style issues, defense-in-depth suggestions, and speculative items.\n\n"
     "Use read_file(path) and grep(pattern) to navigate. Work systematically: locate "
     "the entry points (request handlers, routes, CLI commands, message consumers), "
     "then for each attacker-controlled input trace whether it reaches a dangerous "

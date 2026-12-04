@@ -90,15 +90,24 @@ def _module_qualified(text: Optional[str], modules: Set[str]) -> Optional[str]:
     return None
 
 
-def _returned_origins(proc, scope: Dict[str, str], module_scope: Dict[str, str]) -> Set[Optional[str]]:
+def _returned_origins(proc, scope: Dict[str, str], module_scope: Dict[str, str],
+                      imports: Optional[Dict[str, str]] = None,
+                      returning: Optional[Dict[str, str]] = None) -> Set[Optional[str]]:
     """The origins of what `proc` returns: a variable or an attribute path (`return g.db`), as
-    the procedure binds it, else as the module does when the procedure does not bind it."""
+    the procedure binds it, else as the module does when the procedure does not bind it; or a
+    call written in the return (`return new Sequelize(...)`), through the file's imports."""
     defs = _definitions(proc)
     out: Set[Optional[str]] = set()
     for i in _instrs(proc):
         if type(i).__name__ != "Return":
             continue
-        key = _dotted(getattr(i, "value", None))
+        value = getattr(i, "value", None)
+        if isinstance(value, ExpCall):
+            out.add(_expression_call_origin(
+                value, imports or {}, returning,
+                lambda n: scope.get(n) or (module_scope.get(n) if n not in defs else None)))
+            continue
+        key = _dotted(value)
         if key is None:
             continue                               # a constant (`return None`) holds no object
         out.add(scope.get(key) or (module_scope.get(key) if key not in defs else None))
@@ -457,7 +466,8 @@ def annotate(program, param_origins: Optional[Dict[str, Dict[str, str]]] = None)
         for name, proc in program.procedures.items():
             if name == MODULE or proc.is_method or "#" in name:
                 continue
-            values = _returned_origins(proc, scopes.get(name, {}), scopes.get(MODULE, {}))
+            values = _returned_origins(proc, scopes.get(name, {}), scopes.get(MODULE, {}),
+                                       imports, returning)
             if len(values) == 1 and None not in values:
                 found[name] = next(iter(values))
         if found == returning:
@@ -579,6 +589,11 @@ def _outer_bindings(program, imports, returning) -> Dict[str, Dict[str, List[Opt
                 for j in _instrs(proc):
                     if isinstance(j, Call) and _ret_name(j) == str(exp.var):
                         value = j.canonical
+                declared = (getattr(proc, "param_types", None) or {}).get(str(exp.var))
+                if value is None and declared:            # `db = seq` with `seq: Sequelize`
+                    head, _, rest = declared.partition(".")
+                    if head.isidentifier() and head in imports:
+                        value = f"{imports[head]}.{rest}" if rest else imports[head]
             out.setdefault(owner_of[str(i.id)], {}).setdefault(str(i.id), []).append(value)
     return out
 
