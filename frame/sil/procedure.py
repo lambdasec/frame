@@ -250,6 +250,11 @@ class ProcSpec:
     # secure=False)`, `cookie.setSecure(false)`): the call itself is fine otherwise.
     sink_if_arg_literal: List[str] = field(default_factory=list)
 
+    # The sink kind decided by a literal argument (`setHeader("Access-Control-Allow-Origin", v)`
+    # is a CORS sink, not header injection): {"arg": position, "kinds": {literal: sink kind}},
+    # literals compared without regard to case.
+    kind_by_arg_literal: Optional[Dict[str, Any]] = None
+
     # The argument that names the algorithm as a string (`hashlib.new("md5")`,
     # `MessageDigest.getInstance("MD5")`, `Cipher.getInstance("DES/CBC/PKCS5Padding")`): a usage
     # sink only when that literal names a weak one (`specs/weak_algorithms.weak_algorithm`).

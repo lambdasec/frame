@@ -7,6 +7,11 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 ### Added
 
 - **Error disclosure (CWE-209).** An exception's text (Java `Throwable.getMessage` / `getLocalizedMessage`, C# `Exception.Message` / `StackTrace` / `ToString`) is reported where it reaches a response body or `HttpServletResponse.sendError`'s message, and nowhere else; it is never treated as attacker data.
+- **Debugging code (CWE-489):** a stack trace printed with `printStackTrace()`. Any type a `catch` clause names is a Throwable, so the call is found whatever the exception type.
+- A response header whose name is `Access-Control-Allow-Origin` and whose value is request data is CWE-942 (origin reflection), not header injection; the header name is a spec field (`kind_by_arg_literal`).
+- Cipher transformations read through a `final` String field (`Cipher.getInstance(SPEC)`), and CBC with a padding scheme (`AES/CBC/PKCS5Padding`, a padding oracle without authentication) as a weak mode (CWE-327).
+- Java field initializers that make a call run like code, so `PIN = new Random().nextInt(10000)` is weak randomness (CWE-338).
+- Spring Security's `csrf().disable()` is reported by default (CWE-352), like any other explicit off switch; it no longer needs `engine.aggressive_detectors`.
 - **Directory listing (CWE-548)** as a finding kind, with `serve-index` (`app.use(serveIndex(dir))`) as its first sink, and MarsDB queries as NoSQL sinks (`javascript/marsdb`, `javascript/serve-index` packs).
 - Java directory scans read every project class's declared method return types and supertypes first, so `var c = ds.getConnection()` on a project `DataSource` is a `java.sql.Connection` and its SQL sinks match.
 - The Endor Labs corpus harness scans each application as a project, judges every finding (Claude Haiku 5.5 through the Messages API, `rejudge.py`), reports unjudged and uncertain findings beside each precision figure, scores with and without a repository's `exclude_paths` (`--exclude-paths`), and records each run's provenance and token use. The benchmark was redone with this release; see the report.

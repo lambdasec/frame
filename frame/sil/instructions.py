@@ -204,7 +204,7 @@ class RequestType:
 # `csrf().disable()`, mounting `serve-index`): the translator reports the call itself.
 USAGE_SINK_KINDS = frozenset({"weak_hash", "weak_crypto", "insecure_random", "insecure_cookie",
                               "insecure_cookie_httponly", "deserialize_unsafe", "csrf_disabled",
-                              "directory_listing", "cert_validation"})
+                              "directory_listing", "cert_validation", "debug_code"})
 
 
 class SinkKind(Enum):
@@ -288,6 +288,7 @@ class SinkKind(Enum):
     DESERIALIZE_UNSAFE = "deserialize_unsafe"  # Inherently-unsafe deserializer, usage-based (CWE-502)
     CSRF_DISABLED = "csrf_disabled"  # CSRF protection disabled in security config (CWE-352)
     DIRECTORY_LISTING = "directory_listing"  # Directory listing switched on, usage-based (CWE-548)
+    DEBUG_CODE = "debug_code"  # Debugging output left in production code, usage-based (CWE-489)
 
     # A09: Logging & Alerting Failures
     LOG = "log"                 # Log injection (CWE-117)

@@ -137,6 +137,7 @@ class VulnType(Enum):
     INSECURE_COOKIE_HTTPONLY = "insecure_cookie_httponly"  # CWE-1004
     CSRF = "csrf"                               # CWE-352 (CSRF protection disabled)
     DIRECTORY_LISTING = "directory_listing"     # CWE-548 (directory listing switched on)
+    DEBUG_CODE = "debug_code"                   # CWE-489 (debugging output left in)
 
     # A08: Software/Data Integrity Failures
     DESERIALIZATION = "deserialization"         # CWE-502
@@ -5329,7 +5330,7 @@ class SILTranslator:
 
             # Handle taint sink
             if spec.is_taint_sink():
-                sink_kind = resolve_sink_kind(spec.is_sink)
+                sink_kind = self._spec_sink_kind(spec, instr)
 
                 # For sinks with empty sink_args (e.g., insecure_random, weak_hash),
                 # the function usage itself is the vulnerability - no taint required
@@ -7306,6 +7307,19 @@ class SILTranslator:
         return check
 
     _CONFIDENTIALITY_SINKS = frozenset(SinkKind(k) for k in _load_kinds().confidentiality)   # kinds.toml
+
+    @staticmethod
+    def _spec_sink_kind(spec, instr) -> SinkKind:
+        """The row's sink kind, or the one `kind_by_arg_literal` names for the literal the call
+        passes (`setHeader("Access-Control-Allow-Origin", o)` is a CORS sink)."""
+        by_lit = spec.kind_by_arg_literal
+        if by_lit and by_lit["arg"] < len(instr.args):
+            arg = instr.args[by_lit["arg"]][0]
+            if isinstance(arg, ExpConst) and isinstance(arg.value, str):
+                for literal, kind in by_lit["kinds"].items():
+                    if literal.lower() == arg.value.strip().lower():
+                        return resolve_sink_kind(kind)
+        return resolve_sink_kind(spec.is_sink)
 
     def _usage_sink_applies(self, spec, instr) -> bool:
         """Whether a usage sink (no `sink_args`) holds for this call, by the row's fields."""

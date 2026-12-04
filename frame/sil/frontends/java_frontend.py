@@ -17,9 +17,20 @@ from typing import Dict, List, Optional, Tuple, Any
 from dataclasses import dataclass, field
 
 
+def _receivers_with_caught(type_name: str, caught) -> tuple:
+    """`type_spec_receivers`, plus Throwable's rows for a type a `catch` clause of the file names
+    (every caught type is a Throwable, JLS 14.20). `caught` is the file's own set, bound into its
+    Program: one frontend translates every file of a project."""
+    from frame.sil.specs.java_specs import type_spec_receivers as receivers
+    own = receivers(type_name)
+    if type_name.split("<", 1)[0].rsplit(".", 1)[-1] in caught:
+        own += tuple(r for r in receivers("Throwable") if r not in own)
+    return own
+
+
 def _aggressive_detectors() -> bool:
-    """Context-dependent detectors (CSRF-disable, field-initializer secrets) are
-    OFF by default -- they add false positives the sound layer can't adjudicate.
+    """Context-dependent detectors (field-initializer secrets) are OFF by default --
+    they add false positives the sound layer can't adjudicate.
     Enable them (`[engine] aggressive_detectors = true`) only alongside LLM triage, which
     drops the context-dependent FPs while keeping the real ones."""
     from frame import config
@@ -135,6 +146,7 @@ class JavaFrontend:
         # (fields of the enclosing class, then parameters and locals), so a
         # call is matched to the specs of its receiver's type, not its name.
         self._field_types: Dict[str, str] = {}
+        self._class_constants: Dict[str, Optional[str]] = {}   # final String fields of the class
         self._var_types: Dict[str, str] = {}
         # Locals whose RUNTIME class is their declared type: initialised with
         # `new T(...)` of that type and never re-assigned (see exact_class).
@@ -200,8 +212,9 @@ class JavaFrontend:
         self._pending_label: Optional[str] = None         # the label written on the next statement
 
         tree = self.parser.parse(self._source_bytes)
+        self._throwable_types = caught = self._caught_types(tree.root_node)
         program = Program(library_specs=self.specs.copy(), language="java",
-                          type_spec_receivers=type_spec_receivers)
+                          type_spec_receivers=lambda t: _receivers_with_caught(t, caught))
         program.source_files.append(filename)
         program.syntax_error_line = first_syntax_error_line(tree.root_node)
         self._program = program
@@ -222,10 +235,9 @@ class JavaFrontend:
         self._propagate_interprocedural_taint(tree.root_node, program)
         self._scan_required_flags(tree.root_node, program)
         self._scan_deserialization(tree.root_node, program)
-        # Context-dependent detector: only when aggressive mode is enabled (pair
-        # with LLM triage, which drops the stateless-API CSRF false positives).
-        if _aggressive_detectors():
-            self._scan_disabled_protections(tree.root_node, program)
+        # An explicit off switch (Spring Security's `csrf().disable()`) is a hardening
+        # finding like any other: reported wherever the configuration says so.
+        self._scan_disabled_protections(tree.root_node, program)
         program.import_wildcards = list(self._imports.wildcards)
         finish_program(program, self.packs, source_code)
         self._apply_neutral_specs(program)
@@ -408,13 +420,19 @@ class JavaFrontend:
         self._type_vars = set(self._class_type_vars)
         self._field_types = {}
         self._field_static_types = {}
+        outer_constants = self._class_constants
+        self._class_constants = {}
         declared = program.declared_fields.setdefault(class_name, set())
         for f in members:
             if f.type == "field_declaration":
+                final = any(m.type == "modifiers" and "final" in self._get_text(m).split() for m in f.children)
                 for d in f.named_children:
                     if d.type == "variable_declarator":
                         fname = self._get_text(d.child_by_field_name("name"))
                         declared.add(fname)
+                        value = d.child_by_field_name("value")
+                        if final and value is not None and value.type == "string_literal":
+                            self._class_constants[fname] = self._string_literal_value(value)
                         t = self._type_name(f.child_by_field_name("type"),
                                             d.child_by_field_name("value"))
                         if t:
@@ -480,8 +498,12 @@ class JavaFrontend:
                 self._translate_field_initializers(body, class_name, program)
             else:
                 self._translate_literal_fields(body, class_name, program)
+                # Initializers that make a call run like code (`PIN = new Random().nextInt(n)`),
+                # so its specs apply; literal ones stay with the literal pass above.
+                self._translate_field_initializers(body, class_name, program, calls_only=True)
 
         self._current_class, self._field_types = outer_class, outer_fields
+        self._class_constants = outer_constants
         self._current_class_annotations = outer_class_anns
         self._class_methods = outer_methods
         self._field_static_types, self._class_type_vars = outer_static, outer_tvars
@@ -491,7 +513,7 @@ class JavaFrontend:
         self._class_superclass = outer_superclass
 
     def _translate_field_initializers(self, body: TSNode, class_name: str,
-                                      program: Program) -> None:
+                                      program: Program, calls_only: bool = False) -> None:
         """Translate class field initializers into a synthetic <clinit> procedure.
 
         field_declaration nodes carry variable_declarator children just like a
@@ -501,6 +523,8 @@ class JavaFrontend:
         tracking for later value resolution (e.g. a weak Cipher spec constant).
         """
         fields = [c for c in body.children if c.type == "field_declaration"]
+        if calls_only:
+            fields = [f for f in fields if self._initializer_calls(f)]
         has_init = any(
             any(gc.type == "variable_declarator" and gc.child_by_field_name("value")
                 for gc in f.children)
@@ -528,6 +552,20 @@ class JavaFrontend:
             proc.connect(self._current_node.id, exit_node.id)
         self._current_proc = None
         program.add_procedure(proc)
+
+    @staticmethod
+    def _initializer_calls(field: TSNode) -> bool:
+        """A field declaration whose initializer makes a method call or creates an object
+        (outside a lambda or anonymous class body, which run later)."""
+        stack = [v for d in field.children if d.type == "variable_declarator"
+                 for v in [d.child_by_field_name("value")] if v is not None]
+        while stack:
+            n = stack.pop()
+            if n.type in ("method_invocation", "object_creation_expression"):
+                return True
+            if n.type not in ("lambda_expression", "class_body"):
+                stack.extend(n.children)
+        return False
 
     def _translate_literal_fields(self, body: TSNode, class_name: str,
                                   program: Program) -> None:
@@ -1440,7 +1478,7 @@ class JavaFrontend:
             name = cur.child_by_field_name("name")
             recv_type = self._receiver_type(cur) if obj is not None and name is not None else None
             if recv_type and any(f"{r}.{self._get_text(name)}" in self.specs
-                                 for r in type_spec_receivers(recv_type.rsplit(".", 1)[-1])):
+                                 for r in self._type_receivers(recv_type.rsplit(".", 1)[-1])):
                 return cur
         return node
 
@@ -2012,8 +2050,28 @@ class JavaFrontend:
         if recv_type and '.' in method_name:
             return typed_spec_lookup(self.specs, recv_type, method_name,
                                      self._receiver_exact(call_node),
-                                     by_name, type_spec_receivers)
+                                     by_name, self._type_receivers)
         return by_name()
+
+    def _caught_types(self, root: TSNode) -> set:
+        """The types the file names in a `catch` clause: each is a Throwable (JLS 14.20), so a
+        call on a value of one (`e.printStackTrace()`) finds the rows written on Throwable even
+        when the supertype table does not list the type."""
+        out: set = set()
+        stack = [root]
+        while stack:
+            n = stack.pop()
+            if n.type == "catch_type":
+                for t in n.named_children:
+                    base = t.named_children[0] if t.type == "generic_type" and t.named_children else t
+                    out.add(self._get_text(base).rsplit(".", 1)[-1])
+                continue
+            stack.extend(n.children)
+        return out
+
+    def _type_receivers(self, type_name: str) -> tuple:
+        """`type_spec_receivers`, plus Throwable's rows for a type the file catches."""
+        return _receivers_with_caught(type_name, getattr(self, "_throwable_types", ()))
 
     def _value_keys(self, call_node: Optional[TSNode]) -> List[str]:
         """Spec keys for a receiver that is the value a typed call made (`response.getWriter()`, or
@@ -2031,7 +2089,7 @@ class JavaFrontend:
         if made is None:
             return []
         owner, method = made
-        return [f"{r}.{method}()" for r in type_spec_receivers(owner.split("<", 1)[0].rsplit(".", 1)[-1])]
+        return [f"{r}.{method}()" for r in self._type_receivers(owner.split("<", 1)[0].rsplit(".", 1)[-1])]
 
     def _note_binding(self, target: str, call_node: Optional[TSNode]) -> None:
         """What `target` is bound to: the typed call that made it, or None (anything else)."""
@@ -2275,7 +2333,7 @@ class JavaFrontend:
                 if algo_instr:
                     instrs.append(algo_instr)
             else:
-                kind = resolve_sink_kind(spec.is_sink)
+                kind = self._sink_kind(spec, args)
                 for arg_idx in spec.sink_args:
                     if arg_idx < len(args):
                         arg_exp = args_exp[arg_idx][0]
@@ -2765,7 +2823,13 @@ class JavaFrontend:
         if arg.type == "string_literal":
             algo = self._string_literal_value(arg)
         else:
-            algo = self._constant_values.get(self._get_text(arg).strip())   # e.g. from a properties resource
+            name = self._get_text(arg).strip()
+            algo = self._constant_values.get(name)                          # e.g. from a properties resource
+            field = name.removeprefix("this.")
+            if algo is None and (self._current_proc is None or (
+                    field not in {p.name for p, _ in self._current_proc.params}
+                    and field not in self._method_locals)):
+                algo = self._class_constants.get(field)                   # a final String field
         if not isinstance(algo, str):
             return None
         why = weak_algorithm(str(spec.is_sink), algo)
@@ -2858,7 +2922,7 @@ class JavaFrontend:
         spec = self._lookup_spec(method_name, call_node)
         instrs.extend(self._tag_sinks(call_node, method_name, args_exp, loc))
         if spec and spec.is_taint_sink() and self._sink_applies(spec, args):
-            kind = resolve_sink_kind(spec.is_sink)
+            kind = self._sink_kind(spec, args)
             for arg_idx in spec.sink_args:
                 if arg_idx < len(args):
                     arg_exp = args_exp[arg_idx][0]
@@ -2866,6 +2930,20 @@ class JavaFrontend:
                                             arg_index=arg_idx, receiver=self._call_receiver(method_name)))
 
         return instrs
+
+    def _sink_kind(self, spec, args: List[TSNode]) -> "SinkKind":
+        """The spec's sink kind, or the one its `kind_by_arg_literal` names for the literal (or
+        final String field) the call passes there: `setHeader("Access-Control-Allow-Origin", o)`."""
+        by_lit = spec.kind_by_arg_literal
+        if by_lit and by_lit["arg"] < len(args):
+            arg = args[by_lit["arg"]]
+            text = self._string_literal_value(arg) if arg.type == "string_literal" \
+                else self._class_constants.get(self._get_text(arg).strip().removeprefix("this."))
+            if isinstance(text, str):
+                for literal, kind in by_lit["kinds"].items():
+                    if literal.lower() == text.strip().lower():
+                        return resolve_sink_kind(kind)
+        return resolve_sink_kind(spec.is_sink)
 
     @staticmethod
     def _call_receiver(method_name: str) -> Optional[str]:

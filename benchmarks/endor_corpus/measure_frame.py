@@ -54,6 +54,12 @@ _CWE_FAMILY = {
     "CWE-80": "CWE-79",    # basic XSS ~ XSS
     "CWE-259": "CWE-798",  # hardcoded password ~ hardcoded credentials
     "CWE-326": "CWE-327",  # inadequate encryption strength ~ broken crypto
+    # MITRE parent/child pairs a tool or the judge labels either way
+    "CWE-328": "CWE-327",  # weak hash, a child of broken or risky crypto
+    "CWE-338": "CWE-330",  # weak PRNG, a child of insufficiently random values
+    "CWE-95": "CWE-94",    # eval injection, a child of code injection
+    "CWE-614": "CWE-319",  # cookie without Secure, a child of cleartext transmission
+    "CWE-1004": "CWE-732", # cookie without HttpOnly, a child of incorrect permission assignment
     # improper access control (CWE-284) and its children: the same flaw is labelled IDOR,
     # missing or incorrect authorization depending on the tool or judge
     "CWE-285": "CWE-284", "CWE-639": "CWE-284", "CWE-862": "CWE-284", "CWE-863": "CWE-284",

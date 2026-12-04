@@ -86,9 +86,9 @@ triage). Recall, precision, and F1, redone 2026-12-04:
 
 | Scanner | Recall | Precision | F1 |
 |---------|:------:|:---------:|:--:|
-| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
-| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
+| Frame, symbolic core only | 0.53 | 0.59 | 0.56 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.62 | 0.83 | 0.71 |
+| Semgrep OSS (`p/default`) | 0.53 | 0.47 | 0.49 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall and F1. Endor's numbers use their own
@@ -187,9 +187,9 @@ ground truth of 191 vulnerabilities in scope (the union of Frame and Semgrep fin
 
 | Scanner | Recall | Precision | F1 |
 |---------|:------:|:---------:|:--:|
-| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
-| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
+| Frame, symbolic core only | 0.53 | 0.59 | 0.56 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.62 | 0.83 | 0.71 |
+| Semgrep OSS (`p/default`) | 0.53 | 0.47 | 0.49 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall and F1. Endor's numbers use their own

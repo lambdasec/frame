@@ -63,6 +63,18 @@ def parse_table(data: dict, origin: str) -> Dict[str, ProcSpec]:
             if key in entry and not (isinstance(entry[key], int) and not isinstance(entry[key], bool)
                                      and entry[key] >= 0):
                 raise SpecTableError(f"{origin}: {name}: {key} must be an argument position")
+        by_lit = entry.get("kind_by_arg_literal")
+        if by_lit is not None:
+            from ..instructions import SinkKind, _SINK_KIND_ALIASES
+            if not (isinstance(by_lit, dict) and set(by_lit) == {"arg", "kinds"}
+                    and isinstance(by_lit["arg"], int) and not isinstance(by_lit["arg"], bool) and by_lit["arg"] >= 0
+                    and isinstance(by_lit["kinds"], dict) and by_lit["kinds"]
+                    and all(isinstance(k, str) and isinstance(v, str) for k, v in by_lit["kinds"].items())):
+                raise SpecTableError(f"{origin}: {name}: kind_by_arg_literal is {{arg = position, kinds = {{literal = kind}}}}")
+            unknown = [v for v in by_lit["kinds"].values()
+                       if v not in _SINK_KIND_ALIASES and v not in {k.value for k in SinkKind}]
+            if unknown:
+                raise SpecTableError(f"{origin}: {name}: kind_by_arg_literal names unknown sink kinds {unknown}")
         cond = entry.get("sink_if_kwarg", {})
         if not isinstance(cond, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in cond.items()):
             raise SpecTableError(f"{origin}: {name}: sink_if_kwarg maps keyword names (or kw.key) to literals")

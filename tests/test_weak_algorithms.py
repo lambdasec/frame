@@ -39,7 +39,7 @@ def test_a_malformed_file_is_an_error(tmp_path):
 
 def test_an_alg_id_must_name_a_listed_algorithm(tmp_path):
     p = tmp_path / "w.toml"
-    p.write_text('hashes = ["MD5"]\nciphers = ["DES"]\ncipher_modes = ["ECB"]\n[windows_alg_ids]\nCALG_RC5 = "RC5"\n')
+    p.write_text('hashes = ["MD5"]\nciphers = ["DES"]\ncipher_modes = ["ECB"]\npadding_oracle_modes = ["CBC"]\n[windows_alg_ids]\nCALG_RC5 = "RC5"\n')
     with pytest.raises(ValueError, match="RC5"):
         load(p)
 

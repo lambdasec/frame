@@ -241,6 +241,10 @@ kind = "directory_listing"
 vuln = "directory_listing"
 
 [[sink]]
+kind = "debug_code"
+vuln = "debug_code"
+
+[[sink]]
 kind = "log"
 vuln = "log_injection"
 aliases = ["log_injection"]
@@ -597,6 +601,11 @@ category = "access-control"
 [[vuln]]
 type = "directory_listing"
 cwe = "CWE-548"
+category = "hardening"
+
+[[vuln]]
+type = "debug_code"
+cwe = "CWE-489"
 category = "hardening"
 
 [[vuln]]

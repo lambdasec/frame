@@ -13,6 +13,11 @@ ciphers = ["DES", "DESEDE", "3DES", "RC2", "RC4", "BLOWFISH"]
 # Block cipher modes that leak patterns of the plaintext (CWE-327).
 cipher_modes = ["ECB"]
 
+# Block cipher modes that are padding oracles when used with a padding scheme and no
+# authentication: an attacker who sees whether decryption failed recovers the plaintext
+# (CWE-327). "AES/CBC/PKCS5Padding" is one; "AES/CBC/NoPadding" and "AES/GCM/NoPadding" are not.
+padding_oracle_modes = ["CBC"]
+
 # Windows CryptoAPI algorithm identifiers (ALG_ID constants from wincrypt.h, as Microsoft's
 # "ALG_ID" reference names them) -> the algorithm they select. A call whose algorithm argument
 # (`algorithm_arg` in the C/C++ spec tables: CryptCreateHash, CryptDeriveKey, CryptGenKey) is one

@@ -1421,8 +1421,9 @@ description = "CORS allowed origin (CWE-942)"
 
 [[spec]]
 name = "Throwable.printStackTrace"
-is_sink = "info_disclosure"
-description = "Stack trace print (CWE-209)"
+is_sink = "debug_code"
+sink_args = []
+description = "Stack trace printed by debugging code left in (CWE-489)"
 
 [[spec]]
 name = "Throwable.getStackTrace"
@@ -1647,12 +1648,14 @@ name = "HttpServletResponse.setHeader"
 is_sink = "header_injection"
 sink_args = [1]
 description = "Set header (CWE-113)"
+kind_by_arg_literal = { arg = 0, kinds = { "Access-Control-Allow-Origin" = "cors" } }
 
 [[spec]]
 name = "HttpServletResponse.addHeader"
 is_sink = "header_injection"
 sink_args = [1]
 description = "Add header (CWE-113)"
+kind_by_arg_literal = { arg = 0, kinds = { "Access-Control-Allow-Origin" = "cors" } }
 
 [[spec]]
 name = "Pattern.compile"

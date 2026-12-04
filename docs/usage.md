@@ -212,7 +212,7 @@ The settings tables:
 | `sca.registry_cache` | `~/.cache/frame/registry` | registry metadata for `--plan --registry` |
 | `sca.backport_cache` | `~/.cache/frame/backport` | OSV records and fix commits for `--backport` (a recorded directory works air-gapped) |
 | `engine.generated_line_threshold` | 2000 | a file with lines this long is treated as minified or generated |
-| `engine.aggressive_detectors` | false | Java context-dependent detectors (CSRF disabled, field-initializer secrets); use only with LLM triage |
+| `engine.aggressive_detectors` | false | Java context-dependent detectors (field-initializer secrets); use only with LLM triage |
 
 Every file Frame reads from a project:
 

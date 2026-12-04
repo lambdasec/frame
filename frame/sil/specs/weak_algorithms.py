@@ -13,13 +13,14 @@ except ModuleNotFoundError:                 # pragma: no cover - 3.10
     import tomli as tomllib                 # type: ignore[no-redef]
 
 PATH = Path(__file__).parent / "data" / "weak-algorithms.toml"
-_KEYS = ("hashes", "ciphers", "cipher_modes")
+_KEYS = ("hashes", "ciphers", "cipher_modes", "padding_oracle_modes")
 
 
 class WeakAlgorithms(NamedTuple):
     hashes: FrozenSet[str]
     ciphers: FrozenSet[str]
     cipher_modes: FrozenSet[str]
+    padding_oracle_modes: FrozenSet[str]
     windows_alg_ids: Dict[str, str]         # CALG_* constant -> algorithm name (upper case)
 
 
@@ -43,7 +44,8 @@ def weak_algorithm(sink_kind: str, name: str) -> Optional[str]:
     """Why `name`, an algorithm named by string, is weak for a `weak_hash` / `weak_crypto` call:
     "hash", "cipher" or "mode", else None. A hash name is compared whole; a JCA cipher
     transformation is `algorithm[/mode[/padding]]`, weak when the algorithm part contains a weak
-    cipher (`PBEWithMD5AndDES`, `DESede`) or the mode is a weak mode."""
+    cipher (`PBEWithMD5AndDES`, `DESede`), the mode is a weak mode, or the mode is a padding
+    oracle with a padding named (`AES/CBC/PKCS5Padding`)."""
     weak = load()
     n = name.strip().upper()
     if sink_kind == "weak_hash":
@@ -53,6 +55,8 @@ def weak_algorithm(sink_kind: str, name: str) -> Optional[str]:
         if any(c in parts[0] for c in weak.ciphers):
             return "cipher"
         if len(parts) > 1 and parts[1] in weak.cipher_modes:
+            return "mode"
+        if len(parts) > 2 and parts[1] in weak.padding_oracle_modes and parts[2] != "NOPADDING":
             return "mode"
     return None
 

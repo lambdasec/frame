@@ -136,6 +136,57 @@ def upload_traces(trace_dir: str, repo: str, token: Optional[str] = None,
     return summary
 
 
+def upload_dataset(folder: str, repo: str, token: Optional[str] = None, private: bool = False,
+                   dry_run: bool = False) -> Dict[str, Any]:
+    """Upload a curated dataset folder as it is (`benchmarks/traces/curate.py` output plus the
+    README.md that `card.py` writes): every STS trace keeps its relative path, in resumable
+    commits (`upload_large_folder`), so tens of thousands of sessions go up in one run."""
+    root = os.path.realpath(folder)
+    if not os.path.isfile(os.path.join(root, "README.md")):
+        raise ValueError(f"{folder} has no README.md: write the dataset card first")
+    traces = collect_traces(root)
+    found = {t[1] for t in traces}
+    stray = [p for dp, _d, fns in os.walk(root) for p in (os.path.join(dp, f) for f in fns)
+             if p.endswith(".jsonl") and p not in found]
+    summary = {"repo": repo, "n_traces": len(traces), "not_traces": len(stray), "private": private}
+    if stray:
+        raise ValueError(f"{len(stray)} .jsonl files are not STS traces, e.g. {stray[0]}")
+    if dry_run:
+        summary["dry_run"] = True
+        return summary
+    try:
+        from huggingface_hub import HfApi
+    except ImportError as e:
+        raise RuntimeError("uploading needs huggingface_hub: pip install huggingface_hub") from e
+    tok = token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    api = HfApi(token=tok)
+    api.create_repo(repo, repo_type="dataset", private=private, exist_ok=True)
+    if hasattr(api, "upload_large_folder"):
+        api.upload_large_folder(repo_id=repo, repo_type="dataset", folder_path=root,
+                                allow_patterns=["README.md", "**/*.jsonl", "*.jsonl"])
+    else:
+        # huggingface_hub 2.x: one commit per run folder (each well under 10k files), the
+        # card last, so a failure loses one folder and a rerun skips what is already there
+        folders = sorted({os.path.relpath(os.path.dirname(t[1]), root) for t in traces})
+        done = set(api.list_repo_files(repo, repo_type="dataset"))
+        groups: Dict[str, List[str]] = {}
+        for f in folders:
+            groups.setdefault(f, []).append(f)
+        for group in sorted(groups):
+            names = [n for f in groups[group] for n in os.listdir(os.path.join(root, f))
+                     if f"{f}/{n}".replace(os.sep, "/") not in done]
+            if not names:
+                continue
+            api.upload_folder(repo_id=repo, repo_type="dataset", folder_path=os.path.join(root, group),
+                              path_in_repo=group.replace(os.sep, "/"), allow_patterns=["**/*.jsonl", "*.jsonl"],
+                              commit_message=f"Add {group} traces")
+        api.upload_file(path_or_fileobj=os.path.join(root, "README.md"), path_in_repo="README.md",
+                        repo_id=repo, repo_type="dataset", commit_message="Dataset card")
+    summary["uploaded"] = len(traces)
+    summary["url"] = f"https://huggingface.co/datasets/{repo}"
+    return summary
+
+
 def _main(argv: Optional[List[str]] = None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description="Upload Frame agent traces to a HF dataset.")
@@ -144,7 +195,13 @@ def _main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--private", action="store_true")
     ap.add_argument("--tag", action="append", default=[], help="extra dataset tag")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--curated", action="store_true",
+                    help="trace_dir is a curated dataset (curate.py + card.py): upload it as it is")
     args = ap.parse_args(argv)
+    if args.curated:
+        print(json.dumps(upload_dataset(args.trace_dir, args.repo, private=args.private,
+                                        dry_run=args.dry_run), indent=2))
+        return 0
     res = upload_traces(args.trace_dir, args.repo, private=args.private,
                         extra_tags=args.tag, dry_run=args.dry_run)
     print(json.dumps(res, indent=2))

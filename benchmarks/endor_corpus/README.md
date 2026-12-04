@@ -35,9 +35,9 @@ the [report](report/frame-ai-sast.md#9-changes-since-the-first-version) lists wh
 
 | Scanner | Recall | Precision | F1 |
 | --- | :---: | :---: | :---: |
-| Frame, symbolic core only | 0.40 | 0.57 | 0.47 |
-| Frame, core + LLM layer (Claude Haiku 5.5) | 0.56 | 0.82 | 0.66 |
-| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 |
+| Frame, symbolic core only | 0.53 | 0.59 | 0.56 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.62 | 0.83 | 0.71 |
+| Semgrep OSS (`p/default`) | 0.53 | 0.47 | 0.49 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall (0.435) and F1 (0.465). Endor's numbers use
@@ -47,17 +47,18 @@ are not comparable to this harness.
 Every finding of every tool is judged; findings the judge marks `uncertain` are left
 out of precision for every tool alike.
 Without juice-shop's 16 `data/static/codefixes/` entries (`--exclude-paths`), recall
-is 0.61 for Frame with its LLM layer, 0.43 for the core and 0.55 for Semgrep.
+is 0.67 for Frame with its LLM layer, 0.58 for the core and 0.55 for Semgrep.
 
-The symbolic core alone is more precise than Semgrep. With the LLM
-layer, Frame leads on webgoat (49 of 73 against 44), anonymous-github (8 of 11
-against 7) and demo-netflicks (6 of 6 against 0), is level on juice-shop (35 of 72
-against 36) and trails on shopizer (9 of 29 against 13). The LLM tiers add 29
-entries the symbolic findings miss, 23 of which Semgrep misses too. Triage keeps 133
-of the core's 135 true positives and drops 72 of its 102 false positives.
+The symbolic core alone is ahead of Semgrep on recall (102 entries against 101),
+precision and F1. With the LLM layer, Frame leads on webgoat (54 of 73 against 44),
+shopizer (17 of 29 against 14) and demo-netflicks (6 of 6 against 0), is level on
+anonymous-github (7 of 11 each) and close on juice-shop (34 of 72 against 36). The LLM
+tiers add 19 entries the symbolic findings miss, 17 of which Semgrep misses too.
+Triage keeps 144 of the core's 147 true positives and drops 76 of its 104 false
+positives.
 
-The full run cost about $3.1 in Haiku 5.5 tokens (74.6M input, 63.8M of it from the
-prompt cache, 2.7M output) and took about six hours on one machine. It is one run.
+The full run cost about $3.2 in Haiku 5.5 tokens (81.3M input, 70.3M of it from the
+prompt cache, 2.8M output) and took about six hours on one machine. It is one run.
 
 LLM findings stay separate from the proven ones. Symbolic findings are "proven."
 LLM findings carry an `llm_detect` or `llm_verified` tier, the latter meaning the
