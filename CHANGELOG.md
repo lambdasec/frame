@@ -4,6 +4,8 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
 ### Added
 
 - **Error disclosure (CWE-209).** An exception's text (Java `Throwable.getMessage` / `getLocalizedMessage`, C# `Exception.Message` / `StackTrace` / `ToString`) is reported where it reaches a response body or `HttpServletResponse.sendError`'s message, and nowhere else; it is never treated as attacker data.
@@ -223,7 +225,8 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 The first stable release: five languages (Python, JavaScript/TypeScript, Java, C# and C/C++), cross-file taint by default, 70+ framework packs, `--changed` / baselines / `frame verify` for CI and coding agents, the GitHub Action and pre-commit hook, the optional AI layer (detect, triage, exploit, fix), and the separation logic engine on Z3.
 
-[Unreleased]: https://github.com/lambdasec/frame/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/lambdasec/frame/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/lambdasec/frame/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/lambdasec/frame/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/lambdasec/frame/compare/v1.1.12...v1.2.0
 [1.1.12]: https://github.com/lambdasec/frame/compare/v1.1.11...v1.1.12
