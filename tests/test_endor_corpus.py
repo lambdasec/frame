@@ -548,7 +548,8 @@ def test_score_applies_one_scope_to_ground_truth_and_every_tool(tmp_path):
     (tmp_path / "gt.json").write_text(json.dumps(gt))
     (tmp_path / "cache.json").write_text(json.dumps(cache))
     r = M.score(scan, tmp_path / "gt.json", tmp_path / "cache.json", exclude_paths=True)
-    assert r["ground_truth"] == {"entries": 2, "in_scope": 1, "out_of_scope": {"juice-shop": 1}}
+    assert r["ground_truth"] == {"entries": 2, "removed_on_review": {}, "in_scope": 1,
+                                 "out_of_scope": {"juice-shop": 1}}
     assert (r["frame"]["recall_matched"], r["frame"]["total_gt"]) == (1, 1)
     assert (r["frame"]["tp"], r["frame"]["fp"], r["frame"]["unjudged"]) == (1, 0, 1)
     # a minified bundle is out of scope for Semgrep as for Frame
@@ -557,3 +558,24 @@ def test_score_applies_one_scope_to_ground_truth_and_every_tool(tmp_path):
     old = M.score(scan, tmp_path / "gt.json", tmp_path / "cache.json")
     assert old["ground_truth"]["in_scope"] == 2
     assert (old["frame"]["tp"], old["frame"]["fp"]) == (1, 1)
+
+
+def test_removed_entries_and_the_exact_cwe_reading(tmp_path):
+    """A pool entry a code review removed is not scored; recall folds CWE families (a MITRE parent
+    and child, CWE-89 under CWE-943) unless `exact_cwe`, the same way for every tool."""
+    from benchmarks.endor_corpus import measure_frame as M
+    gt = [
+        {"repo": "juice-shop", "path": "routes/a.ts", "cwe": "CWE-89", "line": 3, "status": "true_positive"},
+        {"repo": "juice-shop", "path": "routes/b.ts", "cwe": "CWE-943", "line": 3,
+         "status": "removed_on_review", "review": "the value is set by the server"},
+    ]
+    scan = {"repos_missing": [r for r in M.REPOS if r != "juice-shop"], "findings": [
+        {"repo": "juice-shop", "path": "routes/a.ts", "line": 3, "cwe": "CWE-943"},
+    ]}
+    (tmp_path / "gt.json").write_text(json.dumps(gt))
+    (tmp_path / "cache.json").write_text("[]")
+    r = M.score(scan, tmp_path / "gt.json", tmp_path / "cache.json")
+    assert r["ground_truth"]["removed_on_review"] == {"juice-shop": 1}
+    assert (r["frame"]["recall_matched"], r["frame"]["total_gt"]) == (1, 1)
+    exact = M.score(scan, tmp_path / "gt.json", tmp_path / "cache.json", exact_cwe=True)
+    assert (exact["frame"]["recall_matched"], exact["frame"]["total_gt"]) == (0, 1)

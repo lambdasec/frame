@@ -4,6 +4,14 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
+### Added
+
+- Request data in a MongoDB, Mongoose or MarsDB `$where` (and MongoDB's `$function` / `$accumulator`) is code injection (CWE-94): the server runs that string as JavaScript. Other keys of the same query stay NoSQL injection (CWE-943). Pack sink rules take `kind_by_key` for this.
+- LLM detection also reads a file that calls, on a value Frame could not type, a method a built-in pack makes a sink (`models.sequelize.query(...)` in a file that never imports Sequelize). It only chooses what the model reads; a finding still needs the model and, for the higher tier, a sink Frame recognises.
+- The Endor corpus harness scores only pool entries confirmed after review (`status: removed_on_review` keeps a removed entry and its evidence in the pool file), folds the CWE-943 family (SQL, LDAP, XPath, XQuery injection), and reports an exact-CWE reading with `--exact-cwe`. The benchmark was rerun with this release: Frame with its LLM layer reaches 0.71 recall at 0.85 precision, the symbolic core 0.55 / 0.59, Semgrep 0.55 / 0.47.
+
 ## [1.3.0] - 2026-12-04
 
 ### Added
@@ -225,7 +233,8 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 The first stable release: five languages (Python, JavaScript/TypeScript, Java, C# and C/C++), cross-file taint by default, 70+ framework packs, `--changed` / baselines / `frame verify` for CI and coding agents, the GitHub Action and pre-commit hook, the optional AI layer (detect, triage, exploit, fix), and the separation logic engine on Z3.
 
-[Unreleased]: https://github.com/lambdasec/frame/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/lambdasec/frame/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/lambdasec/frame/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lambdasec/frame/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/lambdasec/frame/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/lambdasec/frame/compare/v1.1.12...v1.2.0

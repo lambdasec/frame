@@ -14,6 +14,8 @@ call = ["marsdb.Collection.find", "marsdb.Collection.findOne", "marsdb.Collectio
         "marsdb.Collection.ids", "marsdb.Collection.remove"]
 args = [0]
 kind = "nosql"
+# MarsDB evaluates a `$where` string as a JavaScript function (lib/DocumentMatcher.js)
+kind_by_key = { "$where" = "eval" }
 description = "MarsDB query selector"
 
 # update(selector, modifier, options)

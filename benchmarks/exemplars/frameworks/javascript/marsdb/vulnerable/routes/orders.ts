@@ -4,7 +4,7 @@ import * as db from '../data/db'
 export function trackOrder () {
   return (req: Request, res: Response) => {
     const id = req.params.id
-    db.ordersCollection.find({ $where: `this.orderId === '${id}'` }).then((order: any) => { // frame-expect: CWE-943
+    db.ordersCollection.find({ $where: `this.orderId === '${id}'` }).then((order: any) => { // frame-expect: CWE-94 ($where runs as JavaScript)
       res.json(order)
     })
   }

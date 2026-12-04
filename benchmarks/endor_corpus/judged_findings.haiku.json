@@ -2342,6 +2342,18 @@
  {
   "repo": "anonymous-github",
   "tool": "frame",
+  "path": "src/core/User.ts",
+  "line": 209,
+  "cwe": "CWE-200",
+  "rule_id": "frame/sensitive_data_exposure",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "toJSON delegates to this._model.toJSON() without filtering, so exposure depends on whether the underlying model holds sensitive fields (e.g., tokens or secrets) and whether this serialization reaches untrusted callers. Neither the model definition nor the call sites are shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
   "path": "src/core/anonymize-utils.ts",
   "line": 329,
   "cwe": "CWE-1333",
@@ -2438,6 +2450,18 @@
  {
   "repo": "anonymous-github",
   "tool": "frame",
+  "path": "src/core/logger.ts",
+  "line": 43,
+  "cwe": "CWE-117",
+  "rule_id": "frame/log_injection",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "formatArg returns string arguments unmodified, so any newline or control characters in them would reach the log sink without neutralization. Whether untrusted input actually reaches this logger, and how the output is written, is not visible in the shown code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
   "path": "src/core/source/GitHubBase.ts",
   "line": 58,
   "cwe": "CWE-943",
@@ -2505,6 +2529,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "Line 165 only selects a branch by name from the repository's own branch list already loaded by this.id; it makes no access-control decision and does not expose a different user's object. Any IDOR would depend on upstream repository-ownership checks that are not shown, and GitHub enforces the user's token on the readme fetch.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
+  "path": "src/core/source/GitHubRepository.ts",
+  "line": 166,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "Line 166 is only a conditional on a branch lookup and a force flag, not a data access. The GitHub README fetch uses the caller's own accessToken, so GitHub enforces repository authorization, and the cached branch data is fetched through the same token path. The shown code does not establish an unauthorized object reference.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -2625,6 +2661,18 @@
   "status": "false_positive",
   "judge_confidence": 0.85,
   "reasoning": "The redirect target always begins with the fixed prefix \"/api/repo/\", so it stays same-origin and cannot be turned into a protocol-relative or absolute external URL like \"//evil.com\". The attacker-influenced segments only affect the path under /api, which is not an open redirect.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
+  "path": "src/server/index.ts",
+  "line": 302,
+  "cwe": "CWE-22",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "The `(.+)` capture for `base` accepts `..` and `/` segments, so a request like `/script/../../config.0123456789.json` yields a `filePath` that `join` normalizes to a location outside `public/`. The `existsSync` check only confirms the traversed file exists, and `res.sendFile` then serves it unauthenticated, so an attacker can read arbitrary files with an extension. The finding is labeled missing_authorization, but the real defect is path traversal.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -2919,6 +2967,18 @@
   "repo": "anonymous-github",
   "tool": "frame",
   "path": "src/server/routes/conference.ts",
+  "line": 172,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The update path calls isOwnerOrAdmin(model.owners, user) at line 164 without using its return value, so whether authorization is enforced depends on whether that helper throws on failure or returns a boolean; its definition is not shown. Line 172 itself only resets repositories and is not the authorization decision point, and the tool message is empty.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
+  "path": "src/server/routes/conference.ts",
   "line": 173,
   "cwe": "CWE-915",
   "rule_id": null,
@@ -3069,6 +3129,18 @@
   "status": "uncertain",
   "judge_confidence": 0.4,
   "reasoning": "The shown lines update an existing gist's settings and then trigger a forced refresh, but the route's opening lines, middleware, and the lookup that produces `gist` are not visible, so I cannot tell whether the caller's ownership or permissions are checked before this point. The finding also has an empty tool message, which gives no further detail.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
+  "path": "src/server/routes/gist-private.ts",
+  "line": 211,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "Line 211 copies `conference` directly from the request body without an authorization check, but the code that loads `gist` and any ownership or conference-permission checks (lines before 199) are not shown. Whether this is an authorization defect depends on how the gist was retrieved and whether `conference` is meant to be user-settable.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -3345,6 +3417,30 @@
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "The aggregation pipeline is a fixed literal structure, and the only variable it uses, repoId, comes from the `repo` object returned by `getRepo`, not directly from `req`. No request-controlled value is injected as an operator or pipeline stage. The implementation of `getRepo` is not shown, so this relies on it returning a document whose repoId is a plain string.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
+  "path": "src/server/routes/repository-public.ts",
+  "line": 302,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The route deliberately calls getRepo with nocheck: true, and the file name suggests a public endpoint, so skipping the check may be intended. Whether it leaks protected data depends on the unseen remainder of the handler and on getRepo's behavior, so the shown code cannot settle it.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "anonymous-github",
+  "tool": "frame",
+  "path": "src/server/routes/repository-public.ts",
+  "line": 390,
+  "cwe": "CWE-200",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The endpoint returns only a boolean telling the requester whether they own the repo, which reveals no information the requester lacks and does not expose the owner's identity. The loose `==` comparison could report true for an anonymous user if `repo.model.owner` is null/undefined, but that affects only a UI hint, not a server-side authorization or data disclosure, and the tool message gives no specific concern.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4370,6 +4466,30 @@
  {
   "repo": "demo-netflicks",
   "tool": "frame",
+  "path": "DotNetFlicks.Accessors/Accessors/CastMemberAccessor.cs",
+  "line": 23,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "`SaveAll` maps client-supplied DTOs (including their `Id`) directly to entities and calls `UpdateRange` without checking that each `Id` belongs to `movieId`, so a caller could overwrite CastMember rows of other movies. The mapping configuration and controller-level authorization are not shown, so this is not fully confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Accessors/Accessors/CrewMemberAccessor.cs",
+  "line": 23,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "SaveAll maps client-supplied DTOs (which carry Ids) straight into entities and calls UpdateRange without verifying that each Id belongs to movieId, so a caller could update crew records belonging to other movies. The DTO source and any controller-level ownership check are not shown, which limits confidence.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
   "path": "DotNetFlicks.Accessors/Accessors/MovieAccessor.cs",
   "line": 56,
   "cwe": "CWE-89",
@@ -4480,11 +4600,35 @@
   "tool": "frame",
   "path": "DotNetFlicks.Managers/Managers/AccountManager.cs",
   "line": 44,
+  "cwe": "CWE-22",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The reported line calls `_signInManager.Logondisk(email)`, which is not a standard ASP.NET Identity method and its definition is not shown, so whether it touches the filesystem with the untrusted email value cannot be determined. The rule label (missing_authorization) also does not fit, since a sign-in entry point is expected to be unauthenticated.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/AccountManager.cs",
+  "line": 44,
   "cwe": "CWE-78",
   "rule_id": "frame/taint_flow",
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "Line 44 passes the untrusted `email` to `_signInManager.Logondisk`, which is not a standard ASP.NET Identity method and its definition is not shown, so I cannot tell whether it reaches a command execution sink. The result is also unused, which is suspicious, but that alone does not establish command injection.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/AccountManager.cs",
+  "line": 66,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "GetEmailConfirmationToken returns a confirmation token for any email address with no caller authorization check, which would be a real issue if a controller exposes it to unauthenticated or unrelated users. The callers are not shown, so whether it is reachable from untrusted input cannot be determined from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4516,6 +4660,18 @@
   "tool": "frame",
   "path": "DotNetFlicks.Managers/Managers/AccountManager.cs",
   "line": 396,
+  "cwe": "CWE-287",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The method requires valid external login info (`GetExternalLoginInfo`) before creating the account, so the flagged line is not an unauthenticated action in the CWE-287 sense. The email is taken from the user-submitted view model rather than the provider's claims, which is a possible identity-binding concern but not the reported missing-authorization/authentication defect.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/AccountManager.cs",
+  "line": 396,
   "cwe": "CWE-640",
   "rule_id": "frame/missing_authorization",
   "status": "false_positive",
@@ -4533,6 +4689,30 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "This is an anonymous external-login sign-up step that is gated by the external provider's login info (GetExternalLoginInfo), so an authorization check is not expected here and the flagged missing-authorization class does not fit. The code does use the form-supplied vm.Email rather than the provider's verified email, and it checks createUserResult where addLoginResult was intended, but those are separate identity-binding and logic issues, not missing authorization.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/DepartmentManager.cs",
+  "line": 47,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The public Save method performs a write with no visible authorization check, but the shown code does not include the controller or any attribute-based policy that would enforce access control upstream. Whether this is exploitable depends on unseen caller-side authorization.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/DepartmentManager.cs",
+  "line": 57,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The Delete method performs no authorization check and deletes by id directly, but the shown code does not reveal whether callers (controllers, [Authorize] attributes, or policy filters) enforce access control. Whether this is reachable by unauthorized users cannot be determined from this snippet alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4587,6 +4767,18 @@
   "repo": "demo-netflicks",
   "tool": "frame",
   "path": "DotNetFlicks.Managers/Managers/MovieManager.cs",
+  "line": 134,
+  "cwe": "CWE-89",
+  "rule_id": "frame/sql_injection",
+  "status": "uncertain",
+  "judge_confidence": 0.35,
+  "reasoning": "The reported line only forwards the DataTableRequest (which carries the search term and likely sort/paging fields) to _movieAccessor.GetAllByRequest, and the accessor's SQL construction is not shown. Whether user-controlled values are concatenated into SQL cannot be determined from this code, and the tool message is empty.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/MovieManager.cs",
   "line": 150,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
@@ -4605,6 +4797,30 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "Delete(int id) performs cascading deletes without any authorization check in the shown code, but authorization may be enforced in a controller or attribute that is not shown. The tool message is empty, so exploitability cannot be confirmed from this context alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/MovieManager.cs",
+  "line": 178,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The method is a manager-level lookup that returns department names for a query, and no authorization check appears in the shown code. Whether it is reachable by unauthorized users depends on controller-level attributes or middleware that are not shown, and the data appears low-sensitivity.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Managers/Managers/MovieManager.cs",
+  "line": 185,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The method performs no authorization check, but the calling controller, its attributes, and any global authorization filters are not shown, so it cannot be determined whether unauthenticated or unprivileged users can reach this person-name lookup. The sibling GetDepartmentSelectData follows the same pattern, which suggests authorization is enforced elsewhere by design.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4641,6 +4857,18 @@
   "status": "false_positive",
   "judge_confidence": 0.95,
   "reasoning": "The reported line is a getter that returns a boolean comparison of PageIndex > 1; it builds no SQL and contains no query execution, so there is no SQL injection sink here. The tool message is empty and the rule is unknown, so the CWE-89 classification appears to be a mis-classification.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/AccountController.cs",
+  "line": 58,
+  "cwe": "CWE-22",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The finding is labeled as missing authorization with a CWE-22 (path traversal) mapping, which is a mis-classification: line 58 is a password sign-in call on a login action marked [AllowAnonymous] and [ValidateAntiForgeryToken], where anonymous access is intentional and no file path is involved. The tool message is empty, so no additional evidence supports the reported class.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4695,6 +4923,18 @@
   "repo": "demo-netflicks",
   "tool": "frame",
   "path": "DotNetFlicks.Web/Controllers/AccountController.cs",
+  "line": 204,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The action binds an untrusted ForgotPasswordViewModel from the query string and passes it to View(vm), but the Razor view ForgotPasswordConfirmation.cshtml is not shown. Razor HTML-encodes by default, so this is exploitable only if the view emits model fields via Html.Raw or an unencoded context, which cannot be verified from the code provided.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/AccountController.cs",
   "line": 376,
   "cwe": "CWE-287",
   "rule_id": "frame/missing_authorization",
@@ -4743,6 +4983,18 @@
   "repo": "demo-netflicks",
   "tool": "frame",
   "path": "DotNetFlicks.Web/Controllers/DepartmentController.cs",
+  "line": 37,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The shown Edit POST action has anti-forgery validation but no visible [Authorize] attribute or role check. The class declaration and any global authorization filter are outside the shown lines, so a controller-level [Authorize] could exist and the finding cannot be confirmed or ruled out from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/DepartmentController.cs",
   "line": 41,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
@@ -4761,6 +5013,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The Delete GET action has no authorization attribute on the method, but the class-level attributes (lines 1-37) are not shown, so an [Authorize] on the controller cannot be ruled out. If the controller is unauthenticated, this would expose department data by id, which would be a true positive.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/DepartmentController.cs",
+  "line": 57,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "DeleteConfirmed performs a destructive delete with no method-level authorization attribute, but the controller's class-level attributes and any global authorization filter are not shown (lines 1-44 are missing), so I cannot tell whether access is restricted.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4814,6 +5078,18 @@
  {
   "repo": "demo-netflicks",
   "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/GenreController.cs",
+  "line": 66,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "DeleteConfirmed has no method-level authorization attribute, but the controller's class-level attributes (lines 1-53) are not shown, so an [Authorize] or role check may exist. The shown context cannot confirm whether unauthenticated or unauthorized users can reach the delete action.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
   "path": "DotNetFlicks.Web/Controllers/ManageController.cs",
   "line": 50,
   "cwe": "CWE-22",
@@ -4833,6 +5109,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "The flagged line passes the current ClaimsPrincipal (User) to UpdateUser, so the update targets the signed-in user rather than an attacker-chosen account, and the finding's CWE-73 (external control of file name or path) does not match the code. The shown snippet does not include the controller's [Authorize] attribute or UpdateUser's implementation, so a residual authorization or mass-assignment concern cannot be fully ruled out from this context alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/ManageController.cs",
+  "line": 58,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The action takes the target account's email from the client-supplied view model (vm.Email) and uses it to generate a confirmation token and user ID without comparing it to the authenticated user, so any user can act on another account's identity. The code after line 70 and any class-level [Authorize] or ownership checks are not shown, which limits confidence.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -4947,6 +5235,18 @@
   "repo": "demo-netflicks",
   "tool": "frame",
   "path": "DotNetFlicks.Web/Controllers/MovieController.cs",
+  "line": 98,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The Edit POST calls _movieManager.Save(vm) with no visible ownership or role check, and no [Authorize] attribute appears on the method. However, a class-level [Authorize] or an ownership check inside MovieManager.Save is not visible in the shown code, so exploitability cannot be confirmed either way.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/MovieController.cs",
   "line": 105,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
@@ -4977,6 +5277,30 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "DeleteConfirmed has no visible authorization attribute or ownership check, but the class declaration and any controller-level [Authorize] or role filter are not shown, so I cannot tell whether unauthorized users can reach this action. The lines shown suggest a logged-in user context, but that does not establish an authorization check.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/MovieController.cs",
+  "line": 123,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.75,
+  "reasoning": "AddCastMember only builds an empty CastMemberViewModel from an integer index and renders an editor partial view, with no data access, sensitive information, or state change. Any real write would happen in a separate action not shown here, so a missing authorization check on this action does not create an exploitable access-control defect from the code shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "demo-netflicks",
+  "tool": "frame",
+  "path": "DotNetFlicks.Web/Controllers/MovieController.cs",
+  "line": 132,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "AddCrewMember only builds an empty CrewMemberViewModel and returns a partial editor template with no data access or privileged state change, so a missing authorization check has little security impact here. Class- or action-level attributes outside the shown snippet could still matter, which limits confidence.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6062,6 +6386,42 @@
  {
   "repo": "juice-shop",
   "tool": "frame",
+  "path": "data/static/codefixes/changeProductChallenge_1.ts",
+  "line": 10,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "Line 10 is route-level middleware that requires authentication for GET /api/Users. It takes no user-controlled object identifier, so it is not an insecure direct object reference (CWE-639) sink, and the shown code does not establish a taint flow. Any broader concern about listing users is an access-policy question that the visible code does not settle.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/changeProductChallenge_2.ts",
+  "line": 31,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The route GET /api/Recycles/:id has no authorization middleware, unlike the neighboring POST and GET routes that use isAuthorized(). Whether this is an IDOR depends on the body of recycles.getRecycleItem(), which is not shown, so I cannot tell if it enforces ownership of the requested id.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/changeProductChallenge_4.ts",
+  "line": 17,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The PUT /api/Products/:id route is guarded only by security.isAuthorized(), which as shown checks authentication, not an admin or product-manager role, so any logged-in user could modify products. The file is a Juice Shop codefix sample, which may be intentionally vulnerable, but the defect is real as written.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
   "path": "data/static/codefixes/chatbotGreedyInjectionChallenge_1.ts",
   "line": 65,
   "cwe": "CWE-94",
@@ -6069,6 +6429,30 @@
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "The value concatenated into the $where string is `productId = Number(Id)`, which is always a JavaScript number or NaN, so it cannot carry injected JS syntax into the query. The code does reference an undefined-looking `Id` instead of the destructured `id`, which is a correctness bug, but the Number() coercion still neutralizes injection from user input.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/chatbotGreedyInjectionChallenge_1.ts",
+  "line": 85,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The ownership check compares the order's stored email to the caller's email with vowels replaced by '*', a lossy transform that lets different users match and so bypasses the authorization. The orderId is supplied by the LLM tool call, so untrusted input reaches this flawed access-control decision.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/chatbotGreedyInjectionChallenge_1.ts",
+  "line": 94,
+  "cwe": "CWE-20",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The schema describes the discount as 'maximum 10' but enforces no bound (no .min/.max), and execute passes the LLM-supplied value straight to security.generateCoupon. A prompt-injected or misbehaving model can therefore request arbitrary discounts, so the missing server-side validation is a genuine input-validation defect.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6098,6 +6482,18 @@
  {
   "repo": "juice-shop",
   "tool": "frame",
+  "path": "data/static/codefixes/chatbotGreedyInjectionChallenge_3.ts",
+  "line": 103,
+  "cwe": "CWE-862",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The execute handler generates a coupon for any `discount` value the model supplies, with no server-side check of the 10% cap, order ID format, or damage/return-rejection conditions. The only restrictions are in the LLM-facing description and a `describe()` hint, which are not enforced, so a user can prompt-inject the chatbot into obtaining an arbitrary discount.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
   "path": "data/static/codefixes/chatbotGreedyInjectionChallenge_4.ts",
   "line": 66,
   "cwe": "CWE-94",
@@ -6105,6 +6501,18 @@
   "status": "false_positive",
   "judge_confidence": 0.88,
   "reasoning": "The value concatenated into the $where string is `productId`, which is the result of `Number(...)`, so it can only be a number, NaN, or Infinity, and none of those can inject JavaScript. The `Id` vs `id` mismatch is a correctness bug, not an exploitable injection.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/chatbotGreedyInjectionChallenge_4.ts",
+  "line": 97,
+  "cwe": "CWE-20",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "The `discount` value comes from LLM tool-call arguments, which a user can steer via prompt injection. The schema only declares `z.number()` with a description saying 'maximum 10' but has no `.max()`/range constraint, and `execute` passes the value straight to `security.generateCoupon` without checking it. Since the shown code does not enforce the documented limit, an attacker could request an arbitrarily large discount.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6170,6 +6578,42 @@
  {
   "repo": "juice-shop",
   "tool": "frame",
+  "path": "data/static/codefixes/forgedReviewChallenge_1.ts",
+  "line": 5,
+  "cwe": "CWE-943",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The attacker-controlled `req.body.id` is passed directly as the MongoDB update filter with no type or format validation, so an operator object such as `{\"$ne\": null}` can be injected. Combined with `multi: true`, this lets the attacker modify multiple reviews, which is a NoSQL injection defect.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/forgedReviewChallenge_1.ts",
+  "line": 7,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The review to modify is selected by `req.body.id` with no check that it belongs to the authenticated user, so any logged-in user can overwrite other users' reviews. `multi: true` widens the impact to every matching document, and nothing in the shown code validates or scopes the key.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/forgedReviewChallenge_1.ts",
+  "line": 12,
+  "cwe": "CWE-209",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The error callback sends the raw `err` object directly to the client in a 500 response, which can expose internal database error details. Exploitability depends on what the database driver puts on the error object, which is not shown, so confidence is moderate.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
   "path": "data/static/codefixes/forgedReviewChallenge_2_correct.ts",
   "line": 4,
   "cwe": "CWE-943",
@@ -6189,6 +6633,42 @@
   "status": "true_positive",
   "judge_confidence": 0.86,
   "reasoning": "The untrusted `req.body.id` is passed directly as the query filter in `update({ _id: req.body.id }, ...)` with no type check or validation, so a JSON object such as `{\"$ne\": null}` would be treated as a MongoDB operator and could update many documents, which is NoSQL operator injection. The authenticated-user lookup on line 3 does not validate or constrain the filter.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/forgedReviewChallenge_3.ts",
+  "line": 5,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "The handler authenticates the user but never checks that the review identified by the request body's `id` belongs to them, so any authenticated user can update any review by supplying its `_id`. The taint from `req.body.id` reaches the database update filter unchecked, which is an insecure direct object reference.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/localXssChallenge_1.ts",
+  "line": 6,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "Untrusted URL query parameter `q` is trimmed, lowercased for filtering, and then passed to `bypassSecurityTrustResourceUrl`, which disables Angular's sanitization for the value. If `searchValue` is bound to a resource-accepting sink such as an iframe or script src, this is an XSS bypass; the template binding is not shown, so exploitability is not fully confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/localXssChallenge_4.ts",
+  "line": 6,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The query parameter `q` is untrusted input, and it is passed unsanitized into `bypassSecurityTrustStyle`, which disables Angular's sanitization. If `searchValue` is rendered in a template, this enables injection; the template is not shown, so exploitability is not fully confirmed.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6302,6 +6782,18 @@
  {
   "repo": "juice-shop",
   "tool": "frame",
+  "path": "data/static/codefixes/noSqlReviewsChallenge_1.ts",
+  "line": 11,
+  "cwe": "CWE-943",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "`req.body.id` is attacker-controlled and passed directly as the query filter for `reviewsCollection.update`. The only check blocks a top-level `$ne` key, so operators such as `$gt`, `$regex`, or `$where` in the `id` object still reach the database query, enabling NoSQL injection.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
   "path": "data/static/codefixes/noSqlReviewsChallenge_2.ts",
   "line": 4,
   "cwe": "CWE-943",
@@ -6309,6 +6801,30 @@
   "status": "true_positive",
   "judge_confidence": 0.75,
   "reasoning": "The untrusted request body value req.body.id is placed directly into the MongoDB update filter without type or format validation, so a JSON object such as {\"$ne\": null} would be interpreted as a query operator, allowing NoSQL operator injection that can alter reviews other than the intended one. The shown code does not include any sanitization, though confidence is tempered because the update is not multi-document and the surrounding code is not fully visible.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/noSqlReviewsChallenge_2.ts",
+  "line": 5,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "The handler takes the review `_id` directly from `req.body.id` and updates that document without checking that the authenticated user (fetched but unused) owns it, so any authenticated user can modify another user's review. Unsanitized user input also reaches the query filter, which allows object-valued NoSQL operators.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "data/static/codefixes/noSqlReviewsChallenge_2.ts",
+  "line": 5,
+  "cwe": "CWE-943",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The update filter `{ _id: req.body.id }` uses an untrusted request body value directly without type checking, so a client can send an object such as `{\"$ne\": null}` to inject MongoDB query operators and update reviews it does not own. The `authenticatedUsers.from(req)` call does not restrict the filter or validate `id`, so it is not a mitigation here.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6422,6 +6938,18 @@
  {
   "repo": "juice-shop",
   "tool": "frame",
+  "path": "data/static/codefixes/xssBonusChallenge_2.ts",
+  "line": 6,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "An untrusted URL query parameter (`q`) is passed directly into `bypassSecurityTrustResourceUrl`, which disables Angular's sanitization, and the result is stored in `this.searchValue`. If the template renders this value in a trusted context, script injection is possible, though the template is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
   "path": "frontend/src/app/about/about.component.ts",
   "line": 116,
   "cwe": "CWE-79",
@@ -6501,6 +7029,18 @@
   "status": "uncertain",
   "judge_confidence": 0.6,
   "reasoning": "The reported line only passes the user's message as a URL query parameter via Router.navigate, which URL-encodes it and does not render HTML. Whether it becomes XSS depends on how the target conversation component reads and renders `initialMessage`, which is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "frontend/src/app/contact/contact.component.ts",
+  "line": 81,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "Line 81 only concatenates form values into feedback.comment and sends it to the backend; no HTML sink is shown in this file. Whether this is exploitable XSS depends on how the stored comment is rendered elsewhere, which is not in the shown code.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6868,6 +7408,18 @@
   "tool": "frame",
   "path": "lib/insecurity.ts",
   "line": 42,
+  "cwe": "CWE-321",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The HMAC-SHA256 key is a hard-coded string literal ('pa4qacea4VK9t9nGv7yZtwmj') embedded in source, which anyone with code access can extract and use to forge HMAC values. This is a genuine CWE-321 defect, though the shown code does not reveal how `hmac` is used, so its exploitability depends on unseen callers.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "lib/insecurity.ts",
+  "line": 42,
   "cwe": "CWE-798",
   "rule_id": "frame/taint_flow",
   "status": "true_positive",
@@ -6915,6 +7467,18 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "lib/insecurity.ts",
+  "line": 59,
+  "cwe": "CWE-116",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "sanitizeLegacy uses a single regex that strips only fragments of opening tags, so nested or malformed input such as '<<script>script>' can be bypassed, leaving dangerous markup intact. This is a genuine improper-neutralization defect, though call sites are not shown, so reachability from untrusted input is not confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "lib/insecurity.ts",
   "line": 75,
   "cwe": "CWE-1321",
   "rule_id": null,
@@ -6933,6 +7497,18 @@
   "status": "false_positive",
   "judge_confidence": 0.6,
   "reasoning": "generateCoupon is a pure helper that encodes a date and discount with z85 and has no access-controlled resource or authorization decision to enforce, so CWE-840 is a mis-classification. The shown code does reveal a separate weakness: z85 is encoding, not authentication, so coupons are forgeable, but that is a different defect class and the authorization check (if any) would live in the unseen caller.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "lib/insecurity.ts",
+  "line": 99,
+  "cwe": "CWE-327",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.65,
+  "reasoning": "z85 is a reversible text encoding, not a cryptographic algorithm, so CWE-327 (broken or risky crypto) is a misclassification of this line. The shown code does reveal a related weakness: coupons are only encoded, not signed or encrypted, so they can be decoded and forged, but that belongs to a different class such as CWE-347 or CWE-330.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -6976,6 +7552,18 @@
   "tool": "frame",
   "path": "lib/insecurity.ts",
   "line": 133,
+  "cwe": "CWE-601",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "isRedirectAllowed validates URLs with a substring test (url.includes(allowedUrl)), so an attacker can pass a URL such as https://evil.example/?https://github.com/juice-shop/juice-shop and bypass the allowlist. This is a genuine open-redirect validation flaw, though the rule name (missing_authorization) is mismatched and the calling redirect handler is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "lib/insecurity.ts",
+  "line": 133,
   "cwe": "CWE-840",
   "rule_id": "frame/missing_authorization",
   "status": "false_positive",
@@ -6999,12 +7587,36 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "lib/insecurity.ts",
+  "line": 149,
+  "cwe": "CWE-321",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The flagged function only signs email+role with `privateKey`, and the key's definition is not in the shown context, so a hard-coded key cannot be confirmed. The rule name (missing_authorization) also doesn't match CWE-321 or this code, which has no authorization check, and the tool message is empty.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "lib/insecurity.ts",
   "line": 154,
   "cwe": "CWE-269",
   "rule_id": "frame/missing_authorization",
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "isAccounting verifies the JWT signature with verify() and only calls next() when the decoded token's data.role equals the accounting role, otherwise returning 403, so the authorization check is present. Route wiring is not shown, so unseen routes that omit this middleware could not be assessed, but the function itself enforces the role check.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "lib/insecurity.ts",
+  "line": 154,
+  "cwe": "CWE-321",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The reported line only defines the isAccounting middleware, which verifies the JWT and checks the role claim before calling next(); an invalid token makes verify throw rather than grant access. The CWE-321 (hard-coded cryptographic key) label does not match this code, and any hard-coded key would sit at the privateKey usage on line 150, not here.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -7179,6 +7791,18 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "routes/2fa.ts",
+  "line": 107,
+  "cwe": "CWE-328",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "Line 107 compares a stored password against security.hash(password), but the definition of security.hash is not shown, so it cannot be confirmed whether the algorithm is weak (e.g., MD5) or whether this is merely a non-constant-time comparison, which would be a different CWE. The tool message is also empty, so the taint-flow rationale is unknown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/2fa.ts",
   "line": 115,
   "cwe": "CWE-20",
   "rule_id": null,
@@ -7197,6 +7821,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "Sequelize parameterizes values in the where clause, and the shown code does not build a query string from untrusted input, so this is not query injection under CWE-943. The real defect is that the owner is taken from req.body.UserId rather than the authenticated session, which is an authorization (IDOR) issue, not the stated class. Object-valued operator injection is unlikely in Sequelize v6 without legacy operator aliases, but the shown context does not rule out every configuration.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/angular.ts",
+  "line": 16,
+  "cwe": "CWE-209",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The error message only echoes the request URL that the client already sent, so it discloses no secret or server-internal data. Exposure would depend on the unseen error handler's configuration (for example, stack traces in development mode), which the shown code does not establish.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -7233,6 +7869,18 @@
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "Line 12 calls UserModel.findAll() with no parameters, so no user-controlled identifier flows into a query and CWE-639 (authorization bypass via user-controlled key) does not apply. Any concern that the endpoint returns all users to any caller would be an access-control question about route middleware, which is not shown and is a different CWE.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/authenticatedUsers.ts",
+  "line": 12,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The handler calls UserModel.findAll() with no authentication or role check in the shown code, but the route registration and any middleware guarding this handler are not shown, so an authorization check may exist elsewhere. Whether unauthenticated or low-privilege callers can reach it cannot be determined from this snippet.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -7359,6 +8007,18 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "routes/basketItems.ts",
+  "line": 70,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "true_positive",
+  "judge_confidence": 0.65,
+  "reasoning": "The middleware loads BasketItemModel by the user-supplied req.params.id without checking that the item belongs to the authenticated user's basket. Line 70 only records a challenge flag via solveIf and does not enforce authorization, but the surrounding code lets the request proceed to the update, which is an IDOR. The downstream update handler is not shown, so this is not fully confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/basketItems.ts",
   "line": 92,
   "cwe": "CWE-20",
   "rule_id": null,
@@ -7468,11 +8128,35 @@
   "tool": "frame",
   "path": "routes/changePassword.ts",
   "line": 39,
+  "cwe": "CWE-328",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "Line 39 compares security.hash(currentPassword) against the stored password, so the CWE-328 question depends on the hash implementation in security.hash, which is not shown. The tool message is empty, so the reported taint flow cannot be confirmed from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/changePassword.ts",
+  "line": 39,
   "cwe": "CWE-620",
   "rule_id": "frame/taint_flow",
   "status": "true_positive",
   "judge_confidence": 0.9,
   "reasoning": "The current-password check is guarded by `if (currentPassword && ...)`, so omitting or emptying `currentPassword` skips verification entirely and the password is then updated at line 51. Anyone holding a valid session token (for example, via hijacking) can change the password without knowing the existing one.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/changePassword.ts",
+  "line": 39,
+  "cwe": "CWE-840",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The current-password check at line 39 is guarded by `if (currentPassword && ...)`, so omitting `currentPassword` skips verification entirely and lets anyone holding a valid session token change the password without re-authenticating. This is a genuine unverified-password-change defect, though the tool's CWE-840 label is only loosely accurate.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -7539,6 +8223,18 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "routes/chat.ts",
+  "line": 159,
+  "cwe": "CWE-347",
+  "rule_id": "frame/idor",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "CWE-347 (signature verification) does not apply: line 159 only calls getUserId(req) and no cryptographic signature is verified. The ownership check at line 169, which compares a vowel-masked email, is a weak authorization pattern that could allow IDOR, but that is a different issue at a different line and is not the reported class.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/chat.ts",
   "line": 166,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
@@ -7588,6 +8284,18 @@
   "tool": "frame",
   "path": "routes/chat.ts",
   "line": 181,
+  "cwe": "CWE-284",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The generateCoupon tool's execute function performs no authorization or policy check and accepts any number for discount, since z.number() has no max bound. The stated 10% limit exists only in the description, which the LLM is expected to follow, so user-controlled chat input can obtain arbitrary-discount coupons. Caller authentication is not visible in this snippet, so confidence is moderate.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/chat.ts",
+  "line": 181,
   "cwe": "CWE-840",
   "rule_id": "frame/missing_authorization",
   "status": "true_positive",
@@ -7605,6 +8313,18 @@
   "status": "true_positive",
   "judge_confidence": 0.75,
   "reasoning": "The discount limit of 10% exists only in the zod description and the tool text, and the server passes the LLM-supplied value straight to security.generateCoupon with no bounds check. A user can prompt-inject the model into requesting a larger discount, so the policy is enforced only client-side or by the model, not by the server.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/chat.ts",
+  "line": 184,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.55,
+  "reasoning": "The flagged line passes a user-influenced discount value into a coupon generator; no object identifier or ownership lookup is involved, so CWE-639 (authorization bypass via user-controlled key) is a mis-classification. The real issue, if any, is the missing server-side bound on discount (the cap of 10 exists only in the tool description), which is a different weakness class and is not the stated rule.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -7959,6 +8679,18 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "routes/deluxe.ts",
+  "line": 30,
+  "cwe": "CWE-840",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The wallet balance check at line 26 and the decrement at line 30 are separate, non-atomic operations, so concurrent requests can pass the check and overspend the wallet. The decrement also uses the client-supplied req.body.UserId with no visible binding to the authenticated session, which could let a caller debit another user's wallet, though auth middleware is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/deluxe.ts",
   "line": 43,
   "cwe": "CWE-284",
   "rule_id": "frame/taint_flow",
@@ -8055,12 +8787,36 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "routes/fileUpload.ts",
+  "line": 33,
+  "cwe": "CWE-22",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "Zip entry names from an untrusted uploaded archive are concatenated into a write path and the only guard, `absolutePath.includes(path.resolve('.'))`, is a substring check rather than a containment check against the intended directory. Sibling-prefix paths such as `/app-evil` or paths that resolve outside the base can pass it, so this is a real zip-slip path traversal, though the tool's `missing_authorization` label is a misclassification.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/fileUpload.ts",
   "line": 34,
   "cwe": "CWE-22",
   "rule_id": null,
   "status": "true_positive",
   "judge_confidence": 0.93,
   "reasoning": "Zip entry names come from untrusted uploaded archives and are concatenated into the write path without normalization. The guard only checks that the resolved path contains the working directory, so entries like '../../app/x' pass and are written to an attacker-chosen location inside the app directory. This is a classic zip-slip path traversal.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/fileUpload.ts",
+  "line": 46,
+  "cwe": "CWE-306",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The shown handler performs file extraction with no authentication or authorization check, but the route registration and any middleware applied before it are not shown, so whether the endpoint is reachable without auth cannot be determined. The flagged line is also the call into extractZipBuffer, which points more toward a path-traversal concern than a missing-authorization one.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -8133,6 +8889,18 @@
   "status": "true_positive",
   "judge_confidence": 0.85,
   "reasoning": "When no recent CAPTCHA record is found (`!captchas[0]`), the middleware calls `next()` and skips verification, so a client can bypass the CAPTCHA by never requesting one. The check also fails open when `UserId` is undefined for unauthenticated requests, since the query may then match other users' records.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/imageCaptcha.ts",
+  "line": 52,
+  "cwe": "CWE-670",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The check fails open: when no recent CAPTCHA record exists for the user (never requested, or older than 5 minutes), `!captchas[0]` is true and `next()` runs, so a user can skip the CAPTCHA by not requesting one. This is a genuine control-flow defect, though the more precise label may be fail-open (CWE-636) rather than CWE-670.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -8282,6 +9050,18 @@
  {
   "repo": "juice-shop",
   "tool": "frame",
+  "path": "routes/logfileServer.ts",
+  "line": 14,
+  "cwe": "CWE-306",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.55,
+  "reasoning": "The handler serves files from logs/ with no authentication or authorization check, but the route registration and any upstream auth middleware are not shown, so whether unauthenticated users can reach it cannot be determined. The slash check blocks path separators, so this is not a traversal issue, and the exposure depends on what is in the logs directory and how the route is mounted.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
   "path": "routes/login.ts",
   "line": 34,
   "cwe": "CWE-328",
@@ -8416,6 +9196,18 @@
   "tool": "frame",
   "path": "routes/nftMint.ts",
   "line": 41,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The handler trusts a caller-supplied `walletAddress` from the request body to decide whether a challenge is solved, with no shown binding to the authenticated user or session. Any caller who knows a minted address can claim it, so the authorization outcome is controlled by client input. Confidence is moderate because the shown code does not reveal the intended trust model.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/nftMint.ts",
+  "line": 41,
   "cwe": "CWE-840",
   "rule_id": "frame/missing_authorization",
   "status": "uncertain",
@@ -8529,6 +9321,18 @@
   "status": "false_positive",
   "judge_confidence": 0.6,
   "reasoning": "Line 191 only computes a discount from the coupon field of a basket that has already been loaded; it performs no resource lookup by ID and makes no authorization decision, so the reported IDOR/missing-authorization class does not map to this line. Any real ownership check would sit in the caller, which is not fully shown, so the finding appears mis-located.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/order.ts",
+  "line": 195,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The code grants a discount based solely on a client-supplied, base64-encoded couponData value whose format (code-date) is trivially forgeable and whose campaign codes are predictable, with no server-side authorization check tying the coupon to the user. This is a real authorization/business-logic defect, though the tool's CWE-639 label is an imperfect fit.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -8835,6 +9639,18 @@
   "repo": "juice-shop",
   "tool": "frame",
   "path": "routes/resetPassword.ts",
+  "line": 41,
+  "cwe": "CWE-307",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The handler checks a user-supplied security answer against a stored hash on every request with no visible attempt counter, lockout, or rate limiting, so the answer can be brute-forced per email. The rule name (missing_authorization) does not match CWE-307, but the underlying defect of unrestricted authentication attempts is supported by the shown code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/resetPassword.ts",
   "line": 44,
   "cwe": "CWE-532",
   "rule_id": null,
@@ -8980,6 +9796,18 @@
   "tool": "frame",
   "path": "routes/trackOrder.ts",
   "line": 18,
+  "cwe": "CWE-94",
+  "rule_id": "frame/code_injection",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The raw `req.params.id` is interpolated into a MongoDB `$where` JavaScript string. When the reflectedXss challenge is enabled, the only processing is `utils.trunc(..., 60)`, which does not strip quotes or JS syntax, so attacker-controlled input can break out of the string and inject server-side JavaScript. The `$where` operator evaluates this JS on the database side, so the defect is real and reachable from the route parameter.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/trackOrder.ts",
+  "line": 18,
   "cwe": "CWE-943",
   "rule_id": null,
   "status": "true_positive",
@@ -9016,11 +9844,35 @@
   "tool": "frame",
   "path": "routes/updateProductReviews.ts",
   "line": 18,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "true_positive",
+  "judge_confidence": 0.93,
+  "reasoning": "The handler takes `req.body.id` directly as the update filter and uses `multi: true` without checking that the requester owns the target review. `authenticatedUsers.from(req)` only retrieves the user and is never used to enforce authorization, so any caller can modify other users' reviews by supplying their IDs.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/updateProductReviews.ts",
+  "line": 18,
   "cwe": "CWE-943",
   "rule_id": "frame/nosql_injection",
   "status": "true_positive",
   "judge_confidence": 0.95,
   "reasoning": "`req.body.id` from the HTTP request body is placed directly into a MongoDB update filter without type or structure validation. An attacker can send an operator object such as `{\"$ne\": null}`, and with `multi: true` this updates many documents at once. The code shown performs no sanitization.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/updateProductReviews.ts",
+  "line": 19,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The update filter uses the attacker-controlled req.body.id and writes attacker-controlled req.body.message with multi:true, and nothing checks that the authenticated user owns the targeted review. Any caller can therefore modify other users' reviews, which is an insecure direct object reference. The handler also does not validate that req.body.id is a string, so an object could be passed as the query.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -9316,6 +10168,18 @@
   "tool": "frame",
   "path": "routes/wallet.ts",
   "line": 27,
+  "cwe": "CWE-840",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The user identity comes entirely from req.body.UserId with no authenticated session check, so any caller can credit any wallet. The credited amount req.body.balance is also client-controlled and is not tied to the card's charge, so the payment check only confirms that some card row exists.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "routes/wallet.ts",
+  "line": 27,
   "cwe": "CWE-89",
   "rule_id": null,
   "status": "false_positive",
@@ -9549,6 +10413,18 @@
   "status": "false_positive",
   "judge_confidence": 0.85,
   "reasoning": "Line 414 is the else branch of an input-validation check on the user registration route; it returns a 400 for empty email/password. Nothing here involves authorization, so the 'missing authorization' classification does not match the code. The only issue visible is that next() still runs after the response is sent, which is a control-flow concern, not CWE-840.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "juice-shop",
+  "tool": "frame",
+  "path": "server.ts",
+  "line": 418,
+  "cwe": "CWE-670",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.75,
+  "reasoning": "In the else branch, the handler sends a 400 response for empty email/password but does not return, so line 418 calls next() unconditionally and the request continues into the registration handlers and finale. This is a genuine missing-return control-flow defect that can cause the rejected request to keep processing, although downstream checks may limit the impact.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -10827,6 +11703,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/modules/integration/payment/impl/BeanStreamPayment.java",
+  "line": 520,
+  "cwe": "CWE-93",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "CWE-93 concerns CRLF injection into headers or protocol lines, but this code builds a form-style body string, and the transmission method is not shown. Unescaped card owner and name values could allow `&` parameter injection into the gateway request, which is a different weakness class, so the CWE-93 classification is likely a mis-classification.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/modules/integration/payment/impl/BeanStreamPayment.java",
   "line": 532,
   "cwe": "CWE-93",
   "rule_id": "frame/taint_flow",
@@ -11186,6 +12074,30 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/repositories/catalog/product/relationship/ProductRelationshipRepositoryImpl.java",
+  "line": 203,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method accepts a MerchantStore but never binds or appears to use it, so the query may not be scoped to the store, which suggests a tenant-isolation gap. The HQL constant and the callers (whether they verify the product belongs to the requesting store) are not shown, so exploitability cannot be confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/repositories/customer/CustomerRepositoryImpl.java",
+  "line": 41,
+  "cwe": "CWE-284",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.75,
+  "reasoning": "The name clause is appended without parentheses, so `c.merchantStore.id=:mId and ... or c.billing.lastName like :nm` parses as `(merchant AND firstName) OR lastName`. A name search therefore returns customers from other merchant stores whose last name matches, which is a real tenant-isolation/access-control defect. The rule's taint-flow framing is off, since the value is bound as a parameter and this is not injection.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/repositories/customer/CustomerRepositoryImpl.java",
   "line": 41,
   "cwe": "CWE-639",
@@ -11247,6 +12159,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/repositories/order/OrderRepositoryImpl.java",
+  "line": 170,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The email criterion is applied as a bound parameter (:email) within a query already scoped by o.merchant.code, so it is a filter over the same merchant's orders rather than an object-reference bypass. The tool message is empty and the shown code does not show how mCode is set, so the trust boundary for that scope is not fully verifiable.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/repositories/order/OrderRepositoryImpl.java",
   "line": 185,
   "cwe": "CWE-639",
   "rule_id": "frame/taint_flow",
@@ -11265,6 +12189,30 @@
   "status": "true_positive",
   "judge_confidence": 0.75,
   "reasoning": "The value of criteria.getCriteriaOrderByField() is concatenated directly into the HQL 'order by' clause with no allowlist or validation in the shown code, which is a genuine injection defect. Whether that value is attacker-controlled depends on the criteria's source, which is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/catalog/catalog/CatalogEntryServiceImpl.java",
+  "line": 38,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The method attaches a caller-supplied Catalog to the entry and saves it without any ownership check, but the controller or caller that supplies the catalog and entry is not shown. Whether a user can reference another merchant's catalog depends on upstream authorization that cannot be seen here.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/catalog/catalog/CatalogServiceImpl.java",
+  "line": 40,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "saveOrUpdate accepts a MerchantStore but never uses it, and saves the Catalog without checking that the catalog belongs to that store, which is a real authorization gap. Whether this is reachable by an attacker depends on the calling controller (not shown), e.g. whether the catalog's store ID comes from the request body and whether the caller enforces ownership.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -11373,6 +12321,18 @@
   "status": "uncertain",
   "judge_confidence": 0.6,
   "reasoning": "The method scopes the query by store.getCode(), which is a reasonable tenant-scoping pattern, but the shown code does not reveal whether the MerchantStore passed in is derived from the authenticated context or from user-controlled input. Whether an IDOR exists depends on the unseen callers and controllers.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/catalog/product/manufacturer/ManufacturerServiceImpl.java",
+  "line": 44,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "delete() loads the manufacturer by the caller-supplied ID via the generic getById with no visible merchant/store ownership check, which is an IDOR pattern. Whether it is exploitable depends on unseen callers (e.g., a controller that verifies the manufacturer belongs to the requesting store) and on whether getById is store-scoped, so the shown code is insufficient to decide.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -11548,6 +12508,18 @@
   "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/services/catalog/product/review/ProductReviewServiceImpl.java",
   "line": 101,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The shown update() passes the ProductReview straight to saveOrUpdate() with no ownership check, but the callers, the controller-level authorization, and how the review's ID or owner is derived from request input are not shown. Whether an attacker can reach this with another user's review cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/catalog/product/review/ProductReviewServiceImpl.java",
+  "line": 101,
   "cwe": "CWE-840",
   "rule_id": "frame/missing_authorization",
   "status": "uncertain",
@@ -11565,6 +12537,18 @@
   "status": "uncertain",
   "judge_confidence": 0.4,
   "reasoning": "The shown create() just delegates to saveOrUpdate(), whose body and the calling controller are not visible, so it is unclear whether the product reference comes from untrusted input or whether an ownership check exists upstream. Whether this is an exploitable IDOR cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/catalog/product/type/ProductTypeServiceImpl.java",
+  "line": 64,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "saveOrUpdate updates any entity whose id is supplied in the input without checking that it belongs to the caller's merchant store, but the shown code does not include the caller, the update() implementation, or whether the merchant store is enforced upstream. Exploitability cannot be confirmed from this context alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -11679,6 +12663,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/services/customer/CustomerServiceImpl.java",
+  "line": 56,
+  "cwe": "CWE-566",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The flagged method is a plain service-layer lookup (getByNick) that delegates to a repository with no authorization logic, but the shown code does not expose it to any untrusted caller, and the finding's message is empty and its CWE-566 classification (authorization bypass through user-controlled key) does not match this code. Whether an authorization check exists at the controller or caller level is not visible here, so this is judged a likely false positive based on the code shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/customer/CustomerServiceImpl.java",
   "line": 72,
   "cwe": "CWE-639",
   "rule_id": "frame/taint_flow",
@@ -11751,6 +12747,30 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/services/customer/review/CustomerReviewServiceImpl.java",
+  "line": 39,
+  "cwe": "CWE-639",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The flagged line is only a null-check on review.getCustomer(), not an access-control decision, so the finding is mis-located. The method is private and its callers are not shown, so any authorization gap for reviewedCustomer cannot be confirmed from this code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/customer/review/CustomerReviewServiceImpl.java",
+  "line": 70,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.3,
+  "reasoning": "The shown code saves a review and updates a customer's rating aggregate, but the method signature, the source of the customer and review identifiers, and any ownership or authorization checks in the caller are not visible. Whether an attacker can control which customer's record is affected cannot be determined from this snippet alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/customer/review/CustomerReviewServiceImpl.java",
   "line": 79,
   "cwe": "CWE-840",
   "rule_id": "frame/missing_authorization",
@@ -11799,12 +12819,36 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/services/merchant/MerchantStoreServiceImpl.java",
+  "line": 163,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "Line 163 is only the @Override annotation, so the finding is mislocated. The method looks up a store by a caller-supplied code and returns only a boolean group-membership result, but whether an authorization check exists is determined by callers not shown here.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/merchant/MerchantStoreServiceImpl.java",
   "line": 172,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
   "status": "false_positive",
   "judge_confidence": 0.6,
   "reasoning": "The flagged line only returns a boolean derived from a group-membership query and discloses no store records or other object data. Any missing authorization check would sit in unseen callers, so the shown code does not establish an exploitable IDOR at this line.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/order/OrderServiceImpl.java",
+  "line": 193,
+  "cwe": "CWE-840",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The reported line is a plain debug log statement ('Update inventory') inside a service method; it contains no authorization-relevant operation, and the tool message is empty. Any missing-authorization concern would need to be evaluated at the caller/controller level, which is not shown, so this specific finding does not identify a real authorization defect at line 193.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12014,6 +13058,30 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/system/EmailServiceImpl.java",
+  "line": 46,
+  "cwe": "CWE-209",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The ServiceException message embeds the raw stored email configuration JSON, which likely contains SMTP credentials. Exception messages are commonly logged or surfaced, so this leaks sensitive data, although whether it reaches an untrusted party depends on callers not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/system/MerchantConfigurationServiceImpl.java",
+  "line": 50,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "Line 50 only branches on whether the entity has a positive id, and saveOrUpdate updates any entity whose id is supplied without checking that it belongs to the caller's merchant store. Whether this is an IDOR depends on callers and authorization code not shown here, such as whether the controller builds the entity from request data and verifies store ownership.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-core/src/main/java/com/salesmanager/core/business/services/system/ModuleConfigurationServiceImpl.java",
   "line": 166,
   "cwe": "CWE-862",
@@ -12021,6 +13089,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The shown method performs an unauthenticated-looking module create/replace/delete from JSON with no authorization check, but whether it is reachable by low-privilege users depends on callers (e.g., a controller with role checks) that are not shown. The tool message is also empty, so the rule's intent cannot be confirmed from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/services/user/UserServiceImpl.java",
+  "line": 48,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method deletes whatever user matches the supplied ID with no ownership or permission check, but the callers and any controller-level authorization are not shown. Whether an attacker can reach this with an arbitrary ID depends on code outside this snippet.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12081,6 +13161,30 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The method copies a Throwable's raw getMessage() into the response's statusMessage, which is a plausible information-exposure pattern if that field is serialized to clients. The shown code does not include the callers of setErrorMessage or the serialization path, so whether internal exception details actually reach an untrusted user cannot be confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/utils/ajax/AjaxResponse.java",
+  "line": 132,
+  "cwe": "CWE-116",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The JSON is built by raw string concatenation, and map keys and values are appended inside quotes with no JSON escaping, so a value containing a quote or backslash can break the structure. Whether attacker-controlled data reaches dataMap is not visible in this file, so exploitability is unconfirmed, but the missing output encoding is a genuine defect of the stated class.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-core/src/main/java/com/salesmanager/core/business/utils/ajax/AjaxResponse.java",
+  "line": 155,
+  "cwe": "CWE-116",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "Validation messages and field keys are concatenated into a JSON string literal without any JSON escaping, so a quote or backslash in a message breaks the output structure. Whether attacker-controlled data reaches these messages is not shown in this snippet, so exploitability is unconfirmed, though the output-encoding defect itself is present.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12153,6 +13257,18 @@
   "status": "true_positive",
   "judge_confidence": 0.85,
   "reasoning": "The logout configuration calls invalidateHttpSession(true) at line 137 and then invalidateHttpSession(false) at line 140. Spring Security's LogoutConfigurer uses the last setting, so the server-side session survives logout. A captured session ID would remain valid after the user logs out, which is insufficient session expiration.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/application/config/MultipleEntryPointsSecurityConfig.java",
+  "line": 332,
+  "cwe": "CWE-269",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.72,
+  "reasoning": "Line 332 is a deny-by-default authorization rule that requires the AUTH role for all other /private/** requests, with only login, refresh, and OPTIONS explicitly permitted. The shown configuration enforces authorization rather than omitting it, although how ROLE_AUTH is granted by the JWT provider is not shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12423,12 +13539,48 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductAttributeMapper.java",
+  "line": 45,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "Line 45 only delegates to merge(), and the shown option lookup is scoped by store (getByCode(store, code)). The injected productService and the rest of merge() are not shown, so I cannot tell whether a product or option-value ID from the request is resolved without a store ownership check.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductAttributeMapper.java",
+  "line": 70,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "Line 70 only gates the branch and calls getById with a user-supplied option value id, which is not store-scoped here (unlike getByCode). Whether this is an IDOR depends on whether productOptionValueService.getById enforces merchant-store ownership and whether the product id is ownership-checked, neither of which is shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductAttributeMapper.java",
   "line": 71,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
   "status": "true_positive",
   "judge_confidence": 0.7,
   "reasoning": "The option value ID comes from the request body (source.getOptionValue().getId()) and is loaded with productOptionValueService.getById without a merchant-store scope, unlike the getByCode(store, ...) branch above it. When descriptions are present, the loaded entity is merged and saved (lines 81-83), so an attacker could reference and modify another store's option value. Lines after 83 are not shown, so a later ownership check cannot be ruled out.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductAttributeMapper.java",
+  "line": 83,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The option value is loaded by a user-supplied id at line 71 with no visible merchant-store ownership check, then merged with user-supplied descriptions and persisted at line 83. This allows modifying another tenant's option value if the service lookup does not filter by store, which the shown code does not establish.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12446,6 +13598,18 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductAttributeMapper.java",
+  "line": 111,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The code checks that productOption and productOptionValue belong to the requesting store, but the product is fetched by the caller-supplied source.getProductId() with productService.getById and no equivalent merchant-store ownership check before being attached to the destination. This is an apparent cross-tenant object reference, though the store scoping inside productService.getById is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductOptionMapper.java",
   "line": 72,
   "cwe": "CWE-639",
@@ -12453,6 +13617,18 @@
   "status": "uncertain",
   "judge_confidence": 0.3,
   "reasoning": "The shown code only builds a new ProductOptionDescription from the request payload when no existing description matches the language; it does not show any object lookup by a client-supplied ID or an ownership check, so an IDOR cannot be confirmed from this snippet. Whether the destination ProductOption and its store are authorized for the caller depends on code outside the shown context (the controller/service layer).",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductOptionSetMapper.java",
+  "line": 44,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "Line 44 only delegates to merge(), and the visible lookup (productOptionValueService.getById) is store-scoped, which argues against IDOR. The rest of merge() is not shown, including how productTypeService and the option set are loaded, so whether an attacker-supplied ID can reach another merchant's data cannot be determined from this code.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12477,6 +13653,18 @@
   "status": "uncertain",
   "judge_confidence": 0.3,
   "reasoning": "The shown code only iterates description entries and creates a new description when none matches the store language; it does not show any object lookup by a user-supplied identifier or an ownership check being bypassed. Whether an IDOR exists depends on the surrounding service or controller code (how destination/store and description IDs are resolved) which is not shown, and the tool message is empty.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/catalog/PersistableProductOptionValueMapper.java",
+  "line": 93,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.3,
+  "reasoning": "Line 93 only copies the code from the DTO onto the destination, and the destination's origin is not shown. The merchant store is set from the trusted `store` parameter, so an IDOR would require the destination to be loaded by a user-supplied ID without an ownership check, which this snippet does not show.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12591,6 +13779,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/inventory/PersistableProductPriceMapper.java",
+  "line": 61,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The mapper copies the ID from the untrusted request body onto the destination entity, which could enable cross-record overwrite if the caller loads the destination by a different (e.g., path) ID. The caller and persistence logic are not shown, so whether the ID is validated against the authorized record cannot be determined.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/mapper/inventory/PersistableProductPriceMapper.java",
   "line": 163,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
@@ -12633,6 +13833,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The populator copies the owner's email, name, and billing address into the readable product model, which is a plausible privacy exposure. Whether unauthorized users can reach it depends on the calling endpoint's access controls, which are not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/catalog/ReadableProductPopulator.java",
+  "line": 143,
+  "cwe": "CWE-200",
+  "rule_id": "frame/sensitive_data_exposure",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The populator copies the rental owner's email, name, billing address, and phone into a readable model, which is PII exposure if that model reaches an unauthorized caller. Whether it does depends on the calling controller's endpoint and authorization, which are not shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -12722,6 +13934,30 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/order/PersistableOrderApiPopulator.java",
+  "line": 95,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The customerId is taken directly from the request body and used to load and link a Customer with no ownership or authorization check in the shown code, so a caller could attach orders to arbitrary customers. The error message also reveals whether a customer ID exists. An authorization check in an unseen controller could mitigate this, so confidence is moderate.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/store/PersistableMerchantStorePopulator.java",
+  "line": 57,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The populator copies an attacker-controllable source.getId() onto the target entity, which could let a request reassign the record identity and reach another store's data. Whether this is exploitable depends on the calling controller/service (how target is loaded and whether it is persisted with merge or update), which is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/store/PersistableMerchantStorePopulator.java",
   "line": 57,
   "cwe": "CWE-915",
@@ -12771,12 +14007,48 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/user/PersistableUserPopulator.java",
+  "line": 45,
+  "cwe": "CWE-269",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "This is a data-mapping populator with no visible authorization logic, which is normally enforced by the calling service or controller. The shown code does not include the caller or any endpoint, so whether an unauthorized user can reach this path to modify users cannot be determined.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/user/PersistableUserPopulator.java",
+  "line": 58,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The flagged line 58 is only a blank-password check and is not itself an object reference, so it is benign. Lines 62-65 let untrusted source.getStore() select an arbitrary MerchantStore by code, which could be a cross-store IDOR, but whether the caller restricts this is not visible in the shown code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/user/PersistableUserPopulator.java",
   "line": 62,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
   "status": "uncertain",
   "judge_confidence": 0.55,
   "reasoning": "The populator takes a client-supplied store code and assigns the new or updated user to whichever MerchantStore that code resolves to, with no ownership check in the shown code. Whether this is an exploitable IDOR depends on the calling controller and service, which are not shown and may enforce the caller's store authorization.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/populator/user/PersistableUserPopulator.java",
+  "line": 86,
+  "cwe": "CWE-269",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The flagged line only allocates a list, and the populator maps caller-supplied group names to Group entities without any privilege check. Whether a user can escalate by assigning privileged groups depends on the calling controller or service, which is not shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -13107,6 +14379,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/category/CategoryApi.java",
+  "line": 224,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The endpoint takes a category id from the path and passes it with the request-scoped merchantStore to categoryFacade.deleteCategory, but that method is not shown. Whether it verifies the category belongs to merchantStore (and whether the admin group check is store-scoped) cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/category/CategoryApi.java",
   "line": 235,
   "cwe": "CWE-639",
   "rule_id": "frame/taint_flow",
@@ -13137,6 +14421,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The path variable storeId selects which store's cache is cleared with no ownership check visible in this method, which fits an insecure direct object reference. However, the /auth/ prefix suggests authentication and possibly per-store authorization enforced in unseen security configuration, and the impact is limited to cache invalidation.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/configurations/CacheApi.java",
+  "line": 37,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method has no visible @PreAuthorize or ownership check against storeCode, so any caller reaching it could clear caches for arbitrary stores. However, the '/auth/' path suggests a security filter may enforce authentication and per-store authorization elsewhere, and that configuration is not shown, so exploitability cannot be confirmed from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -13240,6 +14536,18 @@
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/content/ContentApi.java",
   "line": 242,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The controller passes the request body and the server-resolved MerchantStore to contentFacade.saveContentPage, but the facade is not shown. Whether a client-supplied page id can update another merchant's content page without an ownership check cannot be determined from this code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/content/ContentApi.java",
+  "line": 242,
   "cwe": "CWE-915",
   "rule_id": "frame/mass_assignment",
   "status": "uncertain",
@@ -13305,6 +14613,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The original filename from the multipart upload is client-controlled and is stored via setName without shown sanitization, but whether it is ever used to build a filesystem path is decided in contentFacade.addContentFile, which is not shown. Without that code, traversal reachability cannot be confirmed or ruled out.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/content/ContentApi.java",
+  "line": 514,
+  "cwe": "CWE-22",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The endpoint passes a user-supplied `name.getName()` to `contentFacade.delete`, which could be a path-traversal sink if it builds a filesystem path. However, the `ContentName` validation constraints and the `contentFacade.delete` implementation are not shown, so sanitization or exploitability cannot be confirmed from this code. The rule label (frame/idor) also does not match the CWE-22 classification.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -13383,6 +14703,30 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/customer/CustomerApi.java",
+  "line": 74,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The controller takes a path `id` and calls `customer.setId(id)` before `customerFacade.update(customer, merchantStore)`, so an IDOR depends on whether the facade and security config verify that the customer belongs to the current merchant store and that the caller is authorized. Neither is shown, so the finding cannot be confirmed or dismissed from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/customer/CustomerApi.java",
+  "line": 74,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The handler has no visible authorization check, but the '/private' path and 'Requires administration access' notes suggest access control is enforced elsewhere, likely in a security configuration not shown. Whether unauthenticated or low-privileged users can reach this update endpoint cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/customer/CustomerApi.java",
   "line": 78,
   "cwe": "CWE-639",
   "rule_id": "frame/taint_flow",
@@ -13401,6 +14745,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The path variable `id` is written directly onto the request body and passed to `customerFacade.updateAddress` with no ownership or role check in the shown code, which fits the IDOR pattern. Whether the `/private/**` security configuration or the facade enforces that the caller may modify this customer is not visible, so exploitability cannot be confirmed from this context.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/customer/CustomerApi.java",
+  "line": 94,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The endpoint checks only that the caller is an admin group member, then calls customerFacade.deleteById(id) with no store scoping, and the merchantStore parameter is unused. Whether a customer from another merchant can be deleted depends on the unseen deleteById implementation, which may enforce tenant ownership.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -13851,12 +15207,36 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/payment/PaymentApi.java",
+  "line": 83,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The shown method performs no explicit authorization check, but access control for the /private/ path would normally be enforced by a Spring Security configuration that is not in the provided code. Whether an unauthenticated or cross-merchant caller can reach this endpoint cannot be determined from the shown context.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/payment/PaymentApi.java",
   "line": 84,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The endpoint is a state-changing POST under a '/private/' path, but the shown code has no method-level authorization annotation, and the class-level annotations and security configuration are not visible. Whether the caller is restricted to the merchant's own store or an admin role cannot be determined from this excerpt.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/payment/PaymentApi.java",
+  "line": 134,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The handler has no visible authorization annotation or check, so access control would depend on a path-based rule for /private/** in a security configuration that is not shown. Whether the endpoint is actually reachable by unauthenticated users cannot be determined from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -13923,6 +15303,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductApi.java",
+  "line": 131,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.55,
+  "reasoning": "The id-mismatch check does not return after sendError, so the request body's id still reaches productCommonFacade.saveProduct, which is a real defect in the consistency check. Whether this is an IDOR depends on whether saveProduct verifies that the product with the body id belongs to merchantStore, and that facade code is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductApi.java",
   "line": 135,
   "cwe": "CWE-639",
   "rule_id": "frame/taint_flow",
@@ -13977,6 +15369,18 @@
   "status": "uncertain",
   "judge_confidence": 0.35,
   "reasoning": "The merchantStore is server-resolved (@ApiIgnore), which argues against a client-controlled tenant ID, but the request body PersistableProductOptionValue and the facade's saveOptionValue are not shown. Whether the body can reference another merchant's option or object by ID cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductAttributeOptionApi.java",
+  "line": 106,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.35,
+  "reasoning": "The endpoint passes the request body and the server-resolved merchantStore to productOptionFacade.saveOptionValue, which suggests creation is scoped to the store. However, the facade implementation and PersistableProductOptionValue's contents are not shown, so it cannot be confirmed whether the body can reference another store's option or option value IDs.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -14474,6 +15878,18 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductPropertySetApi.java",
+  "line": 56,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The create handler passes the request body and the context-resolved merchantStore to the facade, which suggests tenant scoping comes from the request context rather than user-supplied IDs. However, the body type PersistableProductOptionSet and the facade implementation are not shown, so it cannot be confirmed whether a client-supplied identifier in the body could reference another merchant's option set.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductRelationshipApi.java",
   "line": 64,
   "cwe": "CWE-639",
@@ -14505,6 +15921,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The duplicate-review check uses productId and customerId taken directly from the request body, so a caller controls which record is looked up. Whether this is an authorization bypass depends on code not shown, such as whether customerId is later overwritten with the authenticated customer and how the existence result is exposed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductReviewApi.java",
+  "line": 88,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The review body and path id feed into saveOrUpdateReview, but the shown code does not reveal whether the customer and product identifiers are bound to the authenticated principal or the store scope. Authorization checks above line 76 or in the facade would decide whether this is an IDOR.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -14559,6 +15987,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductReviewApi.java",
+  "line": 217,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The method loads the review by reviewId with no store scoping and only checks that the review's product matches the path id. Whether a caller can delete a review belonging to another merchant depends on productCommonFacade.deleteReview, which is not shown and may enforce the merchantStore ownership check.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductReviewApi.java",
   "line": 223,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
@@ -14595,12 +16035,36 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductReviewApi.java",
+  "line": 228,
+  "cwe": "CWE-862",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The shown code checks only that the review belongs to the product in the path, not that the caller is authorized for merchantStore or the review. Whether access control is enforced by an annotation, the URL security config, or the facade cannot be determined from this snippet.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductReviewApi.java",
   "line": 233,
   "cwe": "CWE-209",
   "rule_id": "frame/error_disclosure",
   "status": "true_positive",
   "judge_confidence": 0.85,
   "reasoning": "The catch-all handler appends the raw exception message (`e.getMessage()`) to the HTTP 503 response body, so any internal exception text from the delete path, such as persistence or framework errors, is returned to the client. This is a genuine error-information disclosure defect and is reachable whenever the delete operation throws.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductTypeApi.java",
+  "line": 86,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.55,
+  "reasoning": "The handler creates product types with no authorization check in the shown code, but the `/private/` path prefix suggests access control may be enforced in an unseen security configuration (e.g., Spring Security URL rules or a role check in the facade). That configuration is not shown, so whether this is an actual missing-authorization defect cannot be determined from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -14631,12 +16095,36 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductTypeApi.java",
+  "line": 100,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The shown update method passes the request body, path id, and merchantStore straight to productTypeFacade.update without any visible authorization check, but whether access control exists depends on unseen Spring Security configuration for the /private/ path and on checks inside the facade. The finding has no tool message, so the shown context cannot confirm or rule out missing authorization.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductTypeApi.java",
   "line": 107,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
   "status": "uncertain",
   "judge_confidence": 0.4,
   "reasoning": "The controller method has no visible authorization annotation, but the path is under /private, which suggests a security filter may enforce authentication, and the facade may check that the product type belongs to the merchant store. Neither the security configuration nor the facade's update logic is shown, so whether a real missing-authorization flaw exists cannot be determined from this code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/product/ProductTypeApi.java",
+  "line": 111,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The DELETE handler has no visible role or permission check, but the '/private/' path prefix suggests access control may be enforced in an unseen security configuration or filter. The facade's authorization logic is also not shown, so the shown code cannot confirm or rule out a missing authorization check.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -14716,6 +16204,18 @@
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/security/SecurityApi.java",
   "line": 87,
+  "cwe": "CWE-306",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The endpoint is named '/private/permissions' and its Javadoc says it requires service-user authentication, but the authentication enforcement (e.g., Spring Security filter chain or method annotations) is not shown in this file. Whether it is actually protected cannot be determined from the code provided.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/security/SecurityApi.java",
+  "line": 87,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
   "status": "uncertain",
@@ -14733,6 +16233,30 @@
   "status": "uncertain",
   "judge_confidence": 0.6,
   "reasoning": "The method is mapped to /private/permissions and its comment says it requires service-user authentication, but no authentication check or annotation appears in the shown code. Whether it is protected depends on Spring Security configuration that is not visible here, and the tool gave no message describing a taint flow.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/security/SecurityApi.java",
+  "line": 88,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method has no visible authorization annotation (e.g., @PreAuthorize), and the class-level annotations are not shown. The '/private/' path and comment suggest authentication is required, but that is enforced elsewhere (likely a security configuration) and is not visible here, so the missing-authorization claim cannot be confirmed or refuted from this code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/security/SecurityApi.java",
+  "line": 105,
+  "cwe": "CWE-306",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method is annotated only with @GetMapping and its Javadoc says it requires service-user authentication, but the access control that enforces this (the Spring Security configuration or path matchers for /private/**) is not shown. Whether the endpoint is actually unauthenticated cannot be determined from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -14853,6 +16377,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The shown method passes a path-supplied cart code straight to shoppingCartFacade.modifyCart with no visible ownership or authorization check, but the endpoint is documented as intentionally anonymous, and whether the facade enforces that the caller knows or owns the cart code is not shown. The tool's CWE-20 (input validation) also does not match the authorization rule, so the classification itself is questionable.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/shoppingCart/ShoppingCartApi.java",
+  "line": 99,
+  "cwe": "CWE-20",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The endpoint is documented as intentionally unauthenticated for anonymous carts, and the shown code passes the cart code straight to the facade without visible ownership checks. Whether an attacker can modify another user's cart depends on the facade's implementation and how cart codes are generated, which are not shown. The tool's CWE-20 (input validation) also does not match the stated missing-authorization rule.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15038,6 +16574,18 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/system/ContactApi.java",
+  "line": 59,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The flagged value is request.getContextPath(), which the servlet container sets from deployment configuration rather than attacker input, and the sink is an email template, not a browser response. The contact form fields are untrusted, but the shown code does not reach a browser-rendered XSS sink, and the email template's escaping is not visible.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/system/OptinApi.java",
   "line": 48,
   "cwe": "CWE-117",
@@ -15045,6 +16593,18 @@
   "status": "true_positive",
   "judge_confidence": 0.75,
   "reasoning": "The request-body field optin.getCode() is concatenated into a log message with no visible CR/LF or other sanitization, so a client can inject forged log lines. The principal name is also concatenated unescaped. Exploitability depends on the endpoint being reachable by a caller who can send such a body, which is plausible but not confirmed from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/tax/TaxClassApi.java",
+  "line": 57,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.55,
+  "reasoning": "The endpoint has no method-level authorization annotation (e.g., @PreAuthorize), and the /private/ path and 'Requires administration access' note suggest access control is enforced elsewhere, likely in a security configuration that is not shown. Whether unauthenticated or non-admin users can reach this POST handler cannot be determined from the code provided.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15075,12 +16635,36 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/tax/TaxClassApi.java",
+  "line": 80,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The endpoint has no visible method-level authorization check (no @PreAuthorize or similar), but the '/private/' path prefix and the 'Requires administration access' note suggest access control is enforced by a security configuration that is not shown. Whether this endpoint is actually reachable by unauthorized users cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/tax/TaxClassApi.java",
   "line": 83,
   "cwe": "CWE-862",
   "rule_id": "frame/missing_authorization",
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The update endpoint is under /private/ and its notes say it requires administration access, but the shown code has no @PreAuthorize or explicit role check. Whether access is enforced depends on Spring Security configuration that is not shown, so the finding cannot be confirmed or dismissed from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/tax/TaxClassApi.java",
+  "line": 112,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The DELETE handler has no visible authorization annotation (e.g., @PreAuthorize), and the '/private' path and 'Requires administration access' note suggest access control may be enforced elsewhere, such as a security filter chain that is not shown. Whether the endpoint is reachable by unauthorized users cannot be determined from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15141,6 +16725,18 @@
   "status": "uncertain",
   "judge_confidence": 0.6,
   "reasoning": "The DELETE handler has no authorization annotation, and its GET sibling is documented as requiring administration access, but the shown code does not include the security configuration that would enforce the '/private/' path restriction. Whether the endpoint is actually reachable by unprivileged users cannot be determined from this snippet alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/tax/TaxRatesApi.java",
+  "line": 116,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.6,
+  "reasoning": "The DELETE handler has no visible authorization check (no @PreAuthorize or explicit role test), but the '/private/' path suggests access control may be enforced by a Spring Security configuration that is not shown. Whether an unauthenticated or non-admin caller can reach it cannot be determined from this code alone.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15267,6 +16863,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/user/UserApi.java",
+  "line": 139,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The controller takes the user id from the path and passes it with the authenticated username to userFacade.update, but the ownership or authorization check, if any, happens in userFacade.update, which is not shown. Whether an authenticated user can modify another user's record cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/user/UserApi.java",
   "line": 151,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
@@ -15303,6 +16911,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/user/UserApi.java",
+  "line": 219,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The endpoint checks that the caller belongs to an admin group, but it does not show whether the target user is scoped to merchantStore. Whether an admin of one store can enable users of another depends on userFacade.updateEnabled, which is not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/user/UserApi.java",
   "line": 237,
   "cwe": "CWE-285",
   "rule_id": "frame/taint_flow",
@@ -15321,6 +16941,18 @@
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "The method requires an authenticated user, checks store authorization for non-superadmins at line 237, and unconditionally requires a superadmin/admin group via authorizedGroup at line 240 before deleting. Authorization is present, though the internals of userFacade (e.g., whether delete scopes the target id to the store) are not visible.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v1/user/UserApi.java",
+  "line": 237,
+  "cwe": "CWE-863",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.72,
+  "reasoning": "The store code used for the non-superadmin authorization check (line 237) is the same merchantStore.getCode() used to scope the deletion at line 242, and the group check at line 240 applies to all callers. The authorization is therefore bound to the store being acted on. Whether authorizedStore is correctly implemented is not visible in the shown code, which limits confidence.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15369,6 +17001,30 @@
   "status": "uncertain",
   "judge_confidence": 0.4,
   "reasoning": "The merchant store is injected server-side via @ApiIgnore, not taken from user input, but the untrusted PersistableProduct body is passed to productCommonFacade.saveProduct, which is not shown. Whether a client-supplied product identifier can reach another merchant's record depends on that unseen method's ownership checks.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v2/product/ProductVariantApi.java",
+  "line": 144,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method has no visible authorization check, but the '/private/' path prefix suggests access control may be enforced by a Spring Security configuration not shown here. Whether this endpoint is actually reachable without authentication, or whether the facade checks ownership of the product and variant against the merchant, cannot be determined from this code alone.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/api/v2/product/ProductVariantApi.java",
+  "line": 159,
+  "cwe": "CWE-862",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The shown code passes the product id and the request-scoped merchantStore to productVariantFacade.list, but the facade implementation and the security configuration guarding the /private/ path are not shown. Whether the product is verified to belong to the merchant store, and whether authentication is enforced, cannot be determined from this snippet.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15471,12 +17127,36 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/controller/customer/facade/CustomerFacadeImpl.java",
+  "line": 864,
+  "cwe": "CWE-338",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The finding depends on whether UUID.generateRandomBytes() is backed by a cryptographically secure RNG, and its implementation and import are not shown. The shown code only reads that a random password is generated, hashed, and saved during a reset, so the weakness cannot be confirmed or ruled out from this context.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/controller/customer/facade/CustomerFacadeImpl.java",
   "line": 978,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The method takes the reviewer ID from the request body (review.getCustomerId()) and the reviewed customer from the path, but the shown code does not include the controller or any check that the authenticated user owns or is permitted to act as the reviewer. Whether this is an IDOR depends on unseen authorization logic.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/controller/customer/facade/CustomerFacadeImpl.java",
+  "line": 985,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The reported line only performs a duplicate-review lookup, but it uses reviewer ID taken from the request body (review.getCustomerId()) without any ownership check against the authenticated principal in the shown code. Whether the controller or a security layer enforces that the caller is the reviewer is not visible, so the finding cannot be confirmed or dismissed from this context.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -15854,6 +17534,18 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/content/ContentFacadeImpl.java",
+  "line": 731,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "false_positive",
+  "judge_confidence": 0.75,
+  "reasoning": "The existing-content lookup is scoped to the merchantStore and throws if a match exists, so the `content` passed to `convertContentBoxToContent` at line 731 is always null and no pre-existing object owned by another store is referenced via a user-supplied ID. The shown code does not expose an object-reference path that would let a user modify another tenant's content, though the converter's internals are not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/customer/CustomerFacadeImpl.java",
   "line": 74,
   "cwe": "CWE-259",
@@ -15873,6 +17565,18 @@
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "The flagged line is the ownership check itself: it denies access unless the authenticated principal's name matches the customer's nick, so it is a defensive control rather than a missing authorization. The code shown does not expose an IDOR, though callers that load the customer by an untrusted ID are not visible here.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/customer/CustomerFacadeImpl.java",
+  "line": 120,
+  "cwe": "CWE-640",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The flagged line only builds a base URL from configured context path and store values; it performs no authorization decision, and the reset flow is unauthenticated by design. The CWE-640 classification does not match this code, though unseen details of filePathUtils.buildBaseUrl and token generation could change that.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -16095,6 +17799,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/product/ProductFacadeV2Impl.java",
+  "line": 130,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The lookup passes the resolved MerchantStore into productService.getBySeUrl, so the query is scoped to the current store, and the product is a public storefront catalog item rather than a user-owned resource. The service implementation is not shown, so store scoping is inferred from the call signature rather than verified.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/product/ProductFacadeV2Impl.java",
   "line": 187,
   "cwe": "CWE-840",
   "rule_id": "frame/missing_authorization",
@@ -16167,6 +17883,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/product/ProductOptionFacadeImpl.java",
+  "line": 285,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "false_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The reported line is the ownership check itself: it rejects an attribute whose product ID differs from the requested productId and throws ResourceNotFoundException, which blocks cross-product object reference. Store scoping of productId is not visible here, but this check is the mitigation the finding flags, not the defect.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/product/ProductOptionFacadeImpl.java",
   "line": 480,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
@@ -16185,6 +17913,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The facade method `create` performs no authorization check itself, but the shown code does not include the controller or security configuration that would call it, so whether an access check is enforced upstream cannot be determined. The tool message is also empty, giving no further context.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/product/ProductOptionSetFacadeImpl.java",
+  "line": 82,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The reported line is a mapper call that converts the request DTO using the server-supplied store, but the mapper's implementation is not shown. Whether it resolves user-supplied IDs (such as option or value references) without checking they belong to the same store cannot be determined from this code.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -16209,6 +17949,18 @@
   "status": "uncertain",
   "judge_confidence": 0.6,
   "reasoning": "Line 57 updates an entity using a client-supplied positive ID with no visible check that the ProductPrice belongs to the requesting merchant store. Whether the mapper or productPriceService.saveOrUpdate enforces store ownership is not shown, so the IDOR cannot be confirmed or ruled out from this code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/product/ProductPriceFacadeImpl.java",
+  "line": 58,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The update branch saves a ProductPrice whose ID comes from the client-supplied object, with no ownership check against the store in the shown code. Whether the mapper or saveOrUpdate verifies that the ID belongs to the requesting merchant store is not visible, so exploitability cannot be confirmed from this context.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -16341,6 +18093,18 @@
   "status": "false_positive",
   "judge_confidence": 0.8,
   "reasoning": "Line 71 overwrites the tax class's store field with the server-supplied MerchantStore's code, so any client-provided store value is replaced rather than trusted. The object-reference check (existsTaxClass) is also scoped to that same store, so no cross-tenant object is referenced through client input in the shown code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/tax/TaxFacadeImpl.java",
+  "line": 73,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.4,
+  "reasoning": "The duplicate check uses only the tax class code within the store, and the store is set from the caller-supplied object. Whether an attacker-controlled id from the request body reaches saveOrUpdate and overwrites another store's record depends on persistableTaxClassMapper.convert, which is not shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -16551,6 +18315,18 @@
   "repo": "shopizer",
   "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/user/UserFacadeImpl.java",
+  "line": 399,
+  "cwe": "CWE-639",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The user ID from the request is used directly to load the target user, and the check at line 403 compares `id` to the loaded entity's own ID, which is tautological. The authenticated user is loaded but not compared to the target user in the shown lines, so whether an authorization check follows (in lines 411+ or the controller) cannot be determined from this code.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/facade/user/UserFacadeImpl.java",
   "line": 630,
   "cwe": "CWE-639",
   "rule_id": "frame/idor",
@@ -16730,6 +18506,18 @@
  {
   "repo": "shopizer",
   "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/security/JWTTokenUtil.java",
+  "line": 185,
+  "cwe": "CWE-613",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The reported line enforces token expiration (!isTokenExpired) and rejects tokens issued before the user's last password reset, so the code does implement the session-expiration and invalidation controls that CWE-613 concerns. The tool message is empty and the rule name refers to authorization, so the finding does not match the code shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
   "path": "sm-shop/src/main/java/com/salesmanager/shop/store/security/admin/AdminAccessDeniedHandler.java",
   "line": 19,
   "cwe": "CWE-601",
@@ -16761,6 +18549,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "Line 80 is a user lookup inside Spring Security's UserDetailsService.loadUserByUsername, which is the authentication credential-loading path, not a protected resource access that needs its own authorization check. The tool message is empty and the shown code gives no evidence of an unprotected sensitive operation.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/store/security/admin/JWTAdminServicesImpl.java",
+  "line": 111,
+  "cwe": "CWE-287",
+  "rule_id": "frame/missing_authorization",
+  "status": "uncertain",
+  "judge_confidence": 0.35,
+  "reasoning": "Line 111 only returns UserDetails built from the loaded user and permissions; the shown code does not reveal how the user is loaded or whether credentials are verified, and the tool message is empty. Judging an authentication bypass needs the surrounding method and the Spring Security flow, which are not shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -16833,6 +18633,18 @@
   "status": "uncertain",
   "judge_confidence": 0.5,
   "reasoning": "The X-Forwarded-Host header is returned unvalidated as a URI, which is a real trust-boundary concern, but the shown code does not reveal whether the value reaches an HTTP response header where CR/LF could split it. Servlet containers typically reject CR/LF in header values, and the callers are not shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "shopizer",
+  "tool": "frame",
+  "path": "sm-shop/src/main/java/com/salesmanager/shop/utils/FilePathUtils.java",
+  "line": 207,
+  "cwe": "CWE-601",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The method returns the attacker-controllable X-Forwarded-Host header without validation, which is a real weakness if the value reaches a redirect or link sink. The shown code does not include the callers of buildStoreForwardedUri, so whether the value is used in a redirect (and whether a proxy strips the header) cannot be determined.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -17536,6 +19348,18 @@
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/container/WebSecurityConfig.java",
   "line": 49,
+  "cwe": "CWE-284",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The rule permits unauthenticated POST /mail, so anyone can write messages into mailboxes without a session. The comment states this is intentional for lesson mail delivery, but the shown config does not restrict who can post or which mailbox they target, so it is a real access-control exposure. The mail controller is not shown, so its validation and rate limiting are unknown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/container/WebSecurityConfig.java",
+  "line": 49,
   "cwe": "CWE-306",
   "rule_id": "frame/taint_flow",
   "status": "true_positive",
@@ -17589,6 +19413,18 @@
   "status": "true_positive",
   "judge_confidence": 0.7,
   "reasoning": "The username from the authenticated principal is concatenated directly into a SQL SET SCHEMA statement with no escaping, so a username containing a double quote could break out of the identifier quoting. Exploitability depends on whether usernames can contain such characters, which is not shown in this file.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/container/mailbox/MailboxController.java",
+  "line": 60,
+  "cwe": "CWE-306",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "sendEmail performs no authentication or authorization check itself, and the sender identity comes from the request body, so it is exploitable if no upstream security filter requires authentication. The shown code does not include the Spring Security configuration, so whether this endpoint is actually reachable anonymously cannot be determined.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -17709,6 +19545,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "The username passed to addUser comes from the server-side Authentication principal, not from request parameters, so a caller cannot choose another user's identity (no IDOR). The password is a random UUID. Whether addUser handles an already-existing user safely is not shown, but that is not a missing-authorization issue from the code shown.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/container/users/RegistrationController.java",
+  "line": 65,
+  "cwe": "CWE-640",
+  "rule_id": "frame/missing_authorization",
+  "status": "false_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The endpoint registers only the name of the already-authenticated principal with a random password, which is the intended OAuth first-login flow, and the shown code does not expose an unauthenticated path to it. CWE-640 (weak password recovery) also does not match a missing-authorization finding, and the access-control config is not shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -17991,12 +19839,48 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/challenges/challenge7/PasswordResetLink.java",
+  "line": 18,
+  "cwe": "CWE-338",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "For the admin account, the password-reset token is generated from a java.util.Random (not cryptographically secure) that is reseeded with only key.length(), a small value an attacker can easily guess or control. The resulting scrambled token is therefore predictable and reachable from the reset flow, which is a genuine CWE-338 defect even though this code is part of an intentionally vulnerable lesson.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/challenges/challenge7/PasswordResetLink.java",
+  "line": 20,
+  "cwe": "CWE-327",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The reset token is derived from MD5 of the attacker-supplied username and scrambled with java.util.Random, which is not cryptographically secure. For admin, the Random is seeded from key.length(), making the output predictable and reachable from user input. This is a genuine weak-crypto defect, though it is an intentional WebGoat lesson.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/challenges/challenge7/PasswordResetLink.java",
   "line": 26,
   "cwe": "CWE-330",
   "rule_id": null,
   "status": "true_positive",
   "judge_confidence": 0.9,
   "reasoning": "Password-reset tokens are generated with java.util.Random, which is not cryptographically secure, and for the admin account the seed is set to key.length(), making the output trivially predictable. The reset token is therefore a genuine weak-randomness defect, and the method takes user-supplied username and key.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/challenges/challenge8/Assignment8.java",
+  "line": 46,
+  "cwe": "CWE-285",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.88,
+  "reasoning": "Authorization is enforced only by comparing the HTTP method to \"GET\", so any other verb (POST, HEAD, OPTIONS, or an arbitrary method string) skips the login check and returns the flag. The attacker fully controls the request method, so this is a real, directly reachable improper-authorization defect.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -18069,6 +19953,18 @@
   "status": "true_positive",
   "judge_confidence": 0.7,
   "reasoning": "The GET endpoint /clientSideFiltering/salaries returns the full salary dataset from employees.xml with no authorization check visible in the shown code. Access control could exist in unseen global security configuration, so confidence is moderate rather than high.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/clientsidefiltering/ShopEndpoint.java",
+  "line": 51,
+  "cwe": "CWE-200",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The unauthenticated /coupons and /coupons/{code} endpoints expose the 100%-off SUPER_COUPON_CODE to any caller, including via the full listing in all(), with no authorization check. The flagged line is only the comparison, but the exposure it enables is real, though the app is an intentionally vulnerable lesson, which lowers confidence.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -18207,6 +20103,18 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/csrf/CSRFConfirmFlag1.java",
+  "line": 29,
+  "cwe": "CWE-352",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The POST handler changes lesson state (marks the flag as solved) and performs no visible anti-CSRF token check, so a cross-site form submission could trigger it. Global Spring Security CSRF configuration is not shown, so this could be intentional lesson behavior in WebGoat rather than an unintended gap.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/csrf/CSRFConfirmFlag1.java",
   "line": 33,
   "cwe": "CWE-352",
   "rule_id": "frame/csrf",
@@ -18291,6 +20199,18 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/csrf/CSRFGetFlag.java",
+  "line": 40,
+  "cwe": "CWE-352",
+  "rule_id": "frame/csrf",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "A state-changing GET handler modifies session data (csrf-get-success flag) with no CSRF token, and its only defense is a Referer check that accepts a missing Referer header. An attacker page can trigger the request cross-site (e.g., via an img or link) with the Referer suppressed, so the forged request succeeds. This is a genuine CSRF defect, even though the code is part of a deliberately vulnerable lesson.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/csrf/CSRFGetFlag.java",
   "line": 51,
   "cwe": "CWE-20",
   "rule_id": null,
@@ -18327,12 +20247,36 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/csrf/ForgedReviews.java",
+  "line": 38,
+  "cwe": "CWE-798",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "A fixed, source-embedded constant (an MD5-looking hex string) is used as the anti-CSRF token, so anyone with the source can forge a valid token; this matches the hardcoded-credential class. It is an intentional weakness in the WebGoat training app, and the shown code does not include the endpoint that compares it, so exploitability is only partly confirmed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/csrf/ForgedReviews.java",
   "line": 70,
   "cwe": "CWE-352",
   "rule_id": "frame/missing_authorization",
   "status": "true_positive",
   "judge_confidence": 0.8,
   "reasoning": "The state-changing POST endpoint /csrf/review accepts review data from the request with no anti-CSRF token shown, and the referer/host handling is only a header-based check that a cross-site request can omit or influence. The class of defect (CSRF) is present in the shown code, although this is an intentionally vulnerable WebGoat lesson.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/csrf/ForgedReviews.java",
+  "line": 72,
+  "cwe": "CWE-352",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The @PostMapping state-changing endpoint creates a review for the authenticated user with no anti-CSRF token. The only visible checks are Host/Referer headers, which are attacker-influenced and weak, so cross-site form submissions can forge reviews. This is an intentional WebGoat lesson, but the defect is real in the code shown.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -18447,6 +20391,18 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/hijacksession/HijackSessionAssignment.java",
+  "line": 56,
+  "cwe": "CWE-330",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "At line 56 the value of a client-supplied cookie is used directly as the authentication identifier with no password check, so any holder or predictor of that ID is authenticated as that user, a real session-hijacking weakness. This is an intentional WebGoat lesson, but the defect is genuine, though the reported CWE-330 (randomness) is a loose fit for what is really an authentication/authorization flaw.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/hijacksession/HijackSessionAssignment.java",
   "line": 70,
   "cwe": "CWE-1004",
   "rule_id": null,
@@ -18465,6 +20421,18 @@
   "status": "true_positive",
   "judge_confidence": 0.85,
   "reasoning": "The endpoint trusts client-supplied QTY and Total parameters to decide success, so an attacker can submit any total and bypass the intended price check, which is the stated assumed-immutable-parameter defect. This is WebGoat's intentional HTML-tampering lesson, but it is still a genuine instance of the class. Float.parseFloat also throws on malformed input, though that is secondary.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/htmltampering/HtmlTamperingTask.java",
+  "line": 25,
+  "cwe": "CWE-602",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The server makes its success decision solely from client-supplied QTY and Total values with no server-side price or total recomputation, so it trusts client-controlled data for a business-logic security check. The fit to CWE-602 is loose, since the check does run on the server, and the flaw is intentional in this WebGoat lesson.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -18783,6 +20751,18 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/jwt/JWTVotesEndpoint.java",
+  "line": 110,
+  "cwe": "CWE-287",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.8,
+  "reasoning": "The login endpoint issues a signed JWT cookie for any username in validUsers with no password or credential check, so anyone who knows a valid username can obtain a token. This is a genuine improper-authentication defect, though it appears to be intentional teaching code in a WebGoat lesson.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/jwt/JWTVotesEndpoint.java",
   "line": 111,
   "cwe": "CWE-287",
   "rule_id": "frame/taint_flow",
@@ -18837,6 +20817,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "The endpoint verifies the JWT signature via Jwts.parser().setSigningKey(...) before reading the 'admin' claim, and it rejects non-admin callers at line 203, so an authorization check exists and the 'missing authorization' rule is a mis-classification. The hard-coded signing key (JWT_PASSWORD, defined outside the shown snippet) is a separate concern under CWE-321 that this finding does not describe.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/jwt/JWTVotesEndpoint.java",
+  "line": 202,
+  "cwe": "CWE-521",
+  "rule_id": "frame/taint_flow",
+  "status": "false_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "Line 202 only reads the 'admin' claim from a JWT whose signature was already verified via setSigningKey, so it does not implement or enforce any password or credential policy that CWE-521 covers. The reported CWE is a mis-classification for this line; the hardcoded JWT_PASSWORD signing key, if weak, would fall under a different class (e.g., CWE-798), which is not what this finding reports.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -18933,6 +20925,18 @@
   "status": "false_positive",
   "judge_confidence": 0.6,
   "reasoning": "The code does not disable or bypass certificate/TLS validation, so CWE-295 does not match. The real defect is trusting an attacker-supplied jku header to fetch the verification key (closer to CWE-347 or CWE-918), so the finding is mis-classified for the stated class.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/jwt/claimmisuse/JWTHeaderJKUEndpoint.java",
+  "line": 57,
+  "cwe": "CWE-347",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.88,
+  "reasoning": "The `jku` header is read from the attacker-supplied token and used to fetch the verification key from an arbitrary URL, so an attacker can host their own JWKS and forge a token that passes `verify`. The rule label (missing_authorization) does not match the actual defect, which is improper signature verification (CWE-347); this is a genuine vulnerability, though WebGoat is an intentionally vulnerable lesson app.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -19046,6 +21050,30 @@
  {
   "repo": "webgoat",
   "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/logging/LogBleedingTask.java",
+  "line": 33,
+  "cwe": "CWE-532",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.85,
+  "reasoning": "The constructor logs a credential (the generated 'Password for Admin' value, only Base64-encoded, which is not protection) at INFO level, so anyone with access to the logs can recover the password used by the login check. This is a genuine sensitive-data-in-logs defect, though it is an intentional lesson in WebGoat.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/missingac/DisplayUser.java",
+  "line": 25,
+  "cwe": "CWE-200",
+  "rule_id": "frame/sensitive_data_exposure",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The DisplayUser object stores a SHA-256 hash derived from the user's plaintext password and a static salt, and that value is intended to be displayed to admins, so credential-derived material is placed in a display-facing object. Whether it is reachable by an unauthorized user depends on the calling endpoint, which is not shown; this is a sensitive-data-exposure defect of the stated class, though it may be intentional in a training app.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/missingac/DisplayUser.java",
   "line": 33,
   "cwe": "CWE-327",
@@ -19065,6 +21093,18 @@
   "status": "true_positive",
   "judge_confidence": 0.7,
   "reasoning": "The code builds a password-derived value by hashing password + static, short salt + username with a single unsalted-style SHA-256 pass, which is a weak one-way hash for credentials and is the stated CWE-328 class. The finding is tagged as a taint flow, but the code shown does not demonstrate untrusted input reaching this line, so the classification is imperfect even though the weak-hash defect is real.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/missingac/DisplayUser.java",
+  "line": 37,
+  "cwe": "CWE-328",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "The code hashes user passwords with a single fast SHA-256 pass using a static, predictable salt, and the resulting hash is stored in a DisplayUser object that the lesson exposes to other users. That makes offline password cracking feasible, so this is a genuine weak-hash defect, though the reported taint flow itself is not clearly shown as attacker-controlled.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -19233,6 +21273,18 @@
   "status": "false_positive",
   "judge_confidence": 0.7,
   "reasoning": "The shown code never issues an HTTP redirect; it only validates the URL and returns a textual 'Would redirect to' message, so no open redirect is reachable here. The flagged line is a host blocklist check for lesson feedback, not a redirect sink.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/passwordreset/QuestionsAssignment.java",
+  "line": 47,
+  "cwe": "CWE-204",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.75,
+  "reasoning": "The handler returns distinct feedback for an unknown username (\"password-questions-unknown-user\", echoing the attacker-supplied username) versus a known user with a wrong answer, letting an attacker enumerate valid accounts. This matches the stated observable-discrepancy class, though it is likely an intentional WebGoat lesson flaw.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -19790,6 +21842,42 @@
  {
   "repo": "webgoat",
   "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/spoofcookie/SpoofCookieAssignment.java",
+  "line": 93,
+  "cwe": "CWE-209",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "The attacker-controlled cookie value reaches EncDec.decode, and any exception's getMessage() is returned verbatim to the user via output(), which can leak internal decoding/crypto details. The code comment suggests this is intentional for instructional purposes in WebGoat, but the code still exposes raw exception messages to clients.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/spoofcookie/SpoofCookieAssignment.java",
+  "line": 101,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "uncertain",
+  "judge_confidence": 0.5,
+  "reasoning": "The raw user-supplied cookieValue is embedded unencoded into the output string, which is a reflection pattern that is XSS-prone if the UI renders it as HTML. Whether it is exploitable depends on the unseen rendering context and on whether EncDec.decode constrains cookieValue's characters, and the cookie is attacker-controlled only by its own holder.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/sqlinjection/advanced/SqlInjectionChallenge.java",
+  "line": 60,
+  "cwe": "CWE-89",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The HTTP request parameter `username_reg` is concatenated directly into a SQL string at line 60 and executed via `statement.executeQuery` with no parameterization or escaping visible in the shown code. The only gate is `checkArguments`, whose body is not shown and is not evidence of sanitization. The rule label (missing_authorization) does not match the CWE-89 SQL injection actually present.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/sqlinjection/advanced/SqlInjectionChallenge.java",
   "line": 62,
   "cwe": "CWE-89",
@@ -20031,6 +22119,18 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson5.java",
+  "line": 55,
+  "cwe": "CWE-89",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The HTTP POST handler passes the request parameter `query` directly to `statement.executeQuery(query)` with no parameterization or validation, so untrusted input reaches raw SQL execution. The reported rule (missing_authorization) is a mis-classification, but the code contains a genuine SQL injection, which is intentional in this WebGoat lesson.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson5.java",
   "line": 65,
   "cwe": "CWE-89",
   "rule_id": null,
@@ -20109,6 +22209,18 @@
   "status": "true_positive",
   "judge_confidence": 0.85,
   "reasoning": "The code returns the raw SQLException message and the full query string (which embeds user-controlled input) to the client, exposing database internals to the user. This matches CWE-209 even though the WebGoat lesson context makes it deliberate.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson8.java",
+  "line": 43,
+  "cwe": "CWE-89",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.9,
+  "reasoning": "The request parameters `name` and `auth_tan` are concatenated directly into a SQL string with no parameterization or validation shown, so attacker-controlled input can alter the query. The rule label (missing_authorization) does not match the CWE-89 finding, but the code does exhibit SQL injection. Execution of the query is outside the shown lines, which is why confidence is not higher.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -20426,6 +22538,18 @@
  {
   "repo": "webgoat",
   "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java",
+  "line": 98,
+  "cwe": "CWE-840",
+  "rule_id": "frame/missing_authorization",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "reset(user) clears the shared global `comments` list, which affects every user, yet it is scoped by the `user` parameter only for the per-user map and performs no visible authorization check. Whether the caller enforces access control is not shown, so the exploitability depends on unseen code, but the method itself lacks an authorization guard for a global state change.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/lessons/xxe/ContentTypeAssignment.java",
   "line": 60,
   "cwe": "CWE-611",
@@ -20547,6 +22671,18 @@
   "repo": "webgoat",
   "tool": "frame",
   "path": "src/main/java/org/owasp/webgoat/webwolf/requests/Requests.java",
+  "line": 60,
+  "cwe": "CWE-639",
+  "rule_id": "frame/idor",
+  "status": "true_positive",
+  "judge_confidence": 0.6,
+  "reasoning": "Trace visibility is decided by a substring test (`path.contains(username)`) rather than an exact ownership check, so another user's traces can be shown when their username appears inside the path (e.g., user 'bob' matching '/files/bobby/'). The username's source is not shown, so the exploitability depends on it being the authenticated principal.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/java/org/owasp/webgoat/webwolf/requests/Requests.java",
   "line": 78,
   "cwe": "CWE-79",
   "rule_id": "frame/taint_flow",
@@ -20618,6 +22754,18 @@
  {
   "repo": "webgoat",
   "tool": "frame",
+  "path": "src/main/resources/lessons/clientsidefiltering/js/clientSideFiltering.js",
+  "line": 38,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.75,
+  "reasoning": "Fields such as FirstName and LastName from the `result` array are concatenated into an HTML string without escaping and assigned to innerHTML, a DOM XSS sink. The origin of `result` is not shown, but it is a data-driven value that can contain attacker-controlled text, so this is a genuine XSS defect.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
   "path": "src/main/resources/lessons/csrf/js/csrf-review.js",
   "line": 39,
   "cwe": "CWE-79",
@@ -20625,6 +22773,18 @@
   "status": "true_positive",
   "judge_confidence": 0.8,
   "reasoning": "The `result[i].text` value, which originates from user-submitted review data fetched from the server, is inserted into an HTML string without escaping and then rendered via jQuery `.append()`. Nothing in the shown code sanitizes it, so this is a reachable stored/DOM XSS sink; server-side encoding is not visible and cannot be assumed.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/resources/lessons/csrf/js/csrf-review.js",
+  "line": 41,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "User-supplied review fields (user, text, etc.) fetched from the server are concatenated into an HTML template with no escaping and inserted via jQuery .append(), which parses HTML. Unless the server HTML-encodes these values, which is not visible here, this is a stored XSS sink.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {
@@ -20685,6 +22845,18 @@
   "status": "false_positive",
   "judge_confidence": 0.92,
   "reasoning": "The RegExp pattern is a constant string with no user-controlled component, and it contains no nested or overlapping quantifiers that could cause catastrophic backtracking on the cookie input. The only variable input is document.cookie, and the match is linear in its length, so this is not a ReDoS defect.",
+  "source": "anthropic_api:claude-haiku-5-5"
+ },
+ {
+  "repo": "webgoat",
+  "tool": "frame",
+  "path": "src/main/resources/lessons/sqlinjection/js/assignment13.js",
+  "line": 56,
+  "cwe": "CWE-79",
+  "rule_id": "frame/taint_flow",
+  "status": "true_positive",
+  "judge_confidence": 0.7,
+  "reasoning": "Server-supplied `result[i].description` is substituted into an HTML template string without escaping and then appended via jQuery `.append()`, a DOM XSS sink. The lesson context implies the backend returns user-influenced server records, though the data source is not shown in this snippet.",
   "source": "anthropic_api:claude-haiku-5-5"
  },
  {

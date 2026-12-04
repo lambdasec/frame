@@ -19,6 +19,7 @@ Gated behind FrameScanner(llm_detect=True) / `--llm-detect`.
 
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any, Dict, List, Optional
 
@@ -104,9 +105,14 @@ def cross_file_grounded(cwe_id: Optional[str], explored_sink_kinds) -> bool:
 def is_detection_candidate(source_code: str, has_symbolic_findings: bool, program=None) -> bool:
     """Only analyze security-relevant files: ones the symbolic pass flagged, or whose program has a
     source or a sink (an entry point's attacker data, a spec or pack sink, a call whose spec is a
-    source or sink). Without a program (a language Frame does not translate) every file is one."""
+    source or sink), or a call the engine could not type whose method is one a built-in pack makes
+    a sink (`models.sequelize.query(...)` in a file that never imports Sequelize: the receiver's
+    value is unknown, so the engine cannot say, and the model reads it). This only chooses what
+    the model reads; it never makes a finding. Without a program (a language Frame does not
+    translate) every file is one."""
     if has_symbolic_findings or program is None:
         return True
+    untyped_sink_methods = _pack_sink_methods(getattr(program, "language", "") or "")
     for proc in program.procedures.values():
         for node in proc.nodes.values():
             for instr in getattr(node, "instrs", []):
@@ -117,7 +123,28 @@ def is_detection_candidate(source_code: str, has_symbolic_findings: bool, progra
                     spec = program.spec_for_call(instr) if hasattr(program, "spec_for_call") else None
                     if spec is not None and (spec.is_source or spec.is_sink):
                         return True
+                    if spec is None and not getattr(instr, "canonical", None) \
+                            and "." in instr.get_full_name() \
+                            and instr.get_full_name().rsplit(".", 1)[-1] in untyped_sink_methods:
+                        return True
     return False
+
+
+@functools.lru_cache(maxsize=None)
+def _pack_sink_methods(language: str) -> frozenset:
+    """The method names the built-in packs of `language`'s family make sinks (`query`, `update`,
+    `bypassSecurityTrustHtml`): the last part of each sink rule's call id or name."""
+    from .packs.loader import builtin_packs
+    family = "javascript" if language in ("javascript", "typescript") else language
+    out = set()
+    for pack in builtin_packs():
+        if pack.language != family:
+            continue
+        for rule in pack.rules:
+            if rule.role == "sink":
+                out.update(c.rsplit(".", 1)[-1].strip("*") for c in list(rule.call) + list(rule.name))
+    out.discard("")
+    return frozenset(out)
 
 
 def _numbered(source_code: str, max_chars: int) -> str:

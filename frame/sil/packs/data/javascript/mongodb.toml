@@ -24,6 +24,9 @@ call = ["mongodb.Collection.find", "mongodb.Collection.findOne", "mongodb.Collec
         "mongodb.Collection.watch"]
 args = [0]
 kind = "nosql"
+# `$where`, `$function` and `$accumulator` run their string as JavaScript on the server
+# (https://www.mongodb.com/docs/manual/reference/operator/query/where/): code injection
+kind_by_key = { "$where" = "eval", "$function" = "eval", "$accumulator" = "eval" }
 description = "MongoDB query filter"
 
 [[sink]]

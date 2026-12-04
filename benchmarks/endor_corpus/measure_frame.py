@@ -57,21 +57,27 @@ _CWE_FAMILY = {
     # MITRE parent/child pairs a tool or the judge labels either way
     "CWE-328": "CWE-327",  # weak hash, a child of broken or risky crypto
     "CWE-338": "CWE-330",  # weak PRNG, a child of insufficiently random values
-    "CWE-95": "CWE-94",    # eval injection, a child of code injection
     "CWE-614": "CWE-319",  # cookie without Secure, a child of cleartext transmission
     "CWE-1004": "CWE-732", # cookie without HttpOnly, a child of incorrect permission assignment
     # improper access control (CWE-284) and its children: the same flaw is labelled IDOR,
     # missing or incorrect authorization depending on the tool or judge
     "CWE-285": "CWE-284", "CWE-639": "CWE-284", "CWE-862": "CWE-284", "CWE-863": "CWE-284",
+    # injection into a query language (CWE-943) and its children: SQL, LDAP, XPath, XQuery; and
+    # code injection (CWE-94, eval CWE-95), since a query engine that runs JavaScript (MongoDB's
+    # `$where`) makes the same flaw either one, and tools and the judge label it both ways
+    # (proposed in discussion #10)
+    "CWE-89": "CWE-943", "CWE-90": "CWE-943", "CWE-643": "CWE-943", "CWE-652": "CWE-943",
+    "CWE-94": "CWE-943", "CWE-95": "CWE-943",
 }
 
 
-def _norm_cwe(c: Any) -> Optional[str]:
+def _norm_cwe(c: Any, exact: bool = False) -> Optional[str]:
+    """A CWE as `CWE-n`, folded into its family (`_CWE_FAMILY`) unless `exact`."""
     n = OB.cwe_to_int(c)
     if n is None:
         return None
     cwe = f"CWE-{n}"
-    return _CWE_FAMILY.get(cwe, cwe)
+    return cwe if exact else _CWE_FAMILY.get(cwe, cwe)
 
 
 def _rel(path: str, repo: str) -> str:
@@ -205,11 +211,16 @@ def scan(workspace: Path, llm_triage: bool = False, llm_detect: bool = False,
 
 
 def score(scan_result: Dict[str, Any], gt_path: Path, cache_path: Path,
-          window: int = 5, exclude_paths: bool = False) -> Dict[str, Any]:
+          window: int = 5, exclude_paths: bool = False, exact_cwe: bool = False) -> Dict[str, Any]:
+    """Recall matches a pool entry on file and CWE family (`exact_cwe`: the CWE as written, for
+    every tool alike); precision reads the judge's verdict on each finding. Pool entries a code
+    review removed (`status: removed_on_review`, with the evidence in `review`) are not scored."""
     corpus = load_corpus()
     if not exclude_paths:
         corpus = {k: {**v, "exclude_paths": []} for k, v in corpus.items()}
-    gt_all = json.loads(gt_path.read_text())
+    pool = json.loads(gt_path.read_text())
+    gt_all = [e for e in pool if e.get("status", "true_positive") == "true_positive"]
+    removed = Counter(e["repo"] for e in pool if e.get("status", "true_positive") != "true_positive")
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else []
     scanned = [r for r in REPOS if r not in scan_result.get("repos_missing", [])]
 
@@ -230,7 +241,7 @@ def score(scan_result: Dict[str, Any], gt_path: Path, cache_path: Path,
     gt_by_repo: Dict[str, List[Tuple[str, str, int]]] = defaultdict(list)
     for e in gt:
         gt_by_repo[e["repo"]].append(
-            (_rel(e.get("path"), e["repo"]), _norm_cwe(e.get("cwe")), int(e.get("line") or 0)))
+            (_rel(e.get("path"), e["repo"]), _norm_cwe(e.get("cwe"), exact_cwe), int(e.get("line") or 0)))
 
     # Semgrep reference (Semgrep is not re-run: its detections and verdicts are the
     # committed ones). Recall is matched the SAME file+CWE way as Frame, against all of
@@ -241,10 +252,10 @@ def score(scan_result: Dict[str, Any], gt_path: Path, cache_path: Path,
         if sf.exists():
             for rr in json.loads(sf.read_text()):
                 if isinstance(rr, dict) and "_comment" not in rr and scoped(repo, rr.get("path")):
-                    sem_file_cwe[repo].add((_rel(rr.get("path"), repo), _norm_cwe(rr.get("cwe"))))
+                    sem_file_cwe[repo].add((_rel(rr.get("path"), repo), _norm_cwe(rr.get("cwe"), exact_cwe)))
     sem_recall_repo: Counter = Counter()
     for e in gt:
-        if (_rel(e.get("path"), e["repo"]), _norm_cwe(e.get("cwe"))) in sem_file_cwe.get(e["repo"], set()):
+        if (_rel(e.get("path"), e["repo"]), _norm_cwe(e.get("cwe"), exact_cwe)) in sem_file_cwe.get(e["repo"], set()):
             sem_recall_repo[e["repo"]] += 1
     sem_prec: Counter = Counter()
     for c in cache:
@@ -268,7 +279,7 @@ def score(scan_result: Dict[str, Any], gt_path: Path, cache_path: Path,
         # same vuln at different lines (the query is built on one line, executed
         # several lines later).
         gt_entries = gt_by_repo.get(repo, [])
-        frame_file_cwe = {(frel, fcwe) for frel, _, fcwe in findings_norm}
+        frame_file_cwe = {(f["path"], _norm_cwe(f["cwe"], exact_cwe)) for f in findings_by_repo[repo]}
         hit = sum(1 for grel, gcwe, _ in gt_entries if (grel, gcwe) in frame_file_cwe)
         matched_gt += hit
 
@@ -299,7 +310,7 @@ def score(scan_result: Dict[str, Any], gt_path: Path, cache_path: Path,
     sem_matched = sum(sem_recall_repo[r] for r in scanned)
     return {
         "provenance": scan_result.get("provenance"),
-        "ground_truth": {"entries": len(gt_all), "in_scope": len(gt),
+        "ground_truth": {"entries": len(gt_all), "removed_on_review": dict(removed), "in_scope": len(gt),
                          "out_of_scope": dict(out_of_scope)},
         "frame": {
             "recall_matched": matched_gt, "total_gt": total_gt,
@@ -355,6 +366,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--exclude-paths", action="store_true",
                    help="also score corpus.yaml's exclude_paths (code the app never runs, "
                         "e.g. juice-shop's codefixes/) out of scope, for every tool alike")
+    p.add_argument("--exact-cwe", action="store_true",
+                   help="match pool entries on the CWE as written, with no family folding, "
+                        "for every tool alike")
     args = p.parse_args(argv)
     if bool(args.findings) == bool(args.workspace):
         p.error("give exactly one of --workspace (scan) or --findings (rescore a saved scan)")
@@ -369,13 +383,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.findings_out.write_text(json.dumps(scan_result, indent=1) + "\n")
 
     r = score(scan_result, args.ground_truth, args.cache,
-              exclude_paths=args.exclude_paths)
+              exclude_paths=args.exclude_paths, exact_cwe=args.exact_cwe)
     if args.json:
         args.json.write_text(json.dumps(r, indent=2) + "\n")
     g, prov = r["ground_truth"], r["provenance"] or {}
     print("=== Frame vs Semgrep on the pooled real-world ground truth ===")
     print(f"ground truth: {g['in_scope']} of {g['entries']} entries in scope "
-          f"(out of scope: {g['out_of_scope'] or 'none'})")
+          f"(out of scope: {g['out_of_scope'] or 'none'}; removed on review: "
+          f"{g['removed_on_review'] or 'none'}){'; exact CWE' if args.exact_cwe else ''}")
     print(f"frame commit: {prov.get('frame_commit')}"
           f"{' (frame/ has local changes)' if prov.get('frame_tree_dirty') else ''}; "
           f"scan={prov.get('scan_mode', 'per-file')} llm_detect={prov.get('llm_detect')} llm_triage={prov.get('llm_triage')}"

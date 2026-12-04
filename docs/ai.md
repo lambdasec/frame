@@ -52,7 +52,7 @@ Everything else about the model (timeouts, streaming, retries, agent budgets, wa
 
 With a hosted endpoint, code snippets leave the machine; a server on your own machine keeps them local ([below](#local-on-apple-silicon)).
 
-On the [Endor Labs corpus](../benchmarks/endor_corpus/README.md), the LLM layer (detection, the authorization hunt and triage, on Claude Haiku 5.5) reaches 0.62 recall at 0.83 precision, against 0.53 / 0.59 for the engine alone and 0.53 / 0.47 for Semgrep; triage keeps 144 of the engine's 147 true positives and drops 76 of its 104 false positives.
+On the [Endor Labs corpus](../benchmarks/endor_corpus/README.md), the LLM layer (detection, the authorization hunt and triage, on Claude Haiku 5.5) reaches 0.71 recall at 0.85 precision, against 0.55 / 0.59 for the engine alone and 0.55 / 0.47 for Semgrep; triage keeps 143 of the engine's 147 true positives and drops 78 of its 104 false positives.
 
 ## Hunting authorization flaws (`--hunt-authz`)
 

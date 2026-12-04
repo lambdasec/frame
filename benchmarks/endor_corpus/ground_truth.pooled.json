@@ -538,12 +538,13 @@
     "line": 12,
     "description": "WalletModel.findOne is queried using req.body.UserId directly with no check that it matches the authenticated session user, letting any caller retrieve another user's wallet balance (an IDOR/broken-access-control defect); the CWE-943 injection label is likely a mis-classification since Sequelize's d",
     "source": "claude_code_judge:claude-sonnet-5 (pooled frame)",
-    "status": "true_positive",
+    "status": "removed_on_review",
     "found_by": [
       "frame"
     ],
     "provenance": "claude_judge_pooled",
-    "granularity": "line"
+    "granularity": "line",
+    "review": "Removed on code review (discussion #10): /rest/wallet/balance is registered behind security.appendUserId(), which sets req.body.UserId from the caller's session token before the handler runs, so the client does not choose the value; and Sequelize 6 takes operators only as Symbols, which a JSON body cannot carry."
   },
   {
     "repo": "juice-shop",
@@ -553,12 +554,13 @@
     "line": 35,
     "description": "The `email` value is passed unsanitized/untyped directly into a Sequelize `where` clause; without visible validation that it's a scalar string, an attacker who controls the JSON body can pass an object with operator keys to alter query semantics (classic NoSQL/ORM injection sink). Source validation ",
     "source": "claude_code_judge:claude-sonnet-5 (pooled frame)",
-    "status": "true_positive",
+    "status": "removed_on_review",
     "found_by": [
       "frame"
     ],
     "provenance": "claude_judge_pooled",
-    "granularity": "line"
+    "granularity": "line",
+    "review": "Removed on code review (discussion #10): juice-shop uses Sequelize 6 with no operator aliases, so operators are Symbols only and a JSON request body cannot put one into the where clause; the value is compared by equality."
   },
   {
     "repo": "juice-shop",
@@ -598,12 +600,13 @@
     "line": 37,
     "description": "req.body.captchaId is passed unvalidated directly into the Sequelize `where` clause; if it's an object (e.g. {\"$ne\": -1}) rather than a scalar, it can be interpreted as a query operator, letting an attacker match an arbitrary captcha record and bypass the intended captchaId binding since they alread",
     "source": "claude_code_judge:claude-sonnet-5 (pooled frame)",
-    "status": "true_positive",
+    "status": "removed_on_review",
     "found_by": [
       "frame"
     ],
     "provenance": "claude_judge_pooled",
-    "granularity": "line"
+    "granularity": "line",
+    "review": "Removed on code review (discussion #10): juice-shop uses Sequelize 6 with no operator aliases, so operators are Symbols only and a JSON request body cannot put one into the where clause; the value is compared by equality."
   },
   {
     "repo": "juice-shop",
@@ -721,12 +724,13 @@
     "line": 18,
     "description": "The authorization check relies on `req.body.UserId`, an attacker-controlled value, being combined into the Sequelize `where` clause rather than deriving the user id from an authenticated session; a client can supply an arbitrary UserId (or, if Sequelize's legacy string operator aliases are enabled, ",
     "source": "claude_code_judge:claude-sonnet-5 (pooled frame)",
-    "status": "true_positive",
+    "status": "removed_on_review",
     "found_by": [
       "frame"
     ],
     "provenance": "claude_judge_pooled",
-    "granularity": "line"
+    "granularity": "line",
+    "review": "Removed on code review (discussion #10): /api/Addresss/:id is registered behind security.appendUserId(), which sets req.body.UserId from the caller's session token before the handler runs; and Sequelize 6 takes operators only as Symbols, which a JSON body cannot carry."
   },
   {
     "repo": "juice-shop",

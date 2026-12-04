@@ -10,7 +10,7 @@ router.post('/login', async (req, res) => {
 });
 
 router.get('/lookup', async (req, res) => {
-  const users = await User.find({ $where: "this.username == '" + req.query.name + "'" });  // frame-expect: CWE-943
+  const users = await User.find({ $where: "this.username == '" + req.query.name + "'" });  // frame-expect: CWE-94 ($where runs as JavaScript)
   res.json(users);
 });
 

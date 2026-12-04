@@ -21,6 +21,8 @@ call = ["mongoose.Model.find", "mongoose.Model.findOne", "mongoose.Model.findByI
         "mongoose.Query.or", "mongoose.Query.nor", "mongoose.Query.$where"]
 args = [0]
 kind = "nosql"
+# `$where` (and `$function` / `$accumulator`) run as JavaScript on the MongoDB server
+kind_by_key = { "$where" = "eval", "$function" = "eval", "$accumulator" = "eval" }
 description = "Mongoose filter"
 
 [[sink]]

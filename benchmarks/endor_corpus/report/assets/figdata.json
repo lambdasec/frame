@@ -1,29 +1,29 @@
 {
   "scoreboard": {
-    "Frame (core)": {"recall": 0.53, "precision": 0.59, "f1": 0.56},
-    "Frame (core + LLM)": {"recall": 0.62, "precision": 0.83, "f1": 0.71},
-    "Semgrep OSS": {"recall": 0.53, "precision": 0.47, "f1": 0.49},
+    "Frame (core)": {"recall": 0.55, "precision": 0.59, "f1": 0.57},
+    "Frame (core + LLM)": {"recall": 0.71, "precision": 0.85, "f1": 0.77},
+    "Semgrep OSS": {"recall": 0.55, "precision": 0.47, "f1": 0.50},
     "Endor (diff GT)": {"recall": 0.44, "precision": 0.50, "f1": 0.47}
   },
   "triage_crosstab": {
-    "tp_kept": 144,
-    "tp_dropped": 3,
-    "fp_kept": 28,
-    "fp_dropped": 76,
+    "tp_kept": 143,
+    "tp_dropped": 4,
+    "fp_kept": 26,
+    "fp_dropped": 78,
     "precision_before": 0.59,
-    "precision_after": 0.84
+    "precision_after": 0.85
   },
   "verification": {
-    "verified_tp": 18,
-    "verified_fp": 3,
-    "unverified_tp": 201,
-    "unverified_fp": 42
+    "verified_tp": 26,
+    "verified_fp": 4,
+    "unverified_tp": 239,
+    "unverified_fp": 43
   },
   "per_repo": {
-    "webgoat": {"gt": 73, "symbolic_tp": 44, "llm_detect_tp": 10},
-    "juice-shop": {"gt": 72, "symbolic_tp": 29, "llm_detect_tp": 5},
-    "shopizer": {"gt": 29, "symbolic_tp": 16, "llm_detect_tp": 1},
-    "anonymous-github": {"gt": 11, "symbolic_tp": 6, "llm_detect_tp": 1},
+    "webgoat": {"gt": 73, "symbolic_tp": 44, "llm_detect_tp": 13},
+    "juice-shop": {"gt": 68, "symbolic_tp": 30, "llm_detect_tp": 15},
+    "shopizer": {"gt": 29, "symbolic_tp": 15, "llm_detect_tp": 0},
+    "anonymous-github": {"gt": 11, "symbolic_tp": 6, "llm_detect_tp": 3},
     "demo-netflicks": {"gt": 6, "symbolic_tp": 4, "llm_detect_tp": 2}
   }
 }

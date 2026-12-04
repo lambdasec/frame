@@ -603,7 +603,7 @@ case("mongoose_where_string", {
 const Order = mongoose.model("Order", new mongoose.Schema({ owner: String, total: Number }));
 
 function ownedBy(owner) {
-  return Order.find(<<{ $where: "this.owner == '" + owner + "'" }||{ owner: String(owner) }>>); // frame-expect: CWE-943
+  return Order.find(<<{ $where: "this.owner == '" + owner + "'" }||{ owner: String(owner) }>>); // frame-expect: CWE-94
 }
 
 module.exports = { ownedBy };

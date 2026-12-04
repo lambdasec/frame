@@ -59,10 +59,14 @@ def _js_program(src):
 
 
 def test_candidate_selection():
-    """A file is a candidate when its program has a source or a sink (from the specs and packs)."""
+    """A file is a candidate when its program has a source or a sink (from the specs and packs), or
+    a call the engine could not type whose method a built-in pack makes a sink: `db.query(...)` on
+    a value of unknown origin is for the model to read (it never becomes a finding by itself)."""
     handler = "const app = require('express')();\napp.get('/x', (req, res) => { const x = req.query.id; });"
     for src, want in ((handler, True), ("const { Pool } = require('pg');\nconst db = new Pool();\ndb.query(stuff);", True),
-                      ("db.query(stuff);", False),
+                      ("db.query(stuff);", True),
+                      ("models.sequelize.query(`SELECT * FROM Users WHERE email = '${email}'`);", True),
+                      ("stats.compute(stuff);", False),
                       ("const total = a + b;", False)):
         assert is_detection_candidate(src, False, _js_program(src)) is want, src
     # anything the symbolic pass already flagged is a candidate, and so is an untranslated file

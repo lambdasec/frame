@@ -5330,7 +5330,7 @@ class SILTranslator:
 
             # Handle taint sink
             if spec.is_taint_sink():
-                sink_kind = self._spec_sink_kind(spec, instr)
+                sink_kind = self._spec_sink_kind(spec, instr, state)
 
                 # For sinks with empty sink_args (e.g., insecure_random, weak_hash),
                 # the function usage itself is the vulnerability - no taint required
@@ -7309,9 +7309,17 @@ class SILTranslator:
     _CONFIDENTIALITY_SINKS = frozenset(SinkKind(k) for k in _load_kinds().confidentiality)   # kinds.toml
 
     @staticmethod
-    def _spec_sink_kind(spec, instr) -> SinkKind:
+    def _spec_sink_kind(spec, instr, state=None) -> SinkKind:
         """The row's sink kind, or the one `kind_by_arg_literal` names for the literal the call
-        passes (`setHeader("Access-Control-Allow-Origin", o)` is a CORS sink)."""
+        passes (`setHeader("Access-Control-Allow-Origin", o)` is a CORS sink), or the one
+        `kind_by_key` names for a key whose value reads attacker data (`{ $where: "..." + id }`)."""
+        by_key = spec.kind_by_key
+        reads = getattr(instr, "literal_reads", None)
+        if by_key and reads and state is not None:
+            for path, names in reads.items():
+                kind = by_key.get(path.rsplit(".", 1)[-1])
+                if kind and any(state.is_tainted(n) for n in names):
+                    return resolve_sink_kind(kind)
         by_lit = spec.kind_by_arg_literal
         if by_lit and by_lit["arg"] < len(instr.args):
             arg = instr.args[by_lit["arg"]][0]
@@ -11326,7 +11334,16 @@ class SILTranslator:
                     if tainted_args and self._resource_select_scoped_from(
                             list(exp.args), func_name, state):
                         tainted_args = []
-                if tainted_args:
+                if tainted_args and spec.kind_by_key and getattr(exp, "literal_reads", None):
+                    # a key that makes its value another kind (`{ $where: "..." + id }` runs as JavaScript)
+                    by_kind: Dict[str, List[str]] = {}
+                    for v in tainted_args:
+                        kind = next((spec.kind_by_key[path.rsplit(".", 1)[-1]]
+                                     for path, names in exp.literal_reads.items()
+                                     if v in names and path.rsplit(".", 1)[-1] in spec.kind_by_key), spec.is_sink)
+                        by_kind.setdefault(kind, []).append(v)
+                    result.extend((func_name, kind, vs) for kind, vs in by_kind.items())
+                elif tainted_args:
                     result.append((func_name, spec.is_sink, tainted_args))
 
             # Recurse into arguments, and into a call the method is called on (`q(x).ToList()`)

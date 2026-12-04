@@ -71,7 +71,7 @@ def fig_scoreboard():
     # legend above the plot so it never overlaps a bar
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=3,
               frameon=False, fontsize=10)
-    ax.set_title("Endor Labs real-world corpus (191 pooled vulnerabilities in scope)",
+    ax.set_title("Endor Labs real-world corpus (187 pooled vulnerabilities in scope)",
                  pad=34, fontsize=11)
     ax.text(0.5, -0.16, "Endor (hatched) is scored on a different ground truth and shown for context only.",
             transform=ax.transAxes, ha="center", fontsize=8, color="#777")

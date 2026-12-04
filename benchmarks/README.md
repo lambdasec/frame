@@ -80,15 +80,15 @@ Two CVEs run the whole loop on the same target (SSRF, XXE). Full table and how t
 it: [`cve_bench/`](cve_bench/README.md).
 
 **[Endor Labs corpus](#real-world-benchmark-endor-labs-corpus)**: 5 production
-applications, pooled ground truth of 191 vulnerabilities in scope. Frame's full
+applications, pooled ground truth of 187 vulnerabilities in scope. Frame's full
 mode is the sound symbolic core plus an LLM layer (detection, authorization hunt,
-triage). Recall, precision, and F1, redone 2026-12-04:
+triage). Recall, precision, and F1 for Frame 1.4.0, 2026-12-05:
 
 | Scanner | Recall | Precision | F1 |
 |---------|:------:|:---------:|:--:|
-| Frame, symbolic core only | 0.53 | 0.59 | 0.56 |
-| Frame, core + LLM layer (Claude Haiku 5.5) | 0.62 | 0.83 | 0.71 |
-| Semgrep OSS (`p/default`) | 0.53 | 0.47 | 0.49 |
+| Frame, symbolic core only | 0.55 | 0.59 | 0.57 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.71 | 0.85 | 0.77 |
+| Semgrep OSS (`p/default`) | 0.55 | 0.47 | 0.50 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall and F1. Endor's numbers use their own
@@ -182,32 +182,30 @@ thesis. This benchmark scores Frame on the 5 real-world applications in
 (`anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`, `shopizer`).
 
 Real apps ship no labels, so this benchmark scores against a pooled, judge-confirmed
-ground truth of 191 vulnerabilities in scope (the union of Frame and Semgrep findings).
+ground truth of 187 vulnerabilities in scope (the union of Frame and Semgrep findings).
 [`endor_corpus/README.md`](endor_corpus/README.md) explains how it is built.
 
 | Scanner | Recall | Precision | F1 |
 |---------|:------:|:---------:|:--:|
-| Frame, symbolic core only | 0.53 | 0.59 | 0.56 |
-| Frame, core + LLM layer (Claude Haiku 5.5) | 0.62 | 0.83 | 0.71 |
-| Semgrep OSS (`p/default`) | 0.53 | 0.47 | 0.49 |
+| Frame, symbolic core only | 0.55 | 0.59 | 0.57 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.71 | 0.85 | 0.77 |
+| Semgrep OSS (`p/default`) | 0.55 | 0.47 | 0.50 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall and F1. Endor's numbers use their own
 larger, manually-reviewed ground truth. They are quoted for context and are not
 directly comparable.
 
-The symbolic core alone finds 0.37 recall. The LLM detection layer recovers about
-65 real, judge-confirmed vulnerabilities that both Frame's symbolic engine and
-Semgrep miss, across Java, JS/TS, and C#. That includes cross-file flows found
-through agentic tool use, and 5 ASP.NET C# vulns in `demo-netflicks` where symbolic
-C# specs and Semgrep both scored zero. Triage then lifts detection precision from
-0.48 to 0.59 while keeping 90% of the true positives.
+The symbolic core alone finds 103 entries against Semgrep's 102, at higher precision.
+With the LLM layer, Frame leads Semgrep on every application, and its tiers add 33
+entries the symbolic findings miss, 29 of which Semgrep misses too. They include
+cross-file flows found through agentic tool use and ASP.NET C# vulnerabilities in
+`demo-netflicks`, where Semgrep finds none. Triage keeps 143 of the core's 147 true
+positives and drops 78 of its 104 false positives.
 
-The LLM layer works with any OpenAI-compatible endpoint, so you can point it at a
-frontier hosted model or a local one. Our numbers use a local model, for privacy
-and cost: [mlx-optiq](https://mlx-optiq.com) serving
-[`mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit`](https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-OptiQ-4bit)
-on Apple Silicon. A stronger hosted model would likely do better.
+The LLM layer works with any OpenAI-compatible endpoint or the Anthropic Messages API,
+so it can use a hosted model or a local one. These numbers use Claude Haiku 5.5; the
+whole corpus cost about $3.2 in tokens.
 
 ```bash
 # our local setup (Apple Silicon), then reproduce

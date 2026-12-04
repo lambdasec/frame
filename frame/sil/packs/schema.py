@@ -55,7 +55,7 @@ _REQUEST_TYPE_KEYS = {"id", "fields", "methods", "server_state", "kinds", "objec
                       "identities", "proxies", "origin", "description", "references"}
 _SOURCE_KEYS = {"call", "name", "kind", "out_args", "description"}
 _SINK_KEYS = {"call", "name", "args", "arg_names", "kind", "when_kwarg", "json_for_literals", "renders_view",
-              "property", "description"}
+              "property", "description", "kind_by_key"}
 _SANITIZER_KEYS = {"call", "name", "kinds", "description"}
 _PROPAGATOR_KEYS = {"call", "name", "from", "to", "receiver", "description"}
 _SETTING_KEYS = {"id", "kind", "keys", "value", "values", "at", "call", "receiver", "description"}
@@ -160,6 +160,9 @@ class Rule:
     propagate_to: str = "return"
     receiver: bool = False
     json_for_literals: bool = False      # sink: an object / array literal is sent as JSON, not as HTML
+    # sink: request data written under one of these keys of an object argument is that kind
+    # instead (`{ $where: "this.a == " + id }` runs as JavaScript: `eval`, CWE-94)
+    kind_by_key: Dict[str, str] = field(default_factory=dict)
     renders_view: bool = False           # sink: (view, data) renders a template; only raw-printed data is a sink
     property: bool = False               # sink: assigning the property `call` names is the sink (`ctx.body = x`)
     description: str = ""
@@ -864,6 +867,10 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
                 if not isinstance(t.get("json_for_literals", False), bool):
                     raise _fail(origin, f"{where}.json_for_literals", "must be true or false")
                 r.json_for_literals = t.get("json_for_literals", False)
+                by_key = t.get("kind_by_key", {})
+                if not isinstance(by_key, dict) or not all(isinstance(k, str) and k for k in by_key):
+                    raise _fail(origin, f"{where}.kind_by_key", "must map object keys to sink kinds")
+                r.kind_by_key = {k: _sink_kind(origin, f"{where}.kind_by_key.{k}", v) for k, v in by_key.items()}
                 if not isinstance(t.get("renders_view", False), bool):
                     raise _fail(origin, f"{where}.renders_view", "must be true or false")
                 r.renders_view = t.get("renders_view", False)

@@ -268,6 +268,8 @@ def _merge_spec(base: Optional[ProcSpec], matches: Sequence[Tuple[Pack, Rule]],
             spec.is_sink = rule.kind
             spec.sink_args = args
             spec.json_for_literals = spec.json_for_literals or rule.json_for_literals
+            if rule.kind_by_key:
+                spec.kind_by_key = {**(spec.kind_by_key or {}), **rule.kind_by_key}
             spec.renders_view = spec.renders_view or rule.renders_view
             changed = True
         elif rule.role == "sanitizer":
@@ -351,7 +353,7 @@ def _apply_nested_call_sinks(program: Program, packs: Sequence[Pack]) -> None:
     origin (`express.Response.send`), a sink rule or typed spec row for that name gets a
     TaintSink for its sink arguments, before the instruction it is written in."""
     from ..instructions import USAGE_SINK_KINDS, Return, TaintSink, resolve_sink_kind
-    from ..types import ExpConst, ExpFieldAccess, ExpVar
+    from ..types import ExpConst, ExpFieldAccess, ExpStringConcat, ExpVar, PVar
     from ..value_origins import origin_in_scope, typed_names
     index = _RuleIndex()
     for pack in packs:
@@ -411,20 +413,44 @@ def _apply_nested_call_sinks(program: Program, packs: Sequence[Pack]) -> None:
                             matches = index.match(typed, None)
                             if matches:
                                 break
+                        by_key: Dict[str, str] = {}
                         if matches:
                             rule = matches[-1][1]
                             kind, positions = rule.kind, list(rule.args)
+                            by_key = rule.kind_by_key
                         else:
                             spec = next((program.library_specs[k] for k in typed_names(name, program.language)
                                          if k in program.library_specs), None)
                             if spec is not None and spec.is_sink:
                                 kind, positions = spec.is_sink, list(spec.sink_args)
                         for pos in positions:
-                            if kind and pos < len(call.args) and (str(call.args[pos]), f"{name} (nested call)") not in have:
+                            split = _split_by_key(call, pos, by_key) if by_key else None
+                            if kind and split:
+                                # a key that makes its value another kind (`$where` runs as JavaScript):
+                                # the names read under it are that kind, the other keys' names this one
+                                for k, names in [(kind, split.pop(None, []))] + list(split.items()):
+                                    if names:
+                                        exp = ExpStringConcat([ExpVar(PVar(n)) for n in names])
+                                        out.append(TaintSink(loc=instr.loc, exp=exp, kind=resolve_sink_kind(k),
+                                                             description=f"{name} (nested call)"))
+                            elif kind and pos < len(call.args) and (str(call.args[pos]), f"{name} (nested call)") not in have:
                                 out.append(TaintSink(loc=instr.loc, exp=call.args[pos], kind=resolve_sink_kind(kind),
                                                      description=f"{name} (nested call)"))
                 out.append(instr)
             node.instrs = out
+
+
+def _split_by_key(call, pos: int, by_key: Dict[str, str]) -> Optional[Dict[Optional[str], List[str]]]:
+    """The names the object at argument `pos` reads, by the kind `by_key` gives their key (None:
+    the rule's own kind); None when no key of it is in `by_key` or its reads are not known."""
+    reads = getattr(call, "literal_reads", None) or {}
+    mine = {path: names for path, names in reads.items() if path.split(".", 1)[0] == str(pos)}
+    if not any(path.rsplit(".", 1)[-1] in by_key for path in mine):
+        return None
+    out: Dict[Optional[str], List[str]] = {}
+    for path, names in mine.items():
+        out.setdefault(by_key.get(path.rsplit(".", 1)[-1]), []).extend(n for n in names if n)
+    return out
 
 
 def finish_call_arguments(program: Program) -> None:

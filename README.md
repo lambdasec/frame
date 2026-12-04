@@ -110,7 +110,7 @@ frame fix app.py --guidance findings.json --diff   # patch, re-scan, confirm
 | Benchmark | What it measures | Frame | Comparison |
 |-----------|------------------|-------|------------|
 | [XBOW / ZeroPath](https://github.com/lambdasec/frame/blob/main/benchmarks/xbow_zeropath/REPORT.md) | AI-SAST on 39 web-vuln apps | detect **78.8%**, FP **26.3%** | ZeroPath 80% / 25%, Semgrep 54% / 45% |
-| [Endor Labs corpus](https://github.com/lambdasec/frame/blob/main/benchmarks/endor_corpus/README.md) | 191 vulns in 5 production apps | recall **0.62**, precision **0.83** (engine alone 0.53 / 0.59) | Semgrep 0.53 / 0.47 |
+| [Endor Labs corpus](https://github.com/lambdasec/frame/blob/main/benchmarks/endor_corpus/README.md) | 187 vulns in 5 production apps | recall **0.71**, precision **0.85** (engine alone 0.55 / 0.59) | Semgrep 0.55 / 0.47 |
 | [BAC-Bench](https://github.com/lambdasec/frame/blob/main/benchmarks/bacbench/REPORT.md) | Broken access control, 30 real advisories | **22/30** found, 11 paired | ABSENTIA 19 / 17, CodeQL and Semgrep 0 |
 | [RealVuln IDOR/BOLA](https://github.com/lambdasec/frame/blob/main/benchmarks/realvuln_authz/REPORT.md) | Broken authorization, 4 real apps | **6/8** found, precision **1.00** | 0 false positives on safe controls |
 | [CVE-Bench](https://github.com/lambdasec/frame/blob/main/benchmarks/cve_bench/README.md) | Detect, exploit, fix on 10 live CVEs | **5 / 4 / 4** of 10 | each stage verified on a live target |

@@ -29,15 +29,15 @@ The five apps: `anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`,
 
 Frame pairs a sound symbolic core (taint + separation logic) with an optional LLM
 layer for detection, an authorization hunt, and triage. Numbers are on the pooled
-ground truth: 191 judge-confirmed vulnerabilities in scope across the 5 apps.
-Updated 2026-12-04 after [discussion #10](https://github.com/lambdasec/frame/discussions/10);
+ground truth: 187 judge-confirmed vulnerabilities in scope across the 5 apps.
+Updated 2026-12-05 for Frame 1.4.0, after [discussion #10](https://github.com/lambdasec/frame/discussions/10);
 the [report](report/frame-ai-sast.md#9-changes-since-the-first-version) lists what changed.
 
 | Scanner | Recall | Precision | F1 |
 | --- | :---: | :---: | :---: |
-| Frame, symbolic core only | 0.53 | 0.59 | 0.56 |
-| Frame, core + LLM layer (Claude Haiku 5.5) | 0.62 | 0.83 | 0.71 |
-| Semgrep OSS (`p/default`) | 0.53 | 0.47 | 0.49 |
+| Frame, symbolic core only | 0.55 | 0.59 | 0.57 |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.71 | 0.85 | 0.77 |
+| Semgrep OSS (`p/default`) | 0.55 | 0.47 | 0.50 |
 | Endor AI SAST (published, different GT) | 0.44 | 0.50¹ | 0.47 |
 
 ¹ Derived from Endor's published recall (0.435) and F1 (0.465). Endor's numbers use
@@ -45,24 +45,42 @@ their own larger, manually-reviewed ground truth. They are quoted for context an
 are not comparable to this harness.
 
 Every finding of every tool is judged; findings the judge marks `uncertain` are left
-out of precision for every tool alike.
-Without juice-shop's 16 `data/static/codefixes/` entries (`--exclude-paths`), recall
-is 0.67 for Frame with its LLM layer, 0.58 for the core and 0.55 for Semgrep.
+out of precision for every tool alike. Recall matches a finding to an entry on file
+and CWE family; with the CWE as written (`--exact-cwe`), recall is 0.63 for Frame
+with its LLM layer and 0.51 for Semgrep. Without juice-shop's 16
+`data/static/codefixes/` entries (`--exclude-paths`), recall is 0.71 for Frame with
+its LLM layer, 0.60 for the core and 0.57 for Semgrep.
 
-The symbolic core alone is ahead of Semgrep on recall (102 entries against 101),
-precision and F1. With the LLM layer, Frame leads on webgoat (54 of 73 against 44),
-shopizer (17 of 29 against 14) and demo-netflicks (6 of 6 against 0), is level on
-anonymous-github (7 of 11 each) and close on juice-shop (34 of 72 against 36). The LLM
-tiers add 19 entries the symbolic findings miss, 17 of which Semgrep misses too.
-Triage keeps 144 of the core's 147 true positives and drops 76 of its 104 false
-positives.
+The symbolic core alone finds 103 entries against Semgrep's 102, at higher precision.
+With the LLM layer, Frame leads on every application: webgoat (57 of 73 against 44),
+juice-shop (45 of 68 against 37), shopizer (15 of 29 against 14), anonymous-github
+(9 of 11 against 7) and demo-netflicks (6 of 6 against 0). The LLM tiers add 33
+entries the symbolic findings miss, 29 of which Semgrep misses too. Triage keeps 143
+of the core's 147 true positives and drops 78 of its 104 false positives.
 
-The full run cost about $3.2 in Haiku 5.5 tokens (81.3M input, 70.3M of it from the
-prompt cache, 2.8M output) and took about six hours on one machine. It is one run.
+The full run cost about $3.2 in Haiku 5.5 tokens (77.8M input, 66.5M of it from the
+prompt cache, 2.9M output) and took about seven hours on one machine. It is one run.
 
 LLM findings stay separate from the proven ones. Symbolic findings are "proven."
 LLM findings carry an `llm_detect` or `llm_verified` tier, the latter meaning the
 claimed sink is confirmed in Frame's own sink model, cross-file included.
+
+### Compared with the setup in discussion #10
+
+In [discussion #10](https://github.com/lambdasec/frame/discussions/10) another tool was
+scored on this pool with all 193 entries and only the five CWE folds of July
+(73/22, 77/78, 80/79, 259/798, 326/327). Frame 1.4.0 scored the same way:
+
+| | Recall | Precision | F1 | Model cost |
+| --- | :---: | :---: | :---: | :---: |
+| Frame, core + LLM layer (Claude Haiku 5.5) | 0.64 | 0.84 | 0.73 | about $3.2 |
+| The tool in discussion #10, with its file-by-file pass | 0.61 | 0.71 | 0.66 | about $67 |
+| Frame, symbolic core only | 0.49 | 0.59 | 0.53 | none |
+| Semgrep OSS (`p/default`) | 0.52 | 0.47 | 0.49 | none |
+
+Entries found per application, Frame against that tool: webgoat 51 and 53, juice-shop
+43 and 40, shopizer 14 and 11, anonymous-github 9 and 9, demo-netflicks 6 and 5. Its
+precision was judged by Sonnet 5, Frame's by Haiku 5.5.
 
 ### Caveats
 
@@ -71,7 +89,7 @@ Read these before quoting the numbers.
 - The pool was built in July from the findings of two tools, Frame and Semgrep, so it
   favours what those two look for and misses what both missed. About 65 of its 193
   entries came from Frame's July LLM run, which Semgrep as shipped has no way to
-  find. The pool is kept fixed so results stay comparable across versions.
+  find.
 - Labels are model-adjudicated. The July Sonnet 5 judge agreed with BenchmarkJava's
   real labels about 89% of the time; the Haiku 5.5 judge that judged the new findings
   agrees with Sonnet on 92% (Frame) and 94% (Semgrep) of the findings both judged.
@@ -83,7 +101,10 @@ It runs Frame (symbolic and its LLM detection layer) and Semgrep OSS, adjudicate
 every finding with an LLM judge (Claude Sonnet 5, via `claude -p`), and keeps the
 union of confirmed true positives in [`ground_truth.pooled.json`](ground_truth.pooled.json)
 (193 vulnerabilities). It grew from an initial 106 as the LLM detection layer found
-vulns neither tool's traditional engine did.
+vulns neither tool's traditional engine did. Four juice-shop NoSQL entries were
+removed after a code review showed the value cannot carry an operator
+(`"status": "removed_on_review"`, with the evidence in `"review"`), which leaves 189
+confirmed entries, 187 of them in scope.
 
 This is a lower bound, not complete ground truth. It holds only vulns that some
 engine found and the judge confirmed. Vulnerabilities all engines missed are absent,
@@ -199,7 +220,7 @@ llm_triage=True)`.
 ## Files
 
 ```
-ground_truth.pooled.json          # 193 pooled, judge-confirmed vulns (191 in scope)
+ground_truth.pooled.json          # 193 pooled entries: 189 confirmed (187 in scope), 4 removed on review
 ground_truth.<repo>.json          # per-repo Frame verdicts
 ground_truth.<repo>.semgrep.json  # per-repo Semgrep detections
 judged_findings.json              # July Sonnet 5 verdicts

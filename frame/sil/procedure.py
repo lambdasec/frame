@@ -255,6 +255,10 @@ class ProcSpec:
     # literals compared without regard to case.
     kind_by_arg_literal: Optional[Dict[str, Any]] = None
 
+    # The sink kind for request data written under an object argument's key (`{ $where: ... }`
+    # runs as JavaScript: `eval`), read from the call's `literal_reads` by key path.
+    kind_by_key: Optional[Dict[str, str]] = None
+
     # The argument that names the algorithm as a string (`hashlib.new("md5")`,
     # `MessageDigest.getInstance("MD5")`, `Cipher.getInstance("DES/CBC/PKCS5Padding")`): a usage
     # sink only when that literal names a weak one (`specs/weak_algorithms.weak_algorithm`).
