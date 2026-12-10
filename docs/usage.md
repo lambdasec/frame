@@ -597,6 +597,54 @@ exit. `runtime.evidence`, `runtime.budget` and `ExploitResult.evidence` expose t
 observations/counter. The offline example uses scripted turns, so it measures
 integration, not a model's vulnerability-discovery ability.
 
+### Runtime pentesting API
+
+Beyond sessions, `frame.pentest` is a Python API for the runtime-testing phases.
+Every call is deterministic and offline; none sends a request on its own beyond the
+HTTP(S) requests the sessions you pass make, and none starts a model. The runnable
+walkthrough is [`runtime_demo.py`](../examples/pentest_sessions/README.md#runtime-phases-walkthrough).
+
+- **Case nomination** (`nominate_cases(index)`): ranks the handlers worth a runtime
+  authorization case from engine facts only (an unprotected resource-reaching entry
+  point, an authorization-soundness lead, or a protected handler to test for IDOR),
+  returning `CaseLead`s that state the fixture evidence the operator must still
+  supply. The engine never invents a URL path or a private value. `CasePlan` pairs a
+  lead with the `AccessCase` / `WriteCase` that completes it.
+- **Application adapter** (`AuthorizationHarness`, `Account`): authenticates a set
+  of accounts once (a failed login is never a silent skip) under one shared request
+  budget, then runs completed cases with `check_access` / `check_write`. The VAmPI
+  and crAPI suites are account-and-case configurations of this adapter and need a
+  live target, so they run only when invoked.
+- **Exploit verification** (`run_replay`, `ReplayTest`, `Oracle`): drives a request
+  through an identity and applies an observable oracle (private object fields, a
+  reflected marker, a redirect off origin, a status differential), with the request
+  and response kept as redacted `Evidence`. A confirmed check serialises to a JSON
+  replay that reruns deterministically. `retest_fix` calls a fix `fixed` only when
+  the replay still executes and the signal is gone; a blocked replay is `unverified`.
+- **Attack-surface inventory** (`build_inventory`, `openapi_operations`): unions the
+  operations an application declares (its OpenAPI documents, via the engine's reader)
+  with the operations seen in recorded traffic, matches each observed request to a
+  templated operation and each operation to its source handler, and reports
+  discovered / reached / tested / blocked per operation and identity. Unmatched
+  traffic is listed, never dropped.
+- **Managed execution** (`ManagedRun`, `NetworkBoundary`, `Budgets`): enforces an
+  origin allowlist, a shared request budget, bounded concurrency and a wall-clock
+  deadline in code, and records a version manifest. It is not an OS or network
+  sandbox; running an untrusted target still needs a real worker boundary.
+- **Out-of-band verification** (`CallbackCollector`): a self-hostable HTTP callback
+  listener that mints unique attempt ids, records callbacks carrying a token, and
+  correlates delayed events with `wait_for`. A DNS listener feeds the same collector
+  through `record("dns", ...)`.
+- **Stateful workflows** (`WorkflowTest`, `Step`, `Burst`, `Invariant`): own fixture
+  setup and cleanup (cleanup always runs), drive an action sequence, optionally fire
+  one action as a bounded concurrency burst, and check observable business-state
+  invariants on the read-back value.
+- **Resumable campaigns** (`Campaign`, `Hypothesis`, `Operation`): a durable JSON
+  record of hypotheses, idempotent operations, redacted evidence, and coverage/cost.
+  Credentials are never persisted; registered secrets are redacted. `load` recovers
+  an interrupted run and `completed` skips finished operations;
+  `retest_for_changes(files)` reopens the hypotheses whose handler is in a changed file.
+
 ### `frame iac [target]`
 
 Infrastructure files (Kubernetes manifests, Dockerfiles, Terraform, CloudFormation) under a directory, or one file, against the policy packs ([iac.md](iac.md)). Findings at or above `--fail-on` exit 1. A violation that depends on values the files do not give is listed as undecided, never as a finding.

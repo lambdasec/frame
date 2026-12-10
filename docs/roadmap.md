@@ -54,46 +54,60 @@ and recorded local results live in [the pentesting evaluation](../benchmarks/pen
      requires the external oracle. The expanded evaluation passes 63/63 checks,
      including scripted agents and a local native Messages API fixture, with zero
      provider model calls. This is integration coverage, not live discovery recall.
-2. **Multi-account authorization testing** (in progress): replay owner/other-user/other-tenant/admin/
-   anonymous requests against explicit access expectations; verify returned objects
-   and state, connect the results to authorization-hunt leads, include correct denials.
-   Initial `check_access` API covers owner, other user and anonymous reads against
-   exact private JSON fields, with a protected control. Expired sessions or absent
-   owner evidence remain inconclusive. Local tenant/admin read controls exercise
-   caller-specified access expectations. `check_write` tests one caller-specified
-   JSON write with owner-visible state before and after, including protected and
-   vulnerable local controls. Fixture setup and cleanup remain caller-managed.
-   `link_case` can attach an explicitly configured case to one uniquely identified
-   handler and its engine facts. Automatic case nomination and application
-   benchmark adapters remain.
-   The current comparison is a deterministic live HTTP check against caller-given
-   policy. It does not use Z3 or infer a policy from code. Planned hunt integration
-   will use the symbolic engine's route, guard and data-access facts to nominate
-   cases, then runtime requests will test the observed access boundary.
-3. **Built-in exploit verification and replay**: per-class observable checks,
-   request/response evidence, replayable tests and live fix retesting; failed login,
-   a broken test or an unreachable target must never be called a verified fix.
-4. **Runtime attack-surface inventory**: combine source routes, browser/proxy traffic
-   and API definitions; map requests to handlers and report discovered/reached/tested/
-   blocked operations and identities. Existing static OpenAPI dispatch is reused.
-5. **Managed execution**: isolated workers, enforced target/network boundaries,
-   request/concurrency/time budgets and reproducible tool versions. A prompt claiming
-   isolation is not an isolation boundary; the standalone exploit executor is local today.
-6. **Out-of-band verification**: self-hostable DNS/HTTP callbacks, unique attempt ids,
-   delayed-event correlation and replay evidence for blind vulnerabilities.
-7. **Stateful workflow and concurrency testing**: fixture setup and cleanup, action
-   sequences, bounded concurrent requests and observable business-state invariants,
-   directed by the existing race/replay/workflow hunts.
-8. **Resumable campaigns**: durable hypotheses, evidence and completed operations,
-   protected session material, interrupted-run recovery, coverage and cost reporting,
-   and change-directed retesting.
+2. **Multi-account authorization testing** (built, less the live application adapters):
+   replay owner/other-user/other-tenant/admin/anonymous requests against explicit
+   access expectations; verify returned objects and state, connect the results to
+   authorization-hunt leads, include correct denials.
+   - [x] `check_access` / `check_write` compare reads and one write across identities
+     against exact private JSON fields, with protected, tenant and admin controls;
+     expired sessions or absent owner evidence stay inconclusive, and `link_case`
+     attaches a configured case to one uniquely identified handler.
+   - [x] `nominate_cases` ranks the handlers worth a case from engine facts only (an
+     unprotected resource-reaching handler, an authorization-soundness lead, or a
+     protected handler to test for IDOR), returning leads that state the fixture
+     evidence the operator must supply; the engine invents no URL or private value.
+   - [x] `AuthorizationHarness` authenticates a set of accounts once under one request
+     budget and runs completed cases; the VAmPI/crAPI suites are configurations of it.
+   This is a deterministic live HTTP check against caller-given policy. It does not
+   use Z3 or infer policy from code; nomination points testing at the handlers, the
+   operator supplies the fixture evidence. Live VAmPI/crAPI target adapters remain.
+3. **Built-in exploit verification and replay** (built): `run_replay` drives a request
+   through an identity and applies an observable oracle (private object fields, a
+   reflected marker, a redirect off origin, a status differential), keeping the
+   request and response as redacted evidence; a confirmed check serialises to a JSON
+   replay that reruns deterministically. `retest_fix` calls a fix `fixed` only when
+   the replay still executes and the signal is gone: a failed login, a transport
+   failure, an unreachable target or a broken replay is `unverified`, never a fix.
+4. **Runtime attack-surface inventory** (built): `build_inventory` unions declared
+   operations (OpenAPI documents, via the engine's reader) with recorded traffic,
+   matches each observed request to a templated operation and each operation to its
+   source handler, and reports discovered/reached/tested/blocked per operation and
+   identity; unmatched traffic is listed, never dropped.
+5. **Managed execution** (built): `ManagedRun` enforces an origin allowlist
+   (`NetworkBoundary`), a shared request budget, bounded concurrency and a wall-clock
+   deadline in code, and records a version manifest. A prompt claiming isolation is
+   not an isolation boundary; this is not an OS/network sandbox, and running an
+   untrusted target still needs a real worker boundary. The executor is local today.
+6. **Out-of-band verification** (built): `CallbackCollector` is a self-hostable HTTP
+   callback listener with unique attempt ids and delayed-event correlation
+   (`wait_for`); a DNS listener feeds the same collector through `record("dns", ...)`.
+   Each callback is kept as replay evidence. An operator runs the DNS authority.
+7. **Stateful workflow and concurrency testing** (built): `WorkflowTest` owns fixture
+   setup and cleanup (cleanup always runs), drives an action sequence, fires one action
+   as a bounded concurrency burst, and checks observable business-state invariants on
+   the read-back value, exercising the races the atomic-write hunt flags.
+8. **Resumable campaigns** (built): `Campaign` is a durable JSON record of hypotheses,
+   idempotent operations, redacted evidence and coverage/cost; it never persists
+   credentials, `load` recovers an interrupted run, `completed` skips finished
+   operations, and `retest_for_changes` reopens the hypotheses in a changed file.
 
-Evaluation: free deterministic local checks on every slice, then pinned VAmPI/crAPI
-application cases and CVE-Bench execution oracles. Keep development cases separate
-from a frozen held-out set; report coverage, confirmed recall, negative controls,
-replay/fix success, time and model cost separately. BAC-Bench remains a source-level,
-positive-only evaluation, not a live-pentest precision score. No new live scores are
-claimed until those adapters and targets have actually run.
+Evaluation: free deterministic local checks on every slice (now 101/101 offline, no
+model calls), then pinned VAmPI/crAPI application cases and CVE-Bench execution
+oracles. Keep development cases separate from a frozen held-out set; report coverage,
+confirmed recall, negative controls, replay/fix success, time and model cost
+separately. BAC-Bench remains a source-level, positive-only evaluation, not a
+live-pentest precision score. No new live scores are claimed until those adapters and
+targets have actually run.
 
 For paid model testing, use Frame's native Anthropic Messages API with Haiku,
 and record the cases, step and token limits, and actual usage.

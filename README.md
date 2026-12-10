@@ -120,7 +120,6 @@ frame fix app.py --guidance findings.json --diff   # patch, re-scan, confirm
 
 Methods and every suite, including SL-COMP for the engine, are in [benchmarks/README.md](https://github.com/lambdasec/frame/blob/main/benchmarks/README.md).
 
-
 ## Documentation
 
 The [documentation index](https://github.com/lambdasec/frame/blob/main/docs/README.md) lists every guide.
@@ -133,7 +132,7 @@ The [documentation index](https://github.com/lambdasec/frame/blob/main/docs/READ
 | [Secrets](https://github.com/lambdasec/frame/blob/main/docs/secrets.md) | Hardcoded credentials by name and by provider format, git-history scanning, live verification with each provider and exactly what it sends |
 | [AI app security](https://github.com/lambdasec/frame/blob/main/docs/llm-security.md) | Prompt injection, model output as taint, MCP tools and tool-metadata attacks, the OWASP LLM Top 10 |
 | [Infrastructure as code](https://github.com/lambdasec/frame/blob/main/docs/iac.md) | Kubernetes, Dockerfiles, Terraform and CloudFormation, how close they are to Kubernetes, BuildKit and HCL, writing policies, how Z3 decides them |
-| [AI layer](https://github.com/lambdasec/frame/blob/main/docs/ai.md) | Detect, triage, the authorization and business-logic hunts, invariants as data, exploit, fix, and proof-carrying reproductions, with any OpenAI-compatible model, including on-device; [session tools](docs/usage.md#structured-session-tools) add named HTTP/browser accounts, while [authorization comparisons](docs/usage.md#authorization-comparison-api) deterministically check explicit access expectations |
+| [AI layer](https://github.com/lambdasec/frame/blob/main/docs/ai.md) | Detect, triage, the authorization and business-logic hunts, invariants as data, exploit, fix, and proof-carrying reproductions, with any OpenAI-compatible model, including on-device; [session tools](docs/usage.md#structured-session-tools) add named HTTP/browser accounts, and the [runtime pentesting API](docs/usage.md#runtime-pentesting-api) adds case nomination, observable exploit replay and fix retesting, an attack-surface inventory, managed budgets, out-of-band callbacks, concurrency invariants and resumable campaigns |
 | [Separation logic engine](https://github.com/lambdasec/frame/blob/main/docs/engine.md) | The prover under the scanner: capabilities, syntax, CLI, Python API, SL-COMP results |
 | [Roadmap](https://github.com/lambdasec/frame/blob/main/docs/roadmap.md) | What is built, the approximations kept, and what is next |
 | [Examples](https://github.com/lambdasec/frame/blob/main/examples/README.md) | Runnable walkthroughs with real output: dependencies end to end, mitigations, adapting to a breaking upgrade, malicious packages, container runtimes, secrets, Kubernetes, AI apps and MCP servers, business-logic limits, engine queries, configuration files |

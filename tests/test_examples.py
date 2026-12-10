@@ -81,6 +81,28 @@ def test_pentest_authorization_walkthrough(tmp_path):
     assert all(line in readme for line in proc.stdout.strip().splitlines())
 
 
+def test_pentest_runtime_phases_walkthrough(tmp_path):
+    work = tmp_path / "pentest_sessions"
+    shutil.copytree(EXAMPLES / "pentest_sessions", work)
+    proc = subprocess.run([sys.executable, "runtime_demo.py"], cwd=work,
+                          env={**os.environ, "PYTHONPATH": str(ROOT)},
+                          capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    readme = (work / "README.md").read_text()
+    assert proc.stdout.strip().splitlines() == [
+        "Nominated missing_authorization: confirmed",
+        "Replay: confirmed",
+        "Fix retest: fixed",
+        "Surface: reached=1 untested_reached=0",
+        "Managed run: alice,bob",
+        "OOB callback: confirmed",
+        "Workflow vulnerable invariant held: False",
+        "Workflow safe invariant held: True",
+        "Campaign confirmed then reopened: 1",
+    ]
+    assert all(line in readme for line in proc.stdout.strip().splitlines())
+
+
 def test_pentest_browser_walkthrough(tmp_path):
     pytest.importorskip("playwright.sync_api")
     work = tmp_path / "pentest_sessions"
