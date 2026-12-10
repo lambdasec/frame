@@ -4,6 +4,12 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-10
+
+### Added
+
+- A runtime pentesting Python API (`frame.pentest`) that extends the session and authorization-comparison primitives across the testing lifecycle, all offline-reproducible with no model calls: authorization cases nominated from the engine's own handler facts (the engine never invents a URL or a private value), an authorization harness that authenticates named accounts once under one request budget, observable exploit replay with conservative fix retesting (a blocked replay is never called fixed), an attack-surface inventory that unions source routes, recorded traffic and OpenAPI definitions, managed runs with an origin allowlist and request, concurrency and time budgets, an out-of-band callback collector for blind findings, stateful workflow tests with a bounded concurrency burst and business-state invariants, and resumable campaigns that skip completed work, reopen hypotheses in changed files and never persist credentials. See [docs/usage.md](https://github.com/lambdasec/frame/blob/main/docs/usage.md#runtime-pentesting-api).
+
 ## [1.4.0] - 2026-12-05
 
 ### Added
@@ -233,7 +239,8 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 The first stable release: five languages (Python, JavaScript/TypeScript, Java, C# and C/C++), cross-file taint by default, 70+ framework packs, `--changed` / baselines / `frame verify` for CI and coding agents, the GitHub Action and pre-commit hook, the optional AI layer (detect, triage, exploit, fix), and the separation logic engine on Z3.
 
-[Unreleased]: https://github.com/lambdasec/frame/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/lambdasec/frame/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/lambdasec/frame/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/lambdasec/frame/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lambdasec/frame/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/lambdasec/frame/compare/v1.2.0...v1.2.1

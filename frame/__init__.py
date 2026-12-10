@@ -40,7 +40,7 @@ from frame.predicates import (
     ListSegment, Tree, GenericPredicate
 )
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 __all__ = [
     # Core formulas and expressions
     "Formula", "Emp", "PointsTo", "SepConj", "Wand", "And", "Or", "Not",
