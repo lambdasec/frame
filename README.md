@@ -1,7 +1,7 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/lambdasec/frame/main/assets/logo.svg" alt="Frame" width="400">
   <p align="center">
-    <strong>The sound, open SAST for modern apps: code, dependencies, secrets, infrastructure and AI, in one tool</strong>
+    <strong>The sound, open security agent for modern apps: code, dependencies, secrets, infrastructure, AI, and the running app, in one tool</strong>
   </p>
   <p align="center">
     <a href="https://github.com/lambdasec/frame/actions/workflows/tests.yml"><img src="https://github.com/lambdasec/frame/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
@@ -18,6 +18,30 @@ Frame finds vulnerabilities by **following attacker data through your code**, ac
 
 Where a team runs Semgrep for code, Snyk or Endor Labs for dependencies, gitleaks for secrets and checkov for infrastructure, Frame is one tool that does all of it, proves what it reports, and stays free and local. It is a genuine alternative to Semgrep, Snyk, Endor Labs, Veracode and ZeroPath: open where they are closed, sound where they pattern-match, and complete where they cover one layer. The numbers are in [Benchmarks](#benchmarks).
 
+## One agent, the whole lifecycle
+
+Most tools cover one slice: a SAST linter, an SCA platform, a secrets scanner, or an autonomous pentester. Frame is one agent that runs the whole loop, from the code to the running app, and carries every finding up an **evidence ladder** so you always know how far it was proved:
+
+<p align="center"><code>matched&nbsp;→&nbsp;data-flow&nbsp;→&nbsp;solver-verified&nbsp;→&nbsp;exploit-confirmed&nbsp;→&nbsp;runtime-confirmed</code></p>
+
+A pattern match is a lead; a solver-verified finding is proved reachable; an exploit-confirmed one triggered a fault in your own code; a runtime-confirmed one was observed against the running app. The same evidence model spans every layer:
+
+| Capability | Frame | Rule SAST | SCA platform | Commercial AI SAST | Pentest agent |
+|---|:--:|:--:|:--:|:--:|:--:|
+| Taint / dataflow detection | ✓ | ✓ | ~ | ✓ | ✗ |
+| Symbolic proof of reachability (SL/Z3) | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Dependencies by reachability | ✓ | ~ | ✓ | ✓ | ✗ |
+| Secrets + git history | ✓ | ~ | ~ | ✓ | ✗ |
+| IaC policy, Z3-decided | ✓ | ~ | ✗ | ~ | ✗ |
+| AI-app / LLM + MCP security | ✓ | ✗ | ✗ | ~ | ✗ |
+| Authorization / business logic, by intent | ✓ | ✗ | ✗ | ~ | ~ |
+| Exploit + proof-carrying reproduction | ✓ | ✗ | ✗ | ~ | ✓ |
+| Agentic runtime pentesting | ✓ | ✗ | ✗ | ✗ | ✓ |
+| Automated fix + retest | ✓ | ~ | ~ | ~ | ~ |
+| Open, self-hostable, reproducible | ✓ | ~ | ✗ | ✗ | ~ |
+
+Only Frame's column is full top to bottom, and the proof and AI-app rows are empty for everyone else. Columns are tool categories, not single products, marked by what each generally does; `~` means partial.
+
 ## What Frame scans
 
 - **Code, across files, in five languages**: Python, JavaScript/TypeScript, Java, C# and C/C++. A request that enters a controller and reaches a query three files away is one finding, not a lead. 100+ finding types, from SQL injection and SSRF to IDOR and C/C++ memory safety, each proved by taint or by the separation logic engine. [121 framework packs](https://github.com/lambdasec/frame/blob/main/docs/coverage.md) (Flask, Django, Spring, ASP.NET, Express, and more), plus your own stack in one TOML file.
@@ -28,6 +52,7 @@ Where a team runs Semgrep for code, Snyk or Endor Labs for dependencies, gitleak
 - **Infrastructure as code**: Kubernetes against the Pod Security Standards (matching the admission controller's own evaluator), Dockerfiles as BuildKit parses them, Terraform as HCL evaluates it (AWS, Azure, Google Cloud), and CloudFormation with its intrinsic functions. Every policy is decided with Z3, and what depends on values the files do not give is reported as undecided, not guessed.
 - **Containers**: OS packages read from an image's layers (Debian, Ubuntu, Alpine, RHEL and more) and matched against the distributions' own advisories.
 - **[AI applications](https://github.com/lambdasec/frame/blob/main/docs/llm-security.md)**: prompt injection, model output reaching a sink, and MCP servers, including hidden instructions in tool metadata that the person approving the tool cannot see, mapped to the OWASP LLM Top 10.
+- **[The running app](https://github.com/lambdasec/frame/blob/main/docs/usage.md#runtime-pentesting-api), with an agent**: authenticated HTTP and browser sessions, multi-account authorization testing with cases nominated from the engine's own facts, observable exploit replay with conservative fix retesting (a blocked replay is never called fixed), an attack-surface inventory that unions source routes, traffic and API definitions, out-of-band callbacks for blind bugs, concurrency-invariant checks and resumable campaigns. Every step is offline-reproducible; a live run is budget-bounded and origin-scoped.
 
 ## Why it is different
 
