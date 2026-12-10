@@ -95,9 +95,8 @@ replay/fix success, time and model cost separately. BAC-Bench remains a source-l
 positive-only evaluation, not a live-pentest precision score. No new live scores are
 claimed until those adapters and targets have actually run.
 
-For paid model testing, use Frame's native Anthropic Messages API with Haiku.
-The user authorized up to $50 for live testing in this session. Record the cases,
-step and token limits, and actual usage against that cap.
+For paid model testing, use Frame's native Anthropic Messages API with Haiku,
+and record the cases, step and token limits, and actual usage.
 
 ### Continuing work
 
