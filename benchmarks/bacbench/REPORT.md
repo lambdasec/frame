@@ -8,6 +8,8 @@ Claude Haiku 5.5 as the model. How the harness runs and scores is in [README.md]
 
 ## Result
 
+Frame's hunt detects **22 of 30** advisories and pairs **11**, with every matched finding read by hand against the advisory. ABSENTIA's paper reports 19 detected and 17 paired on the same set; a single unstructured agent with the same model gets 3; CodeQL and Semgrep get none.
+
 <p align="center"><img src="../../assets/chart-bacbench.svg" alt="BAC-Bench, 30 real broken-access-control advisories: Frame detects 22/30 and pairs 11/30; ABSENTIA 19/30 and 17/30; a single agent 3/30; CodeQL and Semgrep 0/30" width="760"></p>
 
 | System | Detected | Paired | Scored by |

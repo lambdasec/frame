@@ -27,6 +27,8 @@ The five apps: `anonymous-github`, `demo-netflicks`, `juice-shop`, `webgoat`,
 
 ## Results
 
+On a pooled ground truth of **187 confirmed real vulnerabilities**, Frame with its LLM layer reaches **0.71 recall at 0.85 precision**, ahead of Semgrep OSS (0.55 / 0.47) on both, and leads on every one of the five applications. The symbolic core alone matches Semgrep's recall at higher precision, with no model.
+
 Frame pairs a sound symbolic core (taint + separation logic) with an optional LLM
 layer for detection, an authorization hunt, and triage. Numbers are on the pooled
 ground truth: 187 judge-confirmed vulnerabilities in scope across the 5 apps.
