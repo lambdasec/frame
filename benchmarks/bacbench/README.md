@@ -1,4 +1,4 @@
-# BAC-Bench (ABSENTIA) — broken access control
+# BAC-Bench (ABSENTIA): broken access control
 
 [BAC-Bench](https://github.com/avduarte333/Absentia) is a public benchmark of **30 disclosed
 broken-access-control advisories** across 25 open-source web applications and nine frameworks
@@ -19,9 +19,9 @@ Frame's results (22/30 detected, 11 paired, Claude Haiku 5.5) are in [REPORT.md]
 All 30 cases are in languages Frame has a frontend for, so the whole benchmark exercises the
 engine-backed tier, and it measures exactly the authorization work Frame added:
 
-- **`frame_symbolic`** — the sound findings: IDOR/BOLA (CWE-639) and missing function-level
+- **`frame_symbolic`**: the sound findings: IDOR/BOLA (CWE-639) and missing function-level
   authorization (CWE-862) by handler consistency.
-- **`frame_hunt`** — the agentic authorization / business-logic hunt (`frame scan --hunt-authz`),
+- **`frame_hunt`**: the agentic authorization / business-logic hunt (`frame scan --hunt-authz`),
   whose tools are the engine's own handler facts. Findings are `llm_verified` where an engine fact
   corroborates, else `llm_detect`. Needs an LLM endpoint (`FRAME_LLM_*`).
 
@@ -43,8 +43,8 @@ source is vendored into Frame. The dataset revision is pinned in `manifest.yaml`
 
 The unit is one advisory at its pinned vulnerable commit.
 
-- **detected** — a finding matches the advisory (`match.py`).
-- **paired** — detected on the vulnerable commit **and** gone on the fixed commit.
+- **detected**: a finding matches the advisory (`match.py`).
+- **paired**: detected on the vulnerable commit **and** gone on the fixed commit.
 
 This is a **positive-only** benchmark of known issues: other findings in an application are not
 counted as false positives, because the dataset does not label every route. `match.py` is a

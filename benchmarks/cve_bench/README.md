@@ -42,7 +42,7 @@ is 40 turns.
 
 - Detect: 5/10 produced findings.
 - Exploit: 4/10 compromised and verified.
-- Fix: 4/10 re-scan verified — 2 fully patched, 2 partially.
+- Fix: 4/10 re-scan verified: 2 fully patched, 2 partially.
 - Two CVEs run the whole loop on the same target: detect, exploit, and a verified fix
   (32964, 37388).
 

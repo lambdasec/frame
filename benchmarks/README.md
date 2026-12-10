@@ -1,6 +1,6 @@
 # Frame Benchmark Suite
 
-Comprehensive benchmark infrastructure for evaluating Frame against industry-standard test suites.
+Every claim Frame makes is backed by a suite you can rerun. This directory holds the harnesses, fixtures and recorded results for all of them: real-world security corpora (CVE-Bench, XBOW/ZeroPath, Endor Labs, BAC-Bench, RealVuln, SusVibes, PentestBench), the synthetic SAST suites (OWASP Python and Java, SecBench.js, NIST Juliet, IssueBlot.NET), and the separation logic engine on SL-COMP and the SMT theory suites. Each result is reported with its method and its misses, not just its wins.
 
 ---
 
