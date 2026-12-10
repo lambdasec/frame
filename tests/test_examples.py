@@ -5,6 +5,7 @@ user would see breaks this test instead of silently outdating the docs."""
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,91 @@ def frame(cwd: Path, env: dict, *args: str) -> str:
     proc = subprocess.run([sys.executable, "-m", "frame.cli", *args], cwd=cwd, env=env,
                           capture_output=True, text=True, timeout=600)
     return proc.stdout + proc.stderr
+
+
+def _session_example(work, script, args=(), browser=False):
+    """Bound the complete walkthrough separately from each browser operation.
+
+    A Chromium launch plus several 15s operations can legitimately exceed 60s
+    on a loaded host. A timeout still fails and kills this test's process group.
+    """
+    command = [sys.executable, script, *args]
+    proc = subprocess.Popen(command, cwd=work, env={**os.environ, "PYTHONPATH": str(ROOT)},
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=os.name == "posix")
+    try:
+        out, err = proc.communicate(timeout=180 if browser else 30)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except ProcessLookupError:
+            pass
+        out, err = proc.communicate()
+        pytest.fail(f"local session walkthrough timed out: {out}{err}")
+    return subprocess.CompletedProcess(command, proc.returncode, out, err)
+
+
+def test_pentest_sessions_walkthrough(tmp_path):
+    work = tmp_path / "pentest_sessions"
+    shutil.copytree(EXAMPLES / "pentest_sessions", work)
+    proc = subprocess.run([sys.executable, "demo.py"], cwd=work,
+                          env={**os.environ, "PYTHONPATH": str(ROOT)},
+                          capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    readme = (work / "README.md").read_text()
+    lines = proc.stdout.strip().splitlines()
+    assert len(lines) == 5
+    assert all(line in readme for line in lines)
+
+
+def test_pentest_authorization_walkthrough(tmp_path):
+    work = tmp_path / "pentest_sessions"
+    shutil.copytree(EXAMPLES / "pentest_sessions", work)
+    proc = subprocess.run([sys.executable, "authz_demo.py"], cwd=work,
+                          env={**os.environ, "PYTHONPATH": str(ROOT)},
+                          capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    readme = (work / "README.md").read_text()
+    assert proc.stdout.strip().splitlines() == [
+        "Protected: protected",
+        "Vulnerable: confirmed",
+        "Tenant protected: protected",
+        "Tenant vulnerable: confirmed",
+        "Write protected: protected",
+        "Write vulnerable: confirmed",
+        "Linked handler: get_object (app.py)",
+        "Expired owner: inconclusive",
+    ]
+    assert all(line in readme for line in proc.stdout.strip().splitlines())
+
+
+def test_pentest_browser_walkthrough(tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    work = tmp_path / "pentest_sessions"
+    shutil.copytree(EXAMPLES / "pentest_sessions", work)
+    proc = _session_example(work, "browser_demo.py", browser=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    readme = (work / "README.md").read_text()
+    lines = proc.stdout.strip().splitlines()
+    assert len(lines) == 6
+    assert all(line in readme for line in lines)
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["http", "browser"])
+def test_pentest_agent_walkthrough(tmp_path, browser):
+    if browser:
+        pytest.importorskip("playwright.sync_api")
+    work = tmp_path / "pentest_sessions"
+    shutil.copytree(EXAMPLES / "pentest_sessions", work)
+    proc = _session_example(work, "agent_demo.py", args=["--browser"] if browser else [], browser=browser)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    readme = (work / "README.md").read_text()
+    lines = proc.stdout.strip().splitlines()
+    assert len(lines) == 7
+    assert all(line in readme for line in lines)
 
 
 @pytest.fixture

@@ -174,6 +174,17 @@ Recall 0.75 at zero false positives, majority vote over 3 runs. Full study:
 
 ---
 
+## Runtime Security Testing
+
+The [pentesting evaluation](pentesting/README.md) records local runtime
+regressions for authenticated sessions and read/write authorization. It also
+records the separate [LLM-judged PentestBench white-box report](pentesting/README.md#pentestbench-results).
+Frame symbolic produced 354 reports on 14 of 17 apps. With Haiku 5.5 detection
+and triage, Frame produced 983 reports on 15 of 17 apps. Haiku reviewed all
+1,028 unique reports and supported at least one finding on **13/17 apps**
+for Frame symbolic and **15/17 apps** for Frame + Haiku. LLM-judged pooled F1 was
+**40.40%** and **76.99%**, respectively. Official catalog scoring is pending.
+
 ## Real-World Benchmark (Endor Labs Corpus)
 
 Synthetic suites can overstate real-world quality. That is Endor Labs' central

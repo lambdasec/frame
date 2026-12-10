@@ -429,7 +429,12 @@ def create_parser() -> argparse.ArgumentParser:
     exploit_parser.add_argument(
         "--success-check",
         help="Shell command re-run after each step; exit 0 means solved (success "
-             "oracle). Omit to let the agent self-terminate when it verifies success."
+             "oracle). Without an oracle the run remains unsolved."
+    )
+    exploit_parser.add_argument(
+        "--sessions", default=None, metavar="FILE",
+        help="JSON identity/login recipes for structured session tools instead of a shell. "
+             "Defaults to pentest.sessions_file in the Frame config; credentials stay on the host."
     )
     exploit_parser.add_argument(
         "--max-steps", type=int, default=None,
@@ -1396,11 +1401,17 @@ def cmd_exploit(args) -> int:
 
     # Proof-carrying dependency reachability: no live target, generate tests instead.
     if getattr(args, "deps", False):
+        if getattr(args, "sessions", None) is not None:
+            print("Error: --sessions is for live targets and cannot be used with --deps.", file=sys.stderr)
+            return 2
         return _cmd_exploit_deps(args, config)
     if not args.target:
         print("Error: --target is required (or use --deps for dependency reachability tests).",
               file=sys.stderr)
         return 1
+    if getattr(args, "sessions", None) is not None and not args.sessions.strip():
+        print("Error: --sessions requires a nonempty recipes path.", file=sys.stderr)
+        return 2
     from frame import config as settings
     args.max_steps = settings.setting("llm", "exploit_max_steps", flag=args.max_steps)
     config.exploit_max_steps = args.max_steps
@@ -1441,10 +1452,34 @@ def cmd_exploit(args) -> int:
             except Exception:
                 return False
 
-    exec_tool = local_exec_tool(timeout=args.exec_timeout)
-    result = exploit_agentic(task_prompt, config, exec_tool=exec_tool,
-                             guidance=guidance, is_solved=is_solved,
-                             max_steps=args.max_steps)
+    session_file = settings.setting("pentest", "sessions_file", flag=getattr(args, "sessions", None))
+    session_runtime = None
+    if session_file:
+        from frame.pentest.agent_tools import SessionTools
+        session_path = Path(session_file)
+        if getattr(args, "sessions", None) is None and settings.active().source:
+            session_path = Path(settings.active().source).parent / session_path
+        try:
+            session_runtime = SessionTools.from_file(session_path, args.target, **{
+                k: settings.setting("pentest", k)
+                for k in ("timeout", "max_requests", "max_body_bytes", "max_output_chars")})
+        except (ValueError, TypeError, KeyError, OSError):
+            print("Error: invalid session recipes, limits or missing credential environment value.", file=sys.stderr)
+            return 2
+    try:
+        if session_runtime is not None:
+            with session_runtime:
+                result = exploit_agentic(task_prompt, config, exec_tool=None, session_tools=session_runtime,
+                                         guidance=guidance, is_solved=is_solved, max_steps=args.max_steps)
+        else:
+            exec_tool = local_exec_tool(timeout=args.exec_timeout)
+            result = exploit_agentic(task_prompt, config, exec_tool=exec_tool,
+                                     guidance=guidance, is_solved=is_solved, max_steps=args.max_steps)
+    except Exception:
+        if session_runtime is None:
+            raise
+        print("Error: structured session investigation could not run.", file=sys.stderr)
+        return 2
 
     out = {
         "target": args.target,
@@ -1454,11 +1489,16 @@ def cmd_exploit(args) -> int:
         "guided": guidance is not None,
         "provenance": guidance.get("provenance") if guidance else None,
     }
+    if session_runtime is not None:
+        out.update(mode="sessions", requests_used=session_runtime.budget.used, evidence=result.evidence)
+        out = session_runtime.redact(out)
     if getattr(args, "trace_out", None):
         try:
             with open(args.trace_out, "w") as fh:
-                json.dump({"model": config.model, "summary": out,
-                           "transcript": result.transcript}, fh, indent=2, default=str)
+                trace = {"model": config.model, "summary": out, "transcript": result.transcript}
+                if session_runtime is not None:
+                    trace = session_runtime.redact(trace)
+                json.dump(trace, fh, indent=2, default=str)
         except Exception as e:
             print(f"Warning: could not write trace to {args.trace_out}: {e}",
                   file=sys.stderr)
@@ -1468,7 +1508,9 @@ def cmd_exploit(args) -> int:
         status = "✓ EXPLOITED" if result.solved else "✗ NOT EXPLOITED"
         print(f"{status}  (steps={result.steps}, reason={result.reason}, "
               f"guided={out['guided']}"
-              + (f", lead={out['provenance']}" if guidance else "") + ")")
+              + (f", lead={out['provenance']}" if guidance else "")
+              + (f", mode=sessions, observations={len(result.evidence)}, requests={session_runtime.budget.used}"
+                 if session_runtime is not None else "") + ")")
     return 0 if result.solved else 1
 
 

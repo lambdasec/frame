@@ -62,6 +62,13 @@ SCHEMA: Dict[str, Dict[str, _Spec]] = {
         "exploit_max_steps": (int, None, 250),
         "hunt_max_steps": (int, None, 200),
     },
+    "pentest": {
+        "sessions_file": (str, None, ""),
+        "timeout": (int, None, 15),
+        "max_requests": (int, None, 100),
+        "max_body_bytes": (int, None, 1048576),
+        "max_output_chars": (int, None, 4000),
+    },
     "hunt": {
         "max_units": (int, None, None),
         "unit_steps": (int, None, 24),

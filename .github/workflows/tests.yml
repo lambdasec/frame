@@ -63,6 +63,30 @@ jobs:
         print('Basic functionality test passed')
         "
 
+  pentest-browser:
+    # Browser support stays optional for scanner users; this job must run real
+    # Chromium. The evaluation exits nonzero for skipped or incomplete checks.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+    - name: Install browser test dependencies
+      run: pip install -e ".[dev,pentest]"
+    - name: Install Chromium
+      run: python -m playwright install --with-deps chromium
+    - name: Run real browser evaluation (no model API)
+      run: python benchmarks/pentesting/run.py --browser --output pentest-browser-results.json
+    - name: Preserve browser evaluation results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: pentest-browser-results
+        path: pentest-browser-results.json
+        if-no-files-found: warn
+
   reproduction:
     # Cross-language proof-carrying reproduction exemplars: compile and run each case's
     # confirmed driver so a marker reaches the sink THROUGH the project (a direct call is

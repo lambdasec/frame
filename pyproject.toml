@@ -58,6 +58,10 @@ scan = [
     "tree-sitter-hcl>=1.2.0",
     "PyYAML>=6.0",                     # deployment files (Compose, Kubernetes) for configuration mitigations
 ]
+# Optional browser access for runtime pentesting.
+pentest = [
+    "playwright>=1.48,<2",             # optional isolated browser login; install Chromium separately
+]
 # Downloading and running the SL-COMP / SMT-LIB benchmark suites.
 benchmarks = [
     "requests>=2.25.0",
@@ -74,7 +78,7 @@ dev = [
     "mypy>=1.5.0",
 ]
 all = [
-    "frame-security[scan,benchmarks,dev]",
+    "frame-security[scan,benchmarks,dev,pentest]",
 ]
 
 [project.scripts]

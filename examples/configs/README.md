@@ -13,6 +13,8 @@ command-line flag  >  environment variable  >  config file  >  built-in default
 The environment holds only what belongs to the machine running Frame:
 - the model endpoint: `FRAME_LLM_BASE_URL`, `FRAME_LLM_MODEL`, and the variable holding the key;
 - the knowledge base: `FRAME_KB=off`, and its sources and caches.
+- runtime test-account credentials, referenced by variable name in session recipes
+  (for example `APP_TEST_PASSWORD`, not a new `FRAME_*` setting).
 
 Everything else goes in the file. The full list of keys is in
 [docs/usage.md](../../docs/usage.md#configuration).
@@ -25,6 +27,7 @@ Everything else goes in the file. The full list of keys is in
 | [`ai.toml`](ai.toml) | the AI layer: endpoint, model, the key's variable, streaming, a verdict cache |
 | [`dependencies.toml`](dependencies.toml) | a licence policy, and the knowledge base and advisories from a mirror |
 | [`hunt.toml`](hunt.toml) | an unattended authorization hunt: outage waits, unit and scout budgets, traces |
+| [`pentest.toml`](pentest.toml) | structured live exploit sessions: a recipes file and shared HTTP/browser budgets |
 
 Copy one to your project as `.frame.toml` and edit it.
 

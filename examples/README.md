@@ -21,6 +21,14 @@ An Express app with a vulnerable lodash and an old Express. It shows the depende
 A Maven service using fastjson and Log4j. Frame finds the Log4j mitigation already set in the Dockerfile, and says why it is only partial. It notices fastjson's complete mitigation is missing, and `--mitigate` writes it and confirms it took effect.
 *Runs offline.*
 
+### [pentest_sessions](pentest_sessions/README.md): isolated HTTP test accounts
+
+Two accounts log in through form and JSON requests, read a protected object, and
+observe a deliberately vulnerable route. A second walkthrough uses real Chromium
+for a CSRF-protected two-step TOTP login, cookie transfer and fresh tokens on writes.
+Expired sessions stop before the action.
+*Runs locally with no model or external service; the browser walkthrough needs the optional pentest extra and Chromium.*
+
 ### [adapt-werkzeug](adapt-werkzeug/README.md): an upgrade that breaks your code
 
 A Flask-style helper on Werkzeug 2. The fix is Werkzeug 3, which removed two functions the code uses. `--verify` runs the tests and rolls the upgrade back; `--adapt` lets a model rewrite the code, and the result is kept only because the tests pass and a re-scan finds nothing new.

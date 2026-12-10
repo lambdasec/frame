@@ -16,6 +16,27 @@ Structural analysis cannot reach everything: frameworks it does not know, flows 
 
 ## Setting it up
 
+Runtime testing now has an initial [isolated HTTP session API](usage.md#http-session-api)
+for form/JSON login, cookie or bearer identities, CSRF refresh and explicit identity
+checks before actions. Optional [browser access](usage.md#browser-session-api) adds
+configured login/TOTP steps, authenticated actions and verified cookie transfer.
+These primitives run without a model. `frame exploit --sessions FILE` now exposes
+[structured session tools](usage.md#structured-session-tools) to the exploit agent,
+with host-side credentials, redacted evidence and a shared request budget. This
+mode offers no shell tool. Observable success still requires the external oracle;
+a login or HTTP 200 does not prove exploitation. The normal shell-based exploit
+mode remains available without a session recipe. Managed worker isolation is
+still planned in the [roadmap](roadmap.md#autonomous-web-pentesting). The
+[evaluation plan](../benchmarks/pentesting/README.md) separates transport regression
+checks from future live application scores.
+
+The [authorization comparison](usage.md#authorization-comparison-api) tests
+configured accounts against a live resource and explicit private fields. It is
+deterministic and uses neither an LLM nor Z3. The existing `--hunt-authz` uses
+source analysis and engine queries to find candidate flaws; connecting those
+leads to runtime access cases remains planned. The `--sessions` exploit agent
+does use an LLM to choose actions, while the session tools themselves do not.
+
 Any OpenAI-compatible endpoint works: a local server, a hosted open model, or a frontier API. The endpoint and model come from the environment or from the `[llm]` table of `.frame.toml`; the variables win over the file.
 
 ```bash

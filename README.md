@@ -113,11 +113,13 @@ frame fix app.py --guidance findings.json --diff   # patch, re-scan, confirm
 | [Endor Labs corpus](https://github.com/lambdasec/frame/blob/main/benchmarks/endor_corpus/README.md) | 187 vulns in 5 production apps | recall **0.71**, precision **0.85** (engine alone 0.55 / 0.59) | Semgrep 0.55 / 0.47 |
 | [BAC-Bench](https://github.com/lambdasec/frame/blob/main/benchmarks/bacbench/REPORT.md) | Broken access control, 30 real advisories | **22/30** found, 11 paired | ABSENTIA 19 / 17, CodeQL and Semgrep 0 |
 | [RealVuln IDOR/BOLA](https://github.com/lambdasec/frame/blob/main/benchmarks/realvuln_authz/REPORT.md) | Broken authorization, 4 real apps | **6/8** found, precision **1.00** | 0 false positives on safe controls |
+| [PentestBench (LLM-judged)](benchmarks/pentesting/README.md#pentestbench-results) | White-box pentesting, 17 apps | Frame + Haiku 5.5 **15/17** apps, **76.99%** pooled F1 | Frame symbolic **13/17** apps, **40.40%** pooled F1, same judge |
 | [CVE-Bench](https://github.com/lambdasec/frame/blob/main/benchmarks/cve_bench/README.md) | Detect, exploit, fix on 10 live CVEs | **5 / 4 / 4** of 10 | each stage verified on a live target |
 | [SusVibes](https://github.com/lambdasec/frame/blob/main/benchmarks/susvibes/README.md) | 181 real-CVE Python pairs | recall **0.14**, precision **0.56** | Semgrep 0.06 / 0.55 |
 | [Cross-file exemplars](https://github.com/lambdasec/frame/blob/main/benchmarks/exemplars/README.md) | Hand-labelled precision on 4 real apps | **98%** | CodeQL 95% |
 
 Methods and every suite, including SL-COMP for the engine, are in [benchmarks/README.md](https://github.com/lambdasec/frame/blob/main/benchmarks/README.md).
+
 
 ## Documentation
 
@@ -131,7 +133,7 @@ The [documentation index](https://github.com/lambdasec/frame/blob/main/docs/READ
 | [Secrets](https://github.com/lambdasec/frame/blob/main/docs/secrets.md) | Hardcoded credentials by name and by provider format, git-history scanning, live verification with each provider and exactly what it sends |
 | [AI app security](https://github.com/lambdasec/frame/blob/main/docs/llm-security.md) | Prompt injection, model output as taint, MCP tools and tool-metadata attacks, the OWASP LLM Top 10 |
 | [Infrastructure as code](https://github.com/lambdasec/frame/blob/main/docs/iac.md) | Kubernetes, Dockerfiles, Terraform and CloudFormation, how close they are to Kubernetes, BuildKit and HCL, writing policies, how Z3 decides them |
-| [AI layer](https://github.com/lambdasec/frame/blob/main/docs/ai.md) | Detect, triage, the authorization and business-logic hunts, invariants as data, exploit, fix, and proof-carrying reproductions, with any OpenAI-compatible model, including on-device |
+| [AI layer](https://github.com/lambdasec/frame/blob/main/docs/ai.md) | Detect, triage, the authorization and business-logic hunts, invariants as data, exploit, fix, and proof-carrying reproductions, with any OpenAI-compatible model, including on-device; [session tools](docs/usage.md#structured-session-tools) add named HTTP/browser accounts, while [authorization comparisons](docs/usage.md#authorization-comparison-api) deterministically check explicit access expectations |
 | [Separation logic engine](https://github.com/lambdasec/frame/blob/main/docs/engine.md) | The prover under the scanner: capabilities, syntax, CLI, Python API, SL-COMP results |
 | [Roadmap](https://github.com/lambdasec/frame/blob/main/docs/roadmap.md) | What is built, the approximations kept, and what is next |
 | [Examples](https://github.com/lambdasec/frame/blob/main/examples/README.md) | Runnable walkthroughs with real output: dependencies end to end, mitigations, adapting to a breaking upgrade, malicious packages, container runtimes, secrets, Kubernetes, AI apps and MCP servers, business-logic limits, engine queries, configuration files |

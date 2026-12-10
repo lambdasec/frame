@@ -198,6 +198,11 @@ The settings tables:
 | `llm.agent_retries` | 5 | retries for a failed agent turn (backoff 2, 4, 8, 16, 30 s; a 429 or 503 waits what its `Retry-After` header asks, up to 120 s) |
 | `llm.exploit_max_steps` | 250 | `exploit` steps (`--max-steps` wins) |
 | `llm.hunt_max_steps` | 200 | turns for the single-agent hunt, where Frame has no frontend for the language |
+| `pentest.sessions_file` | empty (shell mode) | live exploit identity/login recipes JSON; `--sessions FILE` wins; config-relative paths resolve beside the config file, flag-relative paths from the working directory |
+| `pentest.timeout` | 15 | positive seconds per structured HTTP/browser operation |
+| `pentest.max_requests` | 100 | positive shared budget for all structured accounts, logins, identity checks, CSRF fetches, redirect hops and transfers |
+| `pentest.max_body_bytes` | 1048576 | positive HTTP body limit, including HTTP identity checks; not a browser process memory limit |
+| `pentest.max_output_chars` | 4000 | positive cap on each redacted response/DOM preview in characters |
 | `hunt.concurrency` | 8 | unit agents at once |
 | `hunt.unit_steps` | 24 | tool turns per unit |
 | `hunt.max_units` | all | units audited (the rest are reported as deferred) |
@@ -220,6 +225,7 @@ Every file Frame reads from a project:
 |---|---|
 | `.frame.toml` / `[tool.frame]` in `pyproject.toml` | the settings above |
 | `.frame/packs/*.toml` | the project's own framework packs ([coverage.md](coverage.md)) |
+| `pentest.sessions_file` (JSON, path chosen in the Frame config or with `--sessions`) | named runtime identities/login/action recipes, with environment references for credentials; execution limits remain in `[pentest]` |
 | `.frame/kb.lock` | the pinned knowledge-base revision (`frame kb pull --lock`) |
 | `.frame/vex.toml` | recorded VEX decisions ([dependencies.md](dependencies.md#vex)) |
 | `.frame-baseline.json` (any name) | accepted findings (`--baseline`, `--write-baseline`) |
@@ -348,7 +354,248 @@ Patches findings and re-scans to confirm each patch (needs a model, [ai.md](ai.m
 
 Drives an agent against a live target you are authorized to test ([ai.md](ai.md)): `--goal`, `--guidance FILE`, `--success-check COMMAND`, `--max-steps N` (default `llm.exploit_max_steps`, 250), `--exec-timeout S` (default 120), `--model`, `--format text|json`, `--trace-out FILE`.
 
+`--sessions FILE` selects the structured [session tools](#structured-session-tools)
+instead of the shell tool. It defaults to `pentest.sessions_file` in the Frame config
+and cannot be combined with `--deps`. The model still needs its configured endpoint;
+session tools do not themselves use a model. `--success-check` is the operator's
+external oracle, run locally as before. Without an oracle a run remains unsolved,
+even when the model narrates success or a request returns 200. Session setup failure
+exits 2; observed success exits 0; unsolved exits 1.
+
 `frame exploit --deps` needs no live target: it turns reachability into runnable tests. Give it a `frame scan --sca -f json` findings file (`--guidance FILE`) and the project (`--root DIR`); for each reachable finding (attacker data reaching a vulnerable dependency call or a code injection sink: SQLi, command injection, XSS, path traversal, SSRF), a seeded agent drives the project to that call and a harness spy confirms the marker reaches it through the project. The runner follows the language of the call site's file: Python, JavaScript/TypeScript, Java (needs a JDK) or C# (needs the .NET SDK); a C/C++ finding is skipped (`frame scan --confirm-proofs` covers those). `--out-dir DIR` writes each confirmed Python reproduction as a pytest and any other as its confirmed driver (`repro_<id>.js`, `.ts`, `.java`, `.cs`). `--check-fixed DIR` re-runs the confirmed driver against a fixed copy of the project and verifies the reproduction no longer reaches the sink (the fix-loop: a proof of the vulnerability becomes a proof of the fix) ([ai.md](ai.md#proof-carrying-findings---confirm-proofs)).
+
+### HTTP session API
+
+`frame.pentest` supplies an HTTP foundation for runtime testing, independent of a
+model. `HttpSession` holds one identity's cookies and optional headers in memory:
+
+```python
+from frame.pentest import HttpSession, IdentityCheck
+
+alice = HttpSession("alice", "http://localhost:8080",
+                    identity=IdentityCheck("/me", {"user": "alice"}))
+alice.login("/login", form={"user": "alice", "password": "test-password"})
+response = alice.request("GET", "/objects/123")
+```
+
+`login` accepts `form=` or `json_body=` and optional `headers=`. It clears old
+cookies, submits credentials without following redirects, then verifies the
+configured identity with a GET. `IdentityCheck(path, expected, status=200)` requires
+nonempty top-level JSON fields with matching values and types. A login page or
+redirect is not proof of authentication. Choose a read-only identity endpoint.
+Use separate `HttpSession` instances for separate accounts and workers.
+
+Every `request` checks the configured identity first; mismatch or expiry raises
+`SessionExpired` before the requested action. Requests without an identity check
+must explicitly use `authenticated=False` (anonymous access or login setup).
+`verify()` checks identity explicitly. Bearer/API tokens can be supplied in
+constructor `headers=`; token extraction and refresh are caller-managed.
+`clear()` discards cookies and headers. Nothing is persisted automatically.
+`Response` exposes `status`, `url`, `headers`, `body` and `json()`; HTTP 401/403 are
+returned as observations rather than transport errors. Transport failures raise.
+
+Requests and followed redirects stay on the base URL's exact origin (scheme, host,
+effective port); otherwise `ScopeError` is raised before sending. Environment
+proxies are disabled. This confines this HTTP client only: it is not a shell or
+network sandbox. Constructor limits are `timeout=15` seconds per socket operation,
+`max_requests=100` (includes login, identity preflights and redirects), and
+`max_body_bytes=1048576`; exhausted limits raise rather than returning truncated
+evidence. `follow_redirects=False` returns redirects without following them.
+Response bodies and headers can contain secrets; retain them only deliberately.
+Optional `budget=RequestBudget(limit)` shares a counter across HTTP sessions;
+without it each has its own counter. `BudgetExceeded` is a `RuntimeError`, and
+`requests_sent` reads the selected budget's used count. Budgets are sequential.
+
+`CsrfToken(path, source, name, field=... | header=...)` configures a fresh GET before
+each write (methods other than GET/HEAD/OPTIONS). `source` is `input` (HTML input's
+name/value), `meta` (HTML meta's name/content), or `json` (a top-level string field).
+HTML is read as UTF-8. Exactly one destination is required. Missing, ambiguous or
+invalid tokens and non-200 token responses raise `CsrfError` before the write.
+Pass `csrf=` to the constructor, an individual `request`, or `login` (which fetches
+the bootstrap token after clearing old cookies). The token fetch shares the cookie
+jar and request budget. A field is inserted into the form or JSON object; a header
+replaces any case variant of that header. Callers' supplied stale values are
+replaced. Token fetches use the same per-request header overrides as the write.
+`refresh_csrf(spec, headers=None)` explicitly fetches a token. Failed writes are never
+automatically retried: an apparent CSRF failure could follow a real state change.
+
+`import_browser_cookies(cookies)` atomically replaces cookies from an in-memory
+Playwright-format snapshot, preserving path, expiry, Secure and HttpOnly. Cookies
+must apply to the session host; their domain scope is narrowed to that host.
+Partitioned cookies are rejected. HTTP clients do not enforce browser SameSite
+rules, so an HTTP reproduction alone does not prove a browser CSRF attack.
+
+The [runnable example](../examples/pentest_sessions/README.md) needs only local
+HTTP. The API does not change `frame exploit`'s existing shell executor.
+
+### Authorization comparison API
+
+`check_access(AccessCase(name, owner, path, private_fields, allowed, denied), sessions)`
+compares a GET resource across a mapping of named `HttpSession` identities. The
+owner requires a configured identity check. Use a separate session for each
+identity and point all sessions at the same application origin. The
+owner is checked first. If that check fails, the remaining identities are skipped.
+The owner must receive HTTP 200 and the exact private JSON fields before a denied
+identity's HTTP 200 with those fields is `confirmed`. HTTP 401/403/404 without
+those fields count as a correct denial; a status without the expected object,
+failed identity check, network error or missing owner evidence is `inconclusive`.
+Once owner evidence exists, a confirmed violation remains confirmed even if
+another identity is inconclusive. Each observation retains its own verdict.
+The result carries each identity's status and verdict. This first API handles
+read access and explicit JSON evidence. Named identities can represent tenants
+and administrators when the caller supplies their expected access. See the
+[local access example](../examples/pentest_sessions/README.md).
+
+`check_write(WriteCase(name, owner, actor, write_path, read_path, method, body,
+before, after, expected), sessions)` checks one configured JSON write. It reads
+the owner-visible object before the attempt and requires the supplied `before`
+fields, then reads it again and compares both states. `expected` is `allowed` or
+`denied`. A denied actor producing the `after` state is `confirmed`, while a
+401, 403, or 404 with unchanged state is `protected`. Other outcomes, including
+an unreadable state or identity failure, are `inconclusive`. The caller must
+prepare and clean up the object, and should use a distinct fixture for each case.
+This operation sends a real write and can change application state.
+The owner must have a configured identity check. Both sessions must use the
+same application origin, and distinct identities must use separate sessions.
+
+`link_case(index, handler=..., file=..., case=...)` associates a configured
+read or write case with one exact handler in the authorization hunt's engine
+index. It records the handler's source location, protection and resource-access
+facts with the case. A missing or ambiguous handler raises `ValueError`. Linking
+does not send requests or derive account permissions or object identifiers.
+
+This check compares live HTTP responses against a policy supplied by the caller.
+It does not analyze source code or invoke Z3. A `confirmed` result means the
+specified private object was observed across an identity boundary; the access
+policy remains explicit until integration with Frame's authorization hunt.
+
+### Browser session API
+
+Browser login is optional: `pip install -e ".[pentest]"` in a source checkout, or
+`pip install 'frame-security[pentest]'`, then `python -m playwright install chromium`.
+The scanner's `scan` extra does not require Playwright. The
+[browser example](../examples/pentest_sessions/README.md#browser-login-mfa-and-csrf)
+runs a real Chromium login and TOTP challenge against a local fixture, without a
+model or external target.
+
+```python
+from frame.pentest import BrowserSession, BrowserStep, IdentityCheck
+
+with BrowserSession("alice", "http://localhost:8080",
+                    identity=IdentityCheck("/me", {"user": "alice"})) as browser:
+    http = browser.login("/login", [
+        BrowserStep("fill", "#user", "alice"),
+        BrowserStep("fill", "#password", "test-password"),
+        BrowserStep("click", "#submit"),
+        BrowserStep("follow_redirect"),
+    ])
+    response = http.request("GET", "/objects/123")
+```
+
+`BrowserSession` uses a disposable Chromium context for each login attempt. Its
+constructor requires `identity=` and accepts `timeout=15` seconds per action or
+request, `max_requests=100` routed browser HTTP requests, and optional
+`executable_path=` for an installed Chromium. `browser_version` reports the actual
+Chromium version while open; `requests_sent` counts routed HTTP attempts. Use it as a context manager or call
+`close()` after use. Failed login discards the browser context.
+`BrowserStep(action, target="", value="")` supports:
+
+- `goto`: navigate to a path on the configured origin.
+- `fill`: fill the selector in `target` with `value`.
+- `click`: click a selector.
+- `wait_for`: wait for a selector to become visible.
+- `totp`: fill a selector with the current six-digit SHA-1 TOTP from the base32 seed
+  in `value`. The standalone `totp(secret, at=None, digits=6, period=30)` also supports
+  eight-digit codes and explicit times; SHA-256/SHA-512 and email/SMS MFA are not supported.
+- `follow_redirect`: follow one pending navigation redirect with a fresh GET.
+
+Login steps must match the application's actual flow, including intermediate MFA
+pages and redirects. Every routed HTTP request is checked against the exact origin.
+Each is fetched with automatic redirects disabled; navigation redirects are
+consumed and require a configured `follow_redirect` step. Subresource/XHR redirects
+and POST-preserving 307/308 redirects are rejected because they require additional
+request replay. Login to an outside SSO origin is unsupported. Service workers,
+WebSockets and downloads are disabled. These are browser HTTP controls, not an OS
+network sandbox: run untrusted applications in an isolated worker. The wrapper does
+not expose arbitrary JavaScript or a raw Playwright request client.
+
+`login(path, steps)` returns a cookie-backed `HttpSession` only after its identity
+check succeeds. `to_http(csrf=None)` makes another verified cookie snapshot;
+localStorage/sessionStorage/IndexedDB bearer tokens are not transferred. By default
+each HTTP snapshot has its own request budget and cookie jar. Passing
+`budget=RequestBudget(...)` to `BrowserSession` shares it with transfers and
+preflights; structured agent mode does this for every account. Cookie updates are not synced
+back to the browser, and server-side expiry/rotation can invalidate a snapshot.
+`act(steps)` checks identity before and after a configured browser action sequence;
+`text(selector)` reads DOM text after an identity check. Individual browser controls
+and HTTP snapshots are sequential; use separate sessions for concurrent workers.
+
+The wrapper saves no profiles, screenshots or traces; Chromium may create temporary
+runtime files. Step values are excluded from repr, and action errors are sanitized
+because Playwright call logs may contain passwords. Cookies and TOTP seeds are still
+sensitive in-memory data.
+
+### Structured session tools
+
+`frame exploit --target URL --sessions sessions.json --format json` exposes only:
+
+| Tool | Arguments | Behavior |
+|---|---|---|
+| `session_list` | none | account names/kinds and named browser actions/observations, without recipes |
+| `session_login` | `session` | host-configured login or token identity check |
+| `session_verify` | `session` | explicit identity check |
+| `session_request` | `session`, `method`, `path`, optional `form` or `json_body` | scoped HTTP with identity preflight, except explicitly anonymous accounts |
+| `session_browser_action` | `session`, `action` | configured browser action checked before/after; refreshes the HTTP cookie snapshot |
+| `session_browser_text` | `session`, `observation` | configured DOM selector, read after verifying identity |
+
+There is no `run`, repository reader, arbitrary JavaScript, environment reader,
+header override or option to disable identity checks. This does not sandbox the
+application host or the operator's external success-check command. Every runtime
+account targets the one `--target` origin. Limits belong to `[pentest]` in the
+Frame config, not to the recipes file.
+
+The strict JSON recipe has one top-level `sessions` object keyed by short account
+names. Unknown/duplicate keys and missing environment values fail before the agent
+runs. Each recipe has `kind: "http"`, `"browser"` or `"anonymous"`. An anonymous
+recipe contains only `kind`. Other recipes require
+`identity: {"path": "/me", "expected": {"user": "alice"}}`, optionally `status`.
+Identity expectations and account/action names are public context.
+
+HTTP recipes optionally contain `headers` and
+`login: {"path": "/login", "form": {"user": "alice", "password": {"env": "APP_TEST_PASSWORD"}}}`.
+Use `json_body` instead of `form` for JSON login; configured login maps accept
+string literals or `{"env": "VARIABLE_NAME"}` values. Token headers need no login
+recipe. `csrf` accepts the `CsrfToken` fields; HTTP login can have its own bootstrap
+`csrf` recipe. Secrets belong in environment references, not project-file literals.
+The recipes are not sent to the model.
+
+Browser recipes require `login: {"path": "/login", "steps": [...]}` with the
+`BrowserStep` fields `action`, `target`, `value`; values can reference environment
+variables for passwords/TOTP seeds. `actions` maps names to step lists;
+`observations` maps names to selectors. Browser recipes transfer cookies only and
+do not accept headers. See the [HTTP recipe](../examples/pentest_sessions/sessions.json),
+[browser recipe](../examples/pentest_sessions/browser-sessions.json) and
+[offline agent example](../examples/pentest_sessions/README.md#structured-agent-tools).
+
+JSON output includes `mode: "sessions"`, `requests_used` and `evidence`. Each
+observation has an ID, tool/account, outcome and request count. HTTP probes also
+record method, a path with query values removed, status, body SHA-256/length,
+a redacted preview and a truncation flag. HTTP 401/403 are observations; expiry,
+scope/budget violations and CSRF failures are errors, never confirmed findings.
+These are observations, not replayable tests or automatic vulnerability verdicts.
+`--trace-out` preserves the redacted observations and conversation. Known configured
+credential/cookie values and sensitive JSON fields are masked; HTML previews omit
+attributes and scripts. Redaction cannot guarantee removal of arbitrary encodings
+or unrecognized target secrets. Previews can still contain sensitive application
+data and are sent to the selected model during a live run.
+
+The Python API is `SessionTools.from_file(path, target, **limits)` as a context
+manager and `exploit_agentic(..., session_tools=runtime, client=client,
+is_solved=oracle)`; supply exactly one of `session_tools` and `exec_tool`. Import
+`SessionTools` from `frame.pentest.agent_tools`. Browsers start lazily and close on
+exit. `runtime.evidence`, `runtime.budget` and `ExploitResult.evidence` expose the
+observations/counter. The offline example uses scripted turns, so it measures
+integration, not a model's vulnerability-discovery ability.
 
 ### `frame iac [target]`
 
