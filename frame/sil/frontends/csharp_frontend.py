@@ -1675,9 +1675,9 @@ class CSharpFrontend:
             var_name = self._get_text(name_node)
             if value_node is not None:
                 self._assign_value(var_name, value_node, loc, declared_type=declared)
-                for field, element in self._tuple_vars.get(var_name, {}).items():
+                for member, element in self._tuple_vars.get(var_name, {}).items():
                     # `var t = (a: "x", b: q)`: t.a and t.Item1 hold "x" only
-                    self._add_instr(Assign(loc=loc, id=PVar(f"{var_name}.{field}"),
+                    self._add_instr(Assign(loc=loc, id=PVar(f"{var_name}.{member}"),
                                            exp=self._translate_expression(element)))
             else:
                 self._add_instr(Assign(loc=loc, id=PVar(var_name), exp=ExpConst.null()))
