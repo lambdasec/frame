@@ -1,0 +1,943 @@
+{
+  "system": "frame_hunt",
+  "id": "ecommerce-template-5222",
+  "language": "typescript",
+  "frame_commit": "unknown",
+  "model": "claude-haiku-5-5",
+  "start_time": "2026-11-19T14:05:37",
+  "scans": {
+    "vulnerable": {
+      "findings": [
+        {
+          "file": "src/app/api/user/cart/route.ts",
+          "line": 60,
+          "cwe": "CWE-472",
+          "type": "business_logic_flaw",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] addToCartSchema = insertCartItemSchema minus userId, and insertCartItemSchema only validates stripeId as min(1). Nothing compares stripeId to productsVariants.stripeId for the given variantId. The che",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "src/lib/stripe/logger.ts",
+          "line": 97,
+          "cwe": "CWE-215",
+          "type": "debug_enabled",
+          "tier": "symbolic",
+          "source_var": "formatJsonLog",
+          "description": "Tainted data from 'formatJsonLog' flows to info_disclosure sink",
+          "procedure": "error"
+        }
+      ],
+      "wall_clock_seconds": 83.43,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 1,
+          "areas": [
+            {
+              "path": "",
+              "files": 194,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 1
+          },
+          "inventory": {
+            "route": 23,
+            "helper": 5,
+            "service": 15
+          },
+          "teaches": 0,
+          "scouted_units": 0,
+          "scouted_members": 0
+        },
+        "profile": "Auth model: better-auth sessions. Server code gets the caller via auth.api.getSession({headers}) in src/utils/auth.ts; helpers in src/lib/auth/server.ts are getSession(), getUser() (session.user or null) and requireAuth() (throws). User-scoped routes (src/app/api/user/cart/route.ts, src/app/api/user/wishlist/route.ts) and server actions (src/app/(user)/orders/action.ts getUserOrders/getOrder, which checks order.userId === user.id) take the user id from the session. Stripe routes check the session directly (api/stripe/payment, api/stripe/checkout_sessions, which also compares metadata.userId); api/stripe/webhooks verifies the signature with constructEvent. Admin: src/app/api/admin/products/route.ts verifyAdmin() checks session.user.email === ADMIN_EMAIL on POST/PUT/DELETE; src/proxy.ts (Next middleware) gates /admin by ADMIN_EMAIL and only checks cookie presence for /orders and /admin. Unauthenticated routes: api/email POST (contact form, schema-validated), src/app/actions.ts public product reads, and revalidateProducts(), an exported server action with no auth check, which invalidates cache tags. Services in src/services/*.ts and repositories in src/lib/db/drizzle/repositories take userId as a parameter and rely on callers to scope it. Worth auditing: whether the cart/wishlist services scope by userId, and whether revalidateProducts is callable by anyone. api/auth/update-user POST requires a session. No teach() needed; the engine already covers these handlers.",
+        "taught_packs": 0,
+        "map_files": [
+          "src/app/(auth)/layout.tsx",
+          "src/app/(auth)/login/page.tsx",
+          "src/app/(auth)/register/page.tsx",
+          "src/app/(store)/[category]/[id]/page.tsx",
+          "src/app/(store)/[category]/page.tsx",
+          "src/app/(store)/search/page.tsx",
+          "src/app/(user)/cart/page.tsx",
+          "src/app/(user)/layout.tsx",
+          "src/app/(user)/orders/[id]/page.tsx",
+          "src/app/(user)/orders/action.ts",
+          "src/app/(user)/orders/page.tsx",
+          "src/app/(user)/result/page.tsx",
+          "src/app/(user)/wishlist/page.tsx",
+          "src/app/actions.ts",
+          "src/app/admin/layout.tsx",
+          "src/app/admin/products/[id]/edit/page.tsx",
+          "src/app/admin/products/create/page.tsx",
+          "src/app/api/admin/products/route.ts",
+          "src/app/api/auth/update-user/route.ts",
+          "src/app/api/email/route.ts",
+          "src/app/api/stripe/checkout_sessions/route.ts",
+          "src/app/api/stripe/payment/route.ts",
+          "src/app/api/stripe/webhooks/route.ts",
+          "src/app/api/user/cart/route.ts",
+          "src/app/api/user/wishlist/route.ts",
+          "src/app/layout.tsx",
+          "src/app/page.tsx"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "src/lib/db/drizzle/repositories/cart.repository.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/db/drizzle/schema/cart.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/db/drizzle/schema/wishlist.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/services/cart.service.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/services/wishlist.service.ts",
+              "readers": 1
+            }
+          ],
+          "units": 0,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "src/app/actions.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/actions.ts"
+            ],
+            "handlers": [
+              "getAllProducts",
+              "getCategoryProducts",
+              "getProduct",
+              "getRandomProducts",
+              "revalidateProducts"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getAllProducts": "safe",
+              "getCategoryProducts": "safe",
+              "getProduct": "safe",
+              "getRandomProducts": "safe",
+              "revalidateProducts": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: productId, productIdToExclude"
+            ]
+          },
+          {
+            "id": "src/app/(store)/[category]/[id]/page.tsx::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/app/(store)/[category]/[id]/page.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "ProductPage"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "ProductPage": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: productId"
+            ]
+          },
+          {
+            "id": "src/app/(store)/[category]/[id]/page.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/(store)/[category]/[id]/page.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "ProductPage"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "ProductPage": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: productId"
+            ]
+          },
+          {
+            "id": "src/app/actions.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/app/actions.ts"
+            ],
+            "handlers": [
+              "getAllProducts",
+              "getCategoryProducts",
+              "getProduct",
+              "getRandomProducts",
+              "revalidateProducts"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getAllProducts": "safe",
+              "getCategoryProducts": "safe",
+              "getProduct": "safe",
+              "getRandomProducts": "safe",
+              "revalidateProducts": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: productId, productIdToExclude"
+            ]
+          },
+          {
+            "id": "src/app/(store)/[category]/page.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/(store)/[category]/page.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "CategoryPage"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "CategoryPage": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/(user)/orders/action.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/(user)/orders/action.ts"
+            ],
+            "handlers": [
+              "getUserOrders",
+              "getOrder"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getUserOrders": "safe",
+              "getOrder": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/admin/products/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/admin/products/route.ts"
+            ],
+            "handlers": [
+              "POST",
+              "PUT",
+              "DELETE"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "POST": "safe",
+              "PUT": "safe",
+              "DELETE": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/auth/update-user/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/auth/update-user/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/stripe/checkout_sessions/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/stripe/checkout_sessions/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/stripe/payment/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/stripe/payment/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/stripe/webhooks/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/stripe/webhooks/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/user/cart/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/user/cart/route.ts"
+            ],
+            "handlers": [
+              "GET",
+              "POST",
+              "PATCH",
+              "DELETE"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "GET": "safe",
+              "POST": "reported",
+              "PATCH": "safe",
+              "DELETE": "safe"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/user/wishlist/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/user/wishlist/route.ts"
+            ],
+            "handlers": [
+              "GET",
+              "POST",
+              "DELETE"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "GET": "safe",
+              "POST": "safe",
+              "DELETE": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 1,
+        "unresolved": [],
+        "steps": 48,
+        "llm_calls": 59,
+        "llm_errors": 0,
+        "outage_waits": 0
+      }
+    },
+    "fixed": {
+      "findings": [
+        {
+          "file": "src/lib/stripe/logger.ts",
+          "line": 97,
+          "cwe": "CWE-215",
+          "type": "debug_enabled",
+          "tier": "symbolic",
+          "source_var": "formatJsonLog",
+          "description": "Tainted data from 'formatJsonLog' flows to info_disclosure sink",
+          "procedure": "error"
+        }
+      ],
+      "wall_clock_seconds": 112.88,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 1,
+          "areas": [
+            {
+              "path": "",
+              "files": 196,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 1
+          },
+          "inventory": {
+            "route": 22,
+            "helper": 1
+          },
+          "teaches": 0,
+          "scouted_units": 0,
+          "scouted_members": 0
+        },
+        "profile": "Next.js App Router app. Server entry points in ./src/app: route handlers (api/user/cart, api/user/wishlist, api/admin/products, api/auth/update-user, api/email, api/stripe/{payment,checkout_sessions,webhooks}) and \"use server\" actions (src/app/actions.ts, src/app/(user)/orders/action.ts). Pages and layouts are server/browser rendering code; the (user), (auth) and admin layouts are plain wrappers with no auth check. All 23 items recorded; the engine already knows 22 of them. Auth model: user routes call getUser() from src/lib/auth/server.ts (wraps auth.api.getSession from src/utils/auth), return 401 or empty when absent, and scope queries by user.id. The admin products route uses a local verifyAdmin() (api/admin/products/route.ts:64) that compares session.user.email with the ADMIN_EMAIL env var. getOrder (orders/action.ts) checks order.userId === user.id. Gaps for auditors: src/app/actions.ts revalidateProducts is an unauthenticated server action that can invalidate caches; api/email is an open contact-form relay; api/auth/update-user and api/stripe/payment check only that a session exists; the stripe webhook relies on signature verification alone; the admin layout has no gate, so admin protection depends on the per-route verifyAdmin. No teach packs were needed.",
+        "taught_packs": 0,
+        "map_files": [
+          "src/app/(auth)/layout.tsx",
+          "src/app/(auth)/login/page.tsx",
+          "src/app/(auth)/register/page.tsx",
+          "src/app/(store)/[category]/[id]/page.tsx",
+          "src/app/(store)/[category]/page.tsx",
+          "src/app/(store)/search/page.tsx",
+          "src/app/(user)/cart/page.tsx",
+          "src/app/(user)/layout.tsx",
+          "src/app/(user)/orders/[id]/page.tsx",
+          "src/app/(user)/orders/action.ts",
+          "src/app/(user)/orders/page.tsx",
+          "src/app/(user)/result/page.tsx",
+          "src/app/(user)/wishlist/page.tsx",
+          "src/app/actions.ts",
+          "src/app/admin/layout.tsx",
+          "src/app/admin/products/[id]/edit/page.tsx",
+          "src/app/admin/products/create/page.tsx",
+          "src/app/api/admin/products/route.ts",
+          "src/app/api/auth/update-user/route.ts",
+          "src/app/api/email/route.ts",
+          "src/app/api/stripe/checkout_sessions/route.ts",
+          "src/app/api/stripe/payment/route.ts",
+          "src/app/api/stripe/webhooks/route.ts",
+          "src/app/api/user/cart/route.ts",
+          "src/app/api/user/wishlist/route.ts",
+          "src/app/layout.tsx",
+          "src/app/page.tsx"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "src/lib/db/drizzle/repositories/cart.repository.ts",
+              "readers": 2
+            },
+            {
+              "file": "src/lib/db/drizzle/repositories/wishlist.repository.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/db/drizzle/schema/cart.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/db/drizzle/schema/wishlist.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/stripe/handlers.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/stripe/line-items.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/schemas/auth.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/services/cart.service.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/services/stripe.service.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/services/wishlist.service.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/utils/products.ts",
+              "readers": 1
+            }
+          ],
+          "units": 1,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "src/app/actions.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/actions.ts"
+            ],
+            "handlers": [
+              "getAllProducts",
+              "getCategoryProducts",
+              "getProduct",
+              "getRandomProducts",
+              "revalidateProducts"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getAllProducts": "safe",
+              "getCategoryProducts": "safe",
+              "getProduct": "safe",
+              "getRandomProducts": "safe",
+              "revalidateProducts": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: productId, productIdToExclude"
+            ]
+          },
+          {
+            "id": "src/app/(store)/[category]/[id]/page.tsx::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/app/(store)/[category]/[id]/page.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "ProductPage"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "ProductPage": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: productId"
+            ]
+          },
+          {
+            "id": "src/app/(store)/[category]/[id]/page.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/(store)/[category]/[id]/page.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "ProductPage"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "ProductPage": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: productId"
+            ]
+          },
+          {
+            "id": "src/app/actions.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/app/actions.ts"
+            ],
+            "handlers": [
+              "getAllProducts",
+              "getCategoryProducts",
+              "getProduct",
+              "getRandomProducts",
+              "revalidateProducts"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getAllProducts": "safe",
+              "getCategoryProducts": "safe",
+              "getProduct": "safe",
+              "getRandomProducts": "safe",
+              "revalidateProducts": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: productId, productIdToExclude"
+            ]
+          },
+          {
+            "id": "src/app/(store)/[category]/page.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/(store)/[category]/page.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "CategoryPage"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "CategoryPage": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/(user)/orders/action.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/(user)/orders/action.ts"
+            ],
+            "handlers": [
+              "getUserOrders",
+              "getOrder"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getUserOrders": "safe",
+              "getOrder": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/admin/products/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/admin/products/route.ts"
+            ],
+            "handlers": [
+              "POST",
+              "PUT",
+              "DELETE"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "POST": "safe",
+              "PUT": "safe",
+              "DELETE": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/auth/update-user/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/auth/update-user/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/stripe/checkout_sessions/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/stripe/checkout_sessions/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/stripe/payment/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/stripe/payment/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 9,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/stripe/webhooks/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/stripe/webhooks/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/user/cart/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/user/cart/route.ts"
+            ],
+            "handlers": [
+              "GET",
+              "POST",
+              "PATCH",
+              "DELETE"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "GET": "safe",
+              "POST": "safe",
+              "PATCH": "safe",
+              "DELETE": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/app/api/user/wishlist/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/app/api/user/wishlist/route.ts"
+            ],
+            "handlers": [
+              "GET",
+              "POST",
+              "DELETE"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "GET": "safe",
+              "POST": "safe",
+              "DELETE": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 0,
+        "unresolved": [],
+        "steps": 54,
+        "llm_calls": 61,
+        "llm_errors": 0,
+        "outage_waits": 0
+      }
+    }
+  }
+}

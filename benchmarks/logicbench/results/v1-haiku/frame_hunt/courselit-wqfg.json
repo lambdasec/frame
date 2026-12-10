@@ -1,0 +1,4706 @@
+{
+  "system": "frame_hunt",
+  "id": "courselit-wqfg",
+  "language": "typescript",
+  "frame_commit": "unknown",
+  "model": "claude-haiku-5-5",
+  "start_time": "2026-11-19T13:58:40",
+  "scans": {
+    "vulnerable": {
+      "findings": [
+        {
+          "file": "apps/queue/src/domain/process-drip.ts",
+          "line": 12,
+          "cwe": "CWE-835",
+          "type": "infinite_loop",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Loop condition is always true and the body contains no break, return or throw: the loop cannot terminate",
+          "procedure": "processDrip"
+        },
+        {
+          "file": "apps/queue/src/domain/process-ongoing-sequences.ts",
+          "line": 41,
+          "cwe": "CWE-835",
+          "type": "infinite_loop",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Loop condition is always true and the body contains no break, return or throw: the loop cannot terminate",
+          "procedure": "processOngoingSequences"
+        },
+        {
+          "file": "apps/queue/src/domain/process-rules.ts",
+          "line": 18,
+          "cwe": "CWE-835",
+          "type": "infinite_loop",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Loop condition is always true and the body contains no break, return or throw: the loop cannot terminate",
+          "procedure": "processRules"
+        },
+        {
+          "file": "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/[section]/lesson/page.tsx",
+          "line": 711,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "$searchParams_2",
+          "description": "Tainted data from 'searchParams' flows to prototype_pollution sink",
+          "procedure": "loadLesson"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 157,
+          "cwe": "CWE-918",
+          "type": "ssrf",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to ssrf sink",
+          "procedure": "downloadFile"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 168,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "downloadFile"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 194,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "anonymous_L192"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 173,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "anonymous_L171"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 134,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "anonymous_L127"
+        },
+        {
+          "file": "apps/web/app/api/payment/initiate/route.ts",
+          "line": 70,
+          "cwe": "CWE-472",
+          "type": "business_logic_flaw",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] Line 70 looks up the plan by domain+planId only; getEntity (line 62) checks the entity exists but nothing ties planId to entity.paymentPlans. The membership is then created or fetched for (entityType,",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "apps/web/app/api/user/route.ts",
+          "line": 135,
+          "cwe": "CWE-328",
+          "type": "weak_hash",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "MD5 hash (CWE-328)",
+          "procedure": "createMd5Sum"
+        },
+        {
+          "file": "apps/web/app/verify-domain/route.ts",
+          "line": 79,
+          "cwe": "CWE-918",
+          "type": "ssrf",
+          "tier": "symbolic",
+          "source_var": "$headerList_11",
+          "description": "Tainted data from 'headerList' flows to ssrf sink",
+          "procedure": "GET"
+        },
+        {
+          "file": "apps/web/config/strings.ts",
+          "line": 87,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'need_to_pass' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "apps/web/config/strings.ts",
+          "line": 91,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'medialit_apikey_notfound' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "apps/web/config/strings.ts",
+          "line": 99,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'apikey_already_exists' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "apps/web/graphql/courses/logic.ts",
+          "line": 209,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/lessons/logic.ts",
+          "line": 189,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/settings/logic.ts",
+          "line": 143,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/users/logic.ts",
+          "line": 116,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/widgets/logic.ts",
+          "line": 69,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 76,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'LABEL_NEW_PASSWORD' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 84,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'LABEL_CONF_PASSWORD' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 100,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_STRIPE_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 101,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_RAZORPAY_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 102,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_RAZORPAY_WEBHOOK_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 104,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_PAYPAL_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 105,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_PAYTM_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 288,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'HEADER_RESET_PASSWORD' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 495,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'QUIZ_PASS_MESSAGE' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 562,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_BUTTON' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 563,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_EXISTING_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 564,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_EXISTING_TABLE_HEADER_CREATED' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 565,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_EXISTING_TABLE_HEADER_NAME' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 566,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 567,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_LABEL' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 568,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_BTN_CAPTION' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 569,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_GENERATED_KEY_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 570,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_GENERATED_KEY_DESC' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 572,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_GENERATED_KEY_COPIED' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 573,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_REMOVE_BTN' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 574,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_REMOVE_DIALOG_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "packages/common-widgets/src/footer/admin-widget/index.tsx",
+          "line": 167,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "packages/common-widgets/src/header/admin-widget/index.tsx",
+          "line": 102,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        }
+      ],
+      "wall_clock_seconds": 213.29,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 10,
+          "areas": [
+            {
+              "path": "",
+              "files": 1,
+              "own_only": true
+            },
+            {
+              "path": "apps/queue",
+              "files": 37,
+              "own_only": false
+            },
+            {
+              "path": "apps/web",
+              "files": 11,
+              "own_only": true
+            },
+            {
+              "path": "apps/web/app",
+              "files": 111,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/components",
+              "files": 173,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/config",
+              "files": 2,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/graphql",
+              "files": 79,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/hooks",
+              "files": 9,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/lib",
+              "files": 9,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/middlewares",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/models",
+              "files": 41,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/pages",
+              "files": 18,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/payments",
+              "files": 5,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/payments-new",
+              "files": 6,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/services",
+              "files": 4,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/templates",
+              "files": 3,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/ui-config",
+              "files": 3,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/ui-lib",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/ui-models",
+              "files": 11,
+              "own_only": false
+            },
+            {
+              "path": "packages",
+              "files": 287,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 10
+          },
+          "inventory": {
+            "route": 28,
+            "helper": 11,
+            "service": 45
+          },
+          "teaches": 2,
+          "scouted_units": 50,
+          "scouted_members": 75
+        },
+        "profile": "[., apps/queue, apps/web] Queue service (apps/queue/src/index.ts): Express app. POST /job/mail and POST /job/notification are guarded only by verifyJWTMiddleware (Bearer JWT verified with COURSELIT_JWT_SECRET via @courselit/utils jwtUtils, sets req.user); no per-route role/ownership check, and /job/mail accepts arbitrary to/from. GET /sse/:userId has NO authentication and CORS '*', streaming notifications for any userId. GET /healthy is unauthenticated. Web app (apps/web): Next.js middleware.ts guards /, /api/*, /favicon.ico, /healthy by calling backend /verify-domain to set the domain header; NextAuth config in auth.config.ts/auth.ts, with the only credential provider being email + verification code (auth.ts authorize, VerificationToken findOneAndDelete scoped by email/domain/code, rejects inactive users). Helpers: verifyJWTMiddleware (apps/queue/src/index.ts), middleware default export (apps/web/middleware.ts), authorize (apps/web/auth.ts). Engine already covers all 9 handlers in this area; teach added nothing new. Web per-resource authorization lives in other scouts' areas (app/, graphql/, pages/).\n[apps/web/app] apps/web/app is Next.js App Router. Most files (layout.tsx, page.tsx under (with-contexts)/) are browser-rendered wrappers or generateMetadata only; they are not server routes. Server code is the route handlers under apps/web/app/api/* (exported GET/POST/PATCH per route.ts) and apps/web/app/verify-domain/route.ts. Auth model: no session or auth-gate helper was seen on the payment webhook (POST /api/payment/webhook), which is authenticated only by paymentMethod.verify(body) and a 'domain' request header used for lookup; it then reads/writes Membership, Invoice, PaymentPlan via mongoose models. Payment initiate uses getUser(session, domainId) in api/payment/initiate/route.ts; user route, cloudflare, download/[token] need checking by the auditor for session checks. I did not find a shared auth helper in this area. Not verified: the bodies of the other api routes (only their signatures were confirmed); the engine's nextjs pack already registers these exported methods.\n[apps/web/components] apps/web/components/ is browser-only React UI (admin/, community/, public/, ui/ shadcn primitives, plus top-level tabs.tsx, app-loader.tsx, contexts.tsx, etc.). Many files are marked \"use client\"; none define route handlers, \"use server\" actions, getServerSideProps, Express/Next route exports, or direct DB access (no mongoose/prisma/fs/process.env use). Only server-looking imports are model type imports (tabs.tsx imports ../models/Tab, admin/products/editor/course-hook.ts imports @models/Course), used as types. Data flows go to the app's own GraphQL/API through the client, and the server side of those lives in apps/web/graphql, apps/web/app, apps/web/pages and apps/web/lib, which other scouts cover. The only fetch() calls (community/gif-selector.tsx, community/index.tsx presigned upload, public/payments/login-form.tsx) are browser-side requests, not sin",
+        "taught_packs": 2,
+        "map_files": [
+          "apps/queue/src/index.ts",
+          "apps/queue/src/job/routes.ts",
+          "apps/queue/src/sse/routes.ts",
+          "apps/web/app/(with-contexts)/(with-layout)/blog/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/blog/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/checkout/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/checkout/verify/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/communities/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/communities/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/products/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/products/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blog/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blog/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blog/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blogs/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blogs/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/communities/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/communities/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/memberships/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/memberships/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/reports/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/reports/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/new/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/broadcast/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/sequence/[id]/[mailId]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/sequence/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/my-content/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/my-content/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/overview/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/overview/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/page/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/pages/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/pages/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/customer/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/[section]/lesson/[lesson]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/[section]/lesson/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/[section]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/[section]/lesson/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/[section]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/customer/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/customers/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/manage/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/products/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/products/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/products/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/profile/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/profile/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/apikeys/new/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/apikeys/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/support/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/support/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/tags/new/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/tags/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/tags/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/page/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/layout.tsx",
+          "apps/web/app/api/cloudflare/route.ts",
+          "apps/web/app/api/config/route.ts",
+          "apps/web/app/api/download/[token]/route.ts",
+          "apps/web/app/api/gifs/search/route.ts",
+          "apps/web/app/api/gifs/trending/route.ts",
+          "apps/web/app/api/payment/initiate/route.ts",
+          "apps/web/app/api/payment/vendor/razorpay/verify-new/route.ts",
+          "apps/web/app/api/payment/verify-new/route.ts",
+          "apps/web/app/api/payment/webhook/route.ts",
+          "apps/web/app/api/user/route.ts",
+          "apps/web/app/layout.tsx",
+          "apps/web/app/verify-domain/route.ts",
+          "apps/web/auth.config.ts",
+          "apps/web/graphql/communities/mutation.ts",
+          "apps/web/graphql/courses/mutation.ts",
+          "apps/web/graphql/courses/query.ts",
+          "apps/web/middleware.ts",
+          "apps/web/pages/api/auth/code/generate.ts",
+          "apps/web/pages/api/graph.ts",
+          "apps/web/pages/api/media/[mediaId]/[type].ts",
+          "apps/web/pages/api/media/presigned.ts",
+          "apps/web/pages/api/payment/verify.ts",
+          "apps/web/pages/api/unsubscribe/[token].ts",
+          "apps/web/pages/blog/[slug]/[id].tsx",
+          "apps/web/pages/checkout/[pid].tsx",
+          "apps/web/pages/communities2.tsx",
+          "apps/web/pages/course/[slug]/[id]/[lesson].tsx",
+          "apps/web/pages/course/[slug]/[id]/index.tsx",
+          "apps/web/pages/index.tsx",
+          "apps/web/pages/login.tsx",
+          "apps/web/pages/logout.tsx",
+          "apps/web/pages/p/[id].tsx"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "apps/web/graphql/courses/logic.ts",
+              "readers": 8
+            },
+            {
+              "file": "apps/web/graphql/communities/logic.ts",
+              "readers": 5
+            },
+            {
+              "file": "apps/web/graphql/courses/helpers.ts",
+              "readers": 4
+            },
+            {
+              "file": "apps/web/lib/graphql.ts",
+              "readers": 3
+            },
+            {
+              "file": "apps/web/app/api/payment/helpers.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/web/graphql/courses/types/index.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/queue/src/workers/notifications.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/auth.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/graphql/mails/helpers.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/graphql/paymentplans/logic.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/graphql/users/logic.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/models/Community.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/models/Course.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/models/PaymentPlan.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/payments-new/lemonsqueezy-payment.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/payments-new/razorpay-payment.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/payments-new/stripe-payment.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/ui-lib/utils.ts",
+              "readers": 1
+            }
+          ],
+          "units": 5,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "apps/queue/src/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "verifyJWTMiddleware",
+              "anonymous_L41",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "verifyJWTMiddleware": "safe",
+              "anonymous_L41": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:87695fda>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:87695fda>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:87695fda>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:87695fda>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:87695fda>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:adc7e375>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail",
+              "router.post /notification"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "router.post /mail": "safe",
+              "router.post /notification": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:adc7e375>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail",
+              "router.post /notification"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "router.post /mail": "safe",
+              "router.post /notification": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:adc7e375>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail",
+              "router.post /notification"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "router.post /mail": "safe",
+              "router.post /notification": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:adc7e375>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail",
+              "router.post /notification"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "router.post /mail": "safe",
+              "router.post /notification": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "anonymous_L11",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L11": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 14,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 9,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:adc7e375>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail",
+              "router.post /notification"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "router.post /mail": "safe",
+              "router.post /notification": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/auth.config.ts::<scouted:6619ea28>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/auth.config.ts"
+            ],
+            "handlers": [
+              "authConfig"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "authConfig": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/auth.config.ts::<scouted:6619ea28>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/auth.config.ts"
+            ],
+            "handlers": [
+              "authConfig"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "authConfig": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/auth.config.ts::<scouted:6619ea28>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/auth.config.ts"
+            ],
+            "handlers": [
+              "authConfig"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "authConfig": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/auth.config.ts::<scouted:6619ea28>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/auth.config.ts"
+            ],
+            "handlers": [
+              "authConfig"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "authConfig": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:c40bfba3>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "createCommunity"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "createCommunity": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:c40bfba3>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "createCommunity"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "createCommunity": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:c40bfba3>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "createCommunity"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "createCommunity": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:c40bfba3>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "createCommunity"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "createCommunity": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/cloudflare/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/cloudflare/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/mutation.ts::<scouted:cb7c8342>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/graphql/courses/mutation.ts"
+            ],
+            "handlers": [
+              "createCourse",
+              "updateCourse",
+              "deleteCourse",
+              "addGroup"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "createCourse": "safe",
+              "updateCourse": "safe",
+              "deleteCourse": "safe",
+              "addGroup": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/mutation.ts::<scouted:cb7c8342>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/graphql/courses/mutation.ts"
+            ],
+            "handlers": [
+              "createCourse",
+              "updateCourse",
+              "deleteCourse",
+              "addGroup"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "createCourse": "safe",
+              "updateCourse": "safe",
+              "deleteCourse": "safe",
+              "addGroup": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/mutation.ts::<scouted:cb7c8342>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/graphql/courses/mutation.ts"
+            ],
+            "handlers": [
+              "createCourse",
+              "updateCourse",
+              "deleteCourse",
+              "addGroup"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "createCourse": "safe",
+              "updateCourse": "safe",
+              "deleteCourse": "safe",
+              "addGroup": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/mutation.ts::<scouted:cb7c8342>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/graphql/courses/mutation.ts"
+            ],
+            "handlers": [
+              "createCourse",
+              "updateCourse",
+              "deleteCourse",
+              "addGroup"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "createCourse": "safe",
+              "updateCourse": "safe",
+              "deleteCourse": "safe",
+              "addGroup": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/download/[token]/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/download/[token]/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/query.ts::<scouted:78582c89>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/graphql/courses/query.ts"
+            ],
+            "handlers": [
+              "getCourse",
+              "getCoursesAsAdmin"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "getCourse": "safe",
+              "getCoursesAsAdmin": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/query.ts::<scouted:78582c89>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/graphql/courses/query.ts"
+            ],
+            "handlers": [
+              "getCourse",
+              "getCoursesAsAdmin"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "getCourse": "safe",
+              "getCoursesAsAdmin": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/query.ts::<scouted:78582c89>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/graphql/courses/query.ts"
+            ],
+            "handlers": [
+              "getCourse",
+              "getCoursesAsAdmin"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getCourse": "safe",
+              "getCoursesAsAdmin": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/query.ts::<scouted:78582c89>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/graphql/courses/query.ts"
+            ],
+            "handlers": [
+              "getCourse",
+              "getCoursesAsAdmin"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getCourse": "safe",
+              "getCoursesAsAdmin": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/gifs/search/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/gifs/search/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/middleware.ts::<scouted:e8180a86>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/middleware.ts"
+            ],
+            "handlers": [
+              "default auth middleware"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "default auth middleware": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/middleware.ts::<scouted:e8180a86>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/middleware.ts"
+            ],
+            "handlers": [
+              "default auth middleware"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "default auth middleware": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/middleware.ts::<scouted:e8180a86>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/middleware.ts"
+            ],
+            "handlers": [
+              "default auth middleware"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "default auth middleware": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/middleware.ts::<scouted:e8180a86>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/middleware.ts"
+            ],
+            "handlers": [
+              "default auth middleware"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "default auth middleware": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/initiate/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/initiate/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "POST": "reported"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/vendor/razorpay/verify-new/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/vendor/razorpay/verify-new/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/logout.tsx::<scouted:37a8eec1>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/pages/logout.tsx"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/logout.tsx::<scouted:37a8eec1>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/pages/logout.tsx"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/logout.tsx::<scouted:37a8eec1>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/pages/logout.tsx"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/logout.tsx::<scouted:37a8eec1>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/pages/logout.tsx"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/verify-new/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/verify-new/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/webhook/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/webhook/route.ts"
+            ],
+            "handlers": [
+              "POST",
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "POST": "safe",
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/layout.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/layout.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "RootLayout"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "RootLayout": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/verify-domain/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/verify-domain/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/auth.config.ts::<scouted:6619ea28>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/auth.config.ts"
+            ],
+            "handlers": [
+              "authConfig"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "authConfig": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:c40bfba3>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "createCommunity"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "createCommunity": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/mutation.ts::<scouted:cb7c8342>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/graphql/courses/mutation.ts"
+            ],
+            "handlers": [
+              "createCourse",
+              "updateCourse",
+              "deleteCourse",
+              "addGroup"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 18,
+            "verdicts": {
+              "createCourse": "safe",
+              "updateCourse": "safe",
+              "deleteCourse": "safe",
+              "addGroup": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/courses/query.ts::<scouted:78582c89>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/graphql/courses/query.ts"
+            ],
+            "handlers": [
+              "getCourse",
+              "getCoursesAsAdmin"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "getCourse": "safe",
+              "getCoursesAsAdmin": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/middleware.ts::<scouted:e8180a86>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/middleware.ts"
+            ],
+            "handlers": [
+              "default auth middleware"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "default auth middleware": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/auth/code/generate.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/auth/code/generate.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/graph.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/graph.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/media/[mediaId]/[type].ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/media/[mediaId]/[type].ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/media/presigned.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/media/presigned.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/payment/verify.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/payment/verify.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/unsubscribe/[token].ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/unsubscribe/[token].ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/blog/[slug]/[id].tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/blog/[slug]/[id].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/checkout/[pid].tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/checkout/[pid].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/communities2.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/communities2.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/index.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/index.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/index.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/index.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/login.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/login.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/logout.tsx::<scouted:37a8eec1>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/logout.tsx"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/p/[id].tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/p/[id].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 1,
+        "unresolved": [],
+        "steps": 303,
+        "llm_calls": 372,
+        "llm_errors": 8,
+        "outage_waits": 0
+      }
+    },
+    "fixed": {
+      "findings": [
+        {
+          "file": "apps/queue/src/domain/process-drip.ts",
+          "line": 12,
+          "cwe": "CWE-835",
+          "type": "infinite_loop",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Loop condition is always true and the body contains no break, return or throw: the loop cannot terminate",
+          "procedure": "processDrip"
+        },
+        {
+          "file": "apps/queue/src/domain/process-ongoing-sequences.ts",
+          "line": 41,
+          "cwe": "CWE-835",
+          "type": "infinite_loop",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Loop condition is always true and the body contains no break, return or throw: the loop cannot terminate",
+          "procedure": "processOngoingSequences"
+        },
+        {
+          "file": "apps/queue/src/domain/process-rules.ts",
+          "line": 18,
+          "cwe": "CWE-835",
+          "type": "infinite_loop",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Loop condition is always true and the body contains no break, return or throw: the loop cannot terminate",
+          "procedure": "processRules"
+        },
+        {
+          "file": "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/[section]/lesson/page.tsx",
+          "line": 711,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "$searchParams_2",
+          "description": "Tainted data from 'searchParams' flows to prototype_pollution sink",
+          "procedure": "loadLesson"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 157,
+          "cwe": "CWE-918",
+          "type": "ssrf",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to ssrf sink",
+          "procedure": "downloadFile"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 168,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "downloadFile"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 194,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "anonymous_L192"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 173,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "anonymous_L171"
+        },
+        {
+          "file": "apps/web/app/api/download/[token]/route.ts",
+          "line": 134,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "req.headers",
+          "description": "Tainted data from 'req.headers' flows to filesystem sink",
+          "procedure": "anonymous_L127"
+        },
+        {
+          "file": "apps/web/app/api/user/route.ts",
+          "line": 135,
+          "cwe": "CWE-328",
+          "type": "weak_hash",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "MD5 hash (CWE-328)",
+          "procedure": "createMd5Sum"
+        },
+        {
+          "file": "apps/web/app/verify-domain/route.ts",
+          "line": 79,
+          "cwe": "CWE-918",
+          "type": "ssrf",
+          "tier": "symbolic",
+          "source_var": "$headerList_11",
+          "description": "Tainted data from 'headerList' flows to ssrf sink",
+          "procedure": "GET"
+        },
+        {
+          "file": "apps/web/config/strings.ts",
+          "line": 87,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'need_to_pass' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "apps/web/config/strings.ts",
+          "line": 91,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'medialit_apikey_notfound' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "apps/web/config/strings.ts",
+          "line": 99,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'apikey_already_exists' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "apps/web/graphql/communities/logic.ts",
+          "line": 1145,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] Read at line 1145 (post.likes.includes), decision at 1146-1150, write at 1152 (post.save()). No select_for_update equivalent, no atomic $addToSet or conditional filter, and the CommunityPost schema ha",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "apps/web/graphql/communities/logic.ts",
+          "line": 1442,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] Same read-decide-write shape as togglePostLike: includes() at 1441, push at 1444, save() at 1448, no lock, atomic update or unique constraint. CommunityComment likes is a plain [String] array (Communi",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "apps/web/graphql/communities/logic.ts",
+          "line": 1522,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] Same pattern on a reply subdocument inside comment.replies: includes() at 1522, push at 1525, comment.save() at 1529, no lock or conditional write. Moderate confidence; relies on inferred Mongoose pus",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "apps/web/graphql/courses/logic.ts",
+          "line": 209,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/lessons/logic.ts",
+          "line": 189,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/settings/logic.ts",
+          "line": 143,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/users/logic.ts",
+          "line": 116,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/graphql/widgets/logic.ts",
+          "line": 69,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 76,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'LABEL_NEW_PASSWORD' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 84,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'LABEL_CONF_PASSWORD' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 100,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_STRIPE_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 101,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_RAZORPAY_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 102,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_RAZORPAY_WEBHOOK_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 104,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_PAYPAL_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 105,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'SITE_ADMIN_SETTINGS_PAYTM_SECRET' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 288,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'HEADER_RESET_PASSWORD' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 495,
+          "cwe": "CWE-259",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded password: 'QUIZ_PASS_MESSAGE' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 562,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_BUTTON' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 563,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_EXISTING_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 564,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_EXISTING_TABLE_HEADER_CREATED' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 565,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_EXISTING_TABLE_HEADER_NAME' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 566,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 567,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_LABEL' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 568,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_BTN_CAPTION' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 569,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_GENERATED_KEY_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 570,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_GENERATED_KEY_DESC' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 572,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_NEW_GENERATED_KEY_COPIED' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 573,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_REMOVE_BTN' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "apps/web/ui-config/strings.ts",
+          "line": 574,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'APIKEY_REMOVE_DIALOG_HEADER' is assigned a literal value",
+          "procedure": "<module>"
+        },
+        {
+          "file": "packages/common-widgets/src/footer/admin-widget/index.tsx",
+          "line": 167,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "packages/common-widgets/src/header/admin-widget/index.tsx",
+          "line": 102,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        }
+      ],
+      "wall_clock_seconds": 203.77,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 10,
+          "areas": [
+            {
+              "path": "",
+              "files": 2,
+              "own_only": true
+            },
+            {
+              "path": "apps/queue",
+              "files": 37,
+              "own_only": false
+            },
+            {
+              "path": "apps/web",
+              "files": 11,
+              "own_only": true
+            },
+            {
+              "path": "apps/web/app",
+              "files": 111,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/components",
+              "files": 173,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/config",
+              "files": 2,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/graphql",
+              "files": 79,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/hooks",
+              "files": 9,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/lib",
+              "files": 9,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/middlewares",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/models",
+              "files": 41,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/pages",
+              "files": 18,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/payments",
+              "files": 5,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/payments-new",
+              "files": 6,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/services",
+              "files": 4,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/templates",
+              "files": 3,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/ui-config",
+              "files": 3,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/ui-lib",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "apps/web/ui-models",
+              "files": 11,
+              "own_only": false
+            },
+            {
+              "path": "packages",
+              "files": 287,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 10
+          },
+          "inventory": {
+            "route": 27,
+            "helper": 11,
+            "service": 33
+          },
+          "teaches": 2,
+          "scouted_units": 35,
+          "scouted_members": 40
+        },
+        "profile": "[., apps/queue, apps/web] Queue (apps/queue/src/index.ts): Express. /job/* is guarded by verifyJWTMiddleware (Bearer JWT via jwtUtils.verifyToken, COURSELIT_JWT_SECRET; sets req.user from decoded.user) \u2014 routes job/routes.ts: POST /mail (no per-user check on from/to; body-trusted) and POST /notification (uses req.user.domain/userId, forUserIds from body unchecked against domain). /sse/:userId (sse/routes.ts) is UNAUTHENTICATED and streams notifications for any userId with CORS *. /healthy is open. Web (apps/web, direct files): middleware.ts wraps NextAuth auth() and only fetches backend /verify-domain to set a 'domain' header; it does not enforce login on matched paths. auth.ts CredentialsProvider.authorize does email+6-digit code login, domain resolved from the client-supplied 'domain' header, rejects inactive users. auth.config.ts has no authorized callback. Root directory has only config/lockfiles, no routes. Queue data helpers in domain/queries.ts (no auth; called by workers). No teach needed: the engine already covers the Express routes (routes registered via app.use/router.* were recognized as handlers).\n[apps/web/app] apps/web/app is a Next.js App Router tree. The (with-contexts) pages and layouts (about 97 files, incl. dashboard/(sidebar)/*) are browser-rendered React: generateMetadata and default components only, with no data access, so they are not routes. The server-side surface is apps/web/app/api/*: payment (initiate and verify-new use next-auth auth() session; webhook and razorpay verify-new are unauthenticated and rely on provider signature/verify(); webhook takes the domain from a request header), user POST/PATCH (authenticated by body.apikey checked via validateDomainAndApiKey in api/user/validate-apikey.ts against ApiKey model, plus domain), cloudflare POST, download/[token] GET (token), config and gifs GET (public). Auditors should focus on the API routes and the webhook's trust of the domain header; the layout/page files need no audit.\n[apps/web/components] apps/web/components/ (173 files: admin/, community/, public/, ui/, plus app-loader, contexts, tabs, etc.) is entirely browser-side React UI. Files are client components (\"use client\" or hooks/useState/useEffect); data is loaded by calling the app's own backend via fetch/axios wrappers (e.g. community/gif-selector.tsx, public/payments/login-form.tsx, community/index.tsx presigned upload). No route handlers, server actions, getServerSideProps, API route exports, or direct DB/ORM access were found; tabs.tsx imports a models/Tab module but performs no data access. Nothing to record or teach here. Server-side authorization for these flows lives in apps/web/app/api, pages/api, graphql/, middleware.ts and auth.ts, which are outside this area.\n[apps/web/config] apps/web/config/ contains only static configuration: constants.ts (default export object of app constants, DB connection string fallback, permission enums from UIConstants) and strings.ts (exported `responses` and `internal`",
+        "taught_packs": 1,
+        "map_files": [
+          "apps/queue/src/index.ts",
+          "apps/queue/src/job/routes.ts",
+          "apps/queue/src/sse/routes.ts",
+          "apps/web/app/(with-contexts)/(with-layout)/blog/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/blog/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/checkout/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/checkout/verify/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/communities/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/communities/page.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/products/layout.tsx",
+          "apps/web/app/(with-contexts)/(with-layout)/products/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blog/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blog/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blog/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blogs/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/blogs/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/communities/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/communities/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/memberships/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/memberships/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/reports/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/manage/reports/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/new/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/community/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/broadcast/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/sequence/[id]/[mailId]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/mails/sequence/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/my-content/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/my-content/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/overview/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/overview/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/page/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/pages/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/pages/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/customer/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/[section]/lesson/[lesson]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/[section]/lesson/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/[section]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/[id]/section/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product-old/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/[section]/lesson/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/[section]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/content/section/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/customer/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/customers/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/manage/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/product/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/products/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/products/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/products/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/profile/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/profile/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/apikeys/new/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/apikeys/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/settings/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/support/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/support/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/[id]/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/tags/new/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/tags/new/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/(sidebar)/users/tags/page.tsx",
+          "apps/web/app/(with-contexts)/dashboard/layout.tsx",
+          "apps/web/app/(with-contexts)/dashboard/page/[id]/page.tsx",
+          "apps/web/app/(with-contexts)/layout.tsx",
+          "apps/web/app/api/cloudflare/route.ts",
+          "apps/web/app/api/config/route.ts",
+          "apps/web/app/api/download/[token]/route.ts",
+          "apps/web/app/api/gifs/search/route.ts",
+          "apps/web/app/api/gifs/trending/route.ts",
+          "apps/web/app/api/payment/initiate/route.ts",
+          "apps/web/app/api/payment/vendor/razorpay/verify-new/route.ts",
+          "apps/web/app/api/payment/verify-new/route.ts",
+          "apps/web/app/api/payment/webhook/route.ts",
+          "apps/web/app/api/user/route.ts",
+          "apps/web/app/layout.tsx",
+          "apps/web/app/verify-domain/route.ts",
+          "apps/web/graphql/communities/mutation.ts",
+          "apps/web/graphql/communities/query.ts",
+          "apps/web/graphql/index.ts",
+          "apps/web/pages/api/auth/code/generate.ts",
+          "apps/web/pages/api/graph.ts",
+          "apps/web/pages/api/media/[mediaId]/[type].ts",
+          "apps/web/pages/api/media/presigned.ts",
+          "apps/web/pages/api/payment/verify.ts",
+          "apps/web/pages/api/unsubscribe/[token].ts",
+          "apps/web/pages/blog/[slug]/[id].tsx",
+          "apps/web/pages/checkout/[pid].tsx",
+          "apps/web/pages/communities2.tsx",
+          "apps/web/pages/course/[slug]/[id]/[lesson].tsx",
+          "apps/web/pages/course/[slug]/[id]/index.tsx",
+          "apps/web/pages/index.tsx",
+          "apps/web/pages/login.tsx",
+          "apps/web/pages/p/[id].tsx"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "apps/web/graphql/communities/logic.ts",
+              "readers": 6
+            },
+            {
+              "file": "apps/queue/src/domain/model/mail-job.ts",
+              "readers": 3
+            },
+            {
+              "file": "apps/web/ui-lib/utils.ts",
+              "readers": 3
+            },
+            {
+              "file": "apps/queue/src/domain/handler.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/queue/src/domain/model/notification.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/queue/src/workers/notifications.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/web/app/api/payment/helpers.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/web/graphql/communities/helpers.ts",
+              "readers": 2
+            },
+            {
+              "file": "apps/web/auth.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/graphql/paymentplans/logic.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/graphql/paymentplans/mutation.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/lib/graphql.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/models/CommunityReport.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/payments-new/index.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/payments-new/razorpay-payment.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/payments-new/stripe-payment.ts",
+              "readers": 1
+            },
+            {
+              "file": "apps/web/services/queue.ts",
+              "readers": 1
+            },
+            {
+              "file": "packages/common-logic/src/models/membership.ts",
+              "readers": 1
+            }
+          ],
+          "units": 7,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "apps/queue/src/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "verifyJWTMiddleware",
+              "anonymous_L41",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "verifyJWTMiddleware": "safe",
+              "anonymous_L41": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:5d694b7f>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "app.get /healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "app.get /healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:5d694b7f>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "app.get /healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "app.get /healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:5d694b7f>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "app.get /healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "app.get /healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:5d694b7f>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "app.get /healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "app.get /healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/index.ts::<scouted:5d694b7f>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/index.ts"
+            ],
+            "handlers": [
+              "app.get /healthy"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "app.get /healthy": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:5bab1fd0>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail (anonymous handler)",
+              "router.post /notification (anonymous handler)"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "router.post /mail (anonymous handler)": "safe",
+              "router.post /notification (anonymous handler)": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:5bab1fd0>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail (anonymous handler)",
+              "router.post /notification (anonymous handler)"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 13,
+            "verdicts": {
+              "router.post /mail (anonymous handler)": "safe",
+              "router.post /notification (anonymous handler)": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:5bab1fd0>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail (anonymous handler)",
+              "router.post /notification (anonymous handler)"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "router.post /mail (anonymous handler)": "safe",
+              "router.post /notification (anonymous handler)": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:5bab1fd0>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail (anonymous handler)",
+              "router.post /notification (anonymous handler)"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "router.post /mail (anonymous handler)": "safe",
+              "router.post /notification (anonymous handler)": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "anonymous_L11",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L11": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/job/routes.ts::<scouted:5bab1fd0>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/job/routes.ts"
+            ],
+            "handlers": [
+              "router.post /mail (anonymous handler)",
+              "router.post /notification (anonymous handler)"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "router.post /mail (anonymous handler)": "safe",
+              "router.post /notification (anonymous handler)": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:8e7d0a25>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "mutations"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 13,
+            "verdicts": {
+              "mutations": "safe"
+            },
+            "findings": 3,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:8e7d0a25>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "mutations"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 14,
+            "verdicts": {
+              "mutations": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:8e7d0a25>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "mutations"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 11,
+            "verdicts": {
+              "mutations": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:8e7d0a25>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "mutations"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "mutations": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/queue/src/sse/routes.ts::<scouted:6c034ccf>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/queue/src/sse/routes.ts"
+            ],
+            "handlers": [
+              "router.get /:userId"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "router.get /:userId": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/query.ts::<scouted:07193df4>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/graphql/communities/query.ts"
+            ],
+            "handlers": [
+              "queries"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 9,
+            "verdicts": {
+              "queries": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/query.ts::<scouted:07193df4>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/graphql/communities/query.ts"
+            ],
+            "handlers": [
+              "queries"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "queries": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/query.ts::<scouted:07193df4>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/graphql/communities/query.ts"
+            ],
+            "handlers": [
+              "queries"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "queries": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/query.ts::<scouted:07193df4>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/graphql/communities/query.ts"
+            ],
+            "handlers": [
+              "queries"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "queries": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/cloudflare/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/cloudflare/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/index.ts::<scouted:df0ad6e4>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/graphql/index.ts"
+            ],
+            "handlers": [
+              "schema"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "schema": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/index.ts::<scouted:df0ad6e4>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/graphql/index.ts"
+            ],
+            "handlers": [
+              "schema"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "schema": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/index.ts::<scouted:df0ad6e4>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/graphql/index.ts"
+            ],
+            "handlers": [
+              "schema"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "schema": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/index.ts::<scouted:df0ad6e4>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/graphql/index.ts"
+            ],
+            "handlers": [
+              "schema"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "schema": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/download/[token]/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/download/[token]/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/gifs/search/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/gifs/search/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/initiate/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/initiate/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/vendor/razorpay/verify-new/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/vendor/razorpay/verify-new/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/verify-new/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/verify-new/route.ts"
+            ],
+            "handlers": [
+              "POST"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "POST": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/api/payment/webhook/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/api/payment/webhook/route.ts"
+            ],
+            "handlers": [
+              "POST",
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "POST": "safe",
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/layout.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/layout.tsx"
+            ],
+            "handlers": [
+              "generateMetadata",
+              "RootLayout"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "generateMetadata": "safe",
+              "RootLayout": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/app/verify-domain/route.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/app/verify-domain/route.ts"
+            ],
+            "handlers": [
+              "GET"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "GET": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/mutation.ts::<scouted:8e7d0a25>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/graphql/communities/mutation.ts"
+            ],
+            "handlers": [
+              "mutations"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "mutations": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/communities/query.ts::<scouted:07193df4>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/graphql/communities/query.ts"
+            ],
+            "handlers": [
+              "queries"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "queries": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/graphql/index.ts::<scouted:df0ad6e4>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/graphql/index.ts"
+            ],
+            "handlers": [
+              "schema"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "schema": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/auth/code/generate.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/auth/code/generate.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/graph.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/graph.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "handler": "unresolved"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/media/[mediaId]/[type].ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/media/[mediaId]/[type].ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/media/presigned.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/media/presigned.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/payment/verify.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/payment/verify.ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/api/unsubscribe/[token].ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/api/unsubscribe/[token].ts"
+            ],
+            "handlers": [
+              "handler"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "handler": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/blog/[slug]/[id].tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/blog/[slug]/[id].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/checkout/[pid].tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/checkout/[pid].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/communities2.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/communities2.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/[lesson].tsx::<scouted:c0455333>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/[lesson].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "apps/web/pages/course/[slug]/[id]/index.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/course/[slug]/[id]/index.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/index.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/index.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/login.tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/login.tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "apps/web/pages/p/[id].tsx::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "apps/web/pages/p/[id].tsx"
+            ],
+            "handlers": [
+              "getServerSideProps"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "getServerSideProps": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 3,
+        "unresolved": [
+          {
+            "unit": "apps/web/pages/api/graph.ts::<module>::limits",
+            "file": "apps/web/pages/api/graph.ts",
+            "line": 29,
+            "handler": "handler",
+            "suspicion": "The handler is a generic GraphQL executor with no bound of its own. Its reachable mutations take raw amounts. createPlan (apps/web/graphql/paymentplans/logic.ts:96-117) only rejects a falsy oneTimeAmount, emiAmount or subscription amount, so a negative value such as oneTimeAmount=-500 gets stored. A manager could then create a plan that charges or credits a negative amount for their own course or community.",
+            "checked": "graph.ts handler body (no amount logic). graphql/index.ts mutation registration. paymentplans/mutation.ts args (GraphQLInt, no min). paymentplans/logic.ts createPlan: checkIfAuthenticated, falsy-only checks, checkEntityPermission (manageCourse/manageCommunity), then PaymentPlanModel.create with no range check. The engine could not walk line 159 (check returned unknown).",
+            "needs": "Whether PaymentPlan schema (common-models or the Mongoose model) has min/CHECK constraints on the amount fields, and whether the payment initiate/verify flow uses the stored plan amount with any sign or range check. Also whether a course/community manager is an admin-only role in the deployment. If a manager can store a negative amount and buyers are charged or credited it, that is a missing_limit flaw."
+          }
+        ],
+        "steps": 276,
+        "llm_calls": 347,
+        "llm_errors": 0,
+        "outage_waits": 0
+      }
+    }
+  }
+}

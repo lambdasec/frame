@@ -1,0 +1,2554 @@
+{
+  "system": "frame_hunt",
+  "id": "zipline-wq7g",
+  "language": "typescript",
+  "frame_commit": "unknown",
+  "model": "claude-haiku-5-5",
+  "start_time": "2026-11-19T18:22:46",
+  "scans": {
+    "vulnerable": {
+      "findings": [
+        {
+          "file": "scripts/index.ts",
+          "line": 40,
+          "cwe": "CWE-215",
+          "type": "debug_enabled",
+          "tier": "symbolic",
+          "source_var": "runOne",
+          "description": "Tainted data from 'runOne' flows to debug sink",
+          "procedure": "run"
+        },
+        {
+          "file": "src/components/DomainSelect.tsx",
+          "line": 36,
+          "cwe": "CWE-674",
+          "type": "uncontrolled_recursion",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "'onChange' calls itself on every path: no base case is reachable, so the recursion cannot terminate",
+          "procedure": "onChange"
+        },
+        {
+          "file": "src/components/pages/serverSettings/parts/Oauth.tsx",
+          "line": 90,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/components/pages/settings/parts/SettingsGenerators/generators/ishare.tsx",
+          "line": 65,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/components/pages/settings/parts/SettingsGenerators/generators/sharex.tsx",
+          "line": 82,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/ctl/commands/list-users.ts",
+          "line": 20,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/api/errors.ts",
+          "line": 166,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/config/read/env.ts",
+          "line": 211,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "valueFileName",
+          "description": "Tainted data from 'valueFileName' flows to filesystem sink",
+          "procedure": "readDbVars"
+        },
+        {
+          "file": "src/lib/config/read/env.ts",
+          "line": 245,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "valueFileName",
+          "description": "Tainted data from 'valueFileName' flows to filesystem sink",
+          "procedure": "readEnv"
+        },
+        {
+          "file": "src/lib/config/read/index.ts",
+          "line": 167,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/config/read/transform.ts",
+          "line": 22,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/ffmpeg.ts",
+          "line": 110,
+          "cwe": "CWE-78",
+          "type": "command_injection",
+          "tier": "symbolic",
+          "source_var": "cachedFfmpeg",
+          "description": "Tainted data from 'cachedFfmpeg' flows to command sink",
+          "procedure": "FfmpegCommand.run"
+        },
+        {
+          "file": "src/lib/import/version3/validateExport.ts",
+          "line": 306,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'OAUTH_GITHUB_CLIENT_SECRET' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "src/lib/import/version3/validateExport.ts",
+          "line": 309,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'OAUTH_DISCORD_CLIENT_SECRET' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "src/lib/import/version3/validateExport.ts",
+          "line": 313,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'OAUTH_GOOGLE_CLIENT_SECRET' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "src/lib/parser/index.ts",
+          "line": 52,
+          "cwe": "CWE-1333",
+          "type": "regex_dos",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __redos__ (regex)",
+          "procedure": "<module-redos>"
+        },
+        {
+          "file": "src/lib/ssr/createZiplineSsr.ts",
+          "line": 11,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/server/routes/api/server/import/v3.ts",
+          "line": 289,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/server/routes/api/server/settings/index.ts",
+          "line": 394,
+          "cwe": "CWE-1333",
+          "type": "regex_dos",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __redos__ (regex)",
+          "procedure": "<module-redos>"
+        },
+        {
+          "file": "src/server/routes/api/upload/index.ts",
+          "line": 166,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        }
+      ],
+      "wall_clock_seconds": 107.28,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 1,
+          "areas": [
+            {
+              "path": "",
+              "files": 5,
+              "own_only": true
+            },
+            {
+              "path": "scripts",
+              "files": 5,
+              "own_only": false
+            },
+            {
+              "path": "src",
+              "files": 1,
+              "own_only": true
+            },
+            {
+              "path": "src/client",
+              "files": 36,
+              "own_only": false
+            },
+            {
+              "path": "src/components",
+              "files": 151,
+              "own_only": false
+            },
+            {
+              "path": "src/ctl",
+              "files": 6,
+              "own_only": false
+            },
+            {
+              "path": "src/lib",
+              "files": 121,
+              "own_only": false
+            },
+            {
+              "path": "src/offload",
+              "files": 3,
+              "own_only": false
+            },
+            {
+              "path": "src/server",
+              "files": 81,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 1
+          },
+          "inventory": {
+            "route": 7,
+            "helper": 4,
+            "service": 3
+          },
+          "teaches": 2,
+          "scouted_units": 0,
+          "scouted_members": 0
+        },
+        "profile": "Routes live in src/server/routes/** as Fastify plugins (typedPlugin wrapping server.get/post/patch/delete(PATH, {preHandler}, handler)); files export PATH and default plugin, loaded by src/server/routes/index.ts glob. Auth: userMiddleware (src/server/middleware/user.ts) resolves req.user from the Authorization header token (parseUserToken) or the zipline_session cookie via getSession (src/server/session.ts) and a session row in the DB; anonymous folder upload bypass exists for /api/upload. Admin routes chain administratorMiddleware (src/server/middleware/administrator.ts) after userMiddleware, checking isAdministrator (src/lib/role.ts). Per-resource access is ownership-or-role: owner id match, else canInteract(role hierarchy) in src/lib/role.ts, repeated inline in each route handler (e.g., api/user/files/[id]/index.ts). Engine was blind to this convention; I taught it registered_via server.get/post/put/patch/delete with userMiddleware/administratorMiddleware as auth gates (7 new handlers seen in sampled files; not all 60+ route files were rescanned). Not all route files were rescanned; auditors should confirm the remaining src/server/routes files get the same preHandler treatment. Data-layer helpers (src/lib/db, prisma) and src/lib/datasource/*.ts were only partly mapped.",
+        "taught_packs": 1,
+        "map_files": [
+          "src/lib/datasource/S3.ts",
+          "src/offload/partial.ts",
+          "src/server/plugins/vite.ts",
+          "src/server/routes/api/server/clear_temp.ts",
+          "src/server/routes/api/server/settings/index.ts",
+          "src/server/routes/api/upload/index.ts",
+          "src/server/routes/api/user/files/[id]/index.ts"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "src/lib/uploader/parseHeaders.ts",
+              "readers": 2
+            },
+            {
+              "file": "src/server/routes/api/upload/partial.ts",
+              "readers": 2
+            },
+            {
+              "file": "src/server/routes/api/user/files/[id]/raw.ts",
+              "readers": 2
+            },
+            {
+              "file": "prisma/schema.prisma",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/api/range.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/api/upload.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/tasks/run/cleanThumbnails.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/server/routes/raw/[id].ts",
+              "readers": 1
+            }
+          ],
+          "units": 3,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "src/lib/datasource/S3.ts::S3Datasource#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "S3Datasource.clear",
+              "S3Datasource.range",
+              "S3Datasource.rename",
+              "S3Datasource.list"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "S3Datasource.clear": "safe",
+              "S3Datasource.range": "safe",
+              "S3Datasource.rename": "safe",
+              "S3Datasource.list": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: end, start"
+            ]
+          },
+          {
+            "id": "src/lib/datasource/S3.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "isOk",
+              "anonymous_L175",
+              "anonymous_L226",
+              "anonymous_L295",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "isOk": "safe",
+              "anonymous_L175": "safe",
+              "anonymous_L226": "safe",
+              "anonymous_L295": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: code"
+            ]
+          },
+          {
+            "id": "src/lib/datasource/S3.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "isOk",
+              "anonymous_L175",
+              "anonymous_L226",
+              "anonymous_L295",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "isOk": "safe",
+              "anonymous_L175": "safe",
+              "anonymous_L226": "safe",
+              "anonymous_L295": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: code"
+            ]
+          },
+          {
+            "id": "src/lib/datasource/S3.ts::S3Datasource#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "S3Datasource.clear",
+              "S3Datasource.range",
+              "S3Datasource.rename",
+              "S3Datasource.list"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 11,
+            "verdicts": {
+              "S3Datasource.clear": "safe",
+              "S3Datasource.range": "safe",
+              "S3Datasource.rename": "safe",
+              "S3Datasource.list": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: end, start"
+            ]
+          },
+          {
+            "id": "src/offload/partial.ts::<module>#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/offload/partial.ts"
+            ],
+            "handlers": [
+              "runComplete",
+              "failPartial",
+              "anonymous_L231",
+              "anonymous_L232",
+              "anonymous",
+              "anonymous_L234"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "runComplete": "safe",
+              "failPartial": "safe",
+              "anonymous_L231": "safe",
+              "anonymous_L232": "safe",
+              "anonymous": "safe",
+              "anonymous_L234": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: size"
+            ]
+          },
+          {
+            "id": "src/offload/partial.ts::<module>#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/offload/partial.ts"
+            ],
+            "handlers": [
+              "runComplete",
+              "failPartial",
+              "anonymous_L231",
+              "anonymous_L232",
+              "anonymous",
+              "anonymous_L234"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "runComplete": "safe",
+              "failPartial": "safe",
+              "anonymous_L231": "safe",
+              "anonymous_L232": "safe",
+              "anonymous": "safe",
+              "anonymous_L234": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: size"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/clear_temp.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/clear_temp.ts"
+            ],
+            "handlers": [
+              "anonymous_L34"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L34": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/settings/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/settings/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L112",
+              "anonymous_L144"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L112": "safe",
+              "anonymous_L144": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/upload/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/upload/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L87"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "anonymous_L87": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/[id]/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/[id]/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L40",
+              "anonymous_L80",
+              "anonymous_L178"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 9,
+            "verdicts": {
+              "anonymous_L40": "safe",
+              "anonymous_L80": "safe",
+              "anonymous_L178": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 0,
+        "unresolved": [],
+        "steps": 61,
+        "llm_calls": 73,
+        "llm_errors": 0,
+        "outage_waits": 0
+      }
+    },
+    "fixed": {
+      "findings": [
+        {
+          "file": "scripts/index.ts",
+          "line": 40,
+          "cwe": "CWE-215",
+          "type": "debug_enabled",
+          "tier": "symbolic",
+          "source_var": "runOne",
+          "description": "Tainted data from 'runOne' flows to debug sink",
+          "procedure": "run"
+        },
+        {
+          "file": "src/components/DomainSelect.tsx",
+          "line": 36,
+          "cwe": "CWE-674",
+          "type": "uncontrolled_recursion",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "'onChange' calls itself on every path: no base case is reachable, so the recursion cannot terminate",
+          "procedure": "onChange"
+        },
+        {
+          "file": "src/components/pages/serverSettings/parts/Oauth.tsx",
+          "line": 90,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/components/pages/settings/parts/SettingsGenerators/generators/ishare.tsx",
+          "line": 65,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/components/pages/settings/parts/SettingsGenerators/generators/sharex.tsx",
+          "line": 82,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/ctl/commands/list-users.ts",
+          "line": 20,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/api/errors.ts",
+          "line": 166,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/config/read/env.ts",
+          "line": 211,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "valueFileName",
+          "description": "Tainted data from 'valueFileName' flows to filesystem sink",
+          "procedure": "readDbVars"
+        },
+        {
+          "file": "src/lib/config/read/env.ts",
+          "line": 245,
+          "cwe": "CWE-22",
+          "type": "path_traversal",
+          "tier": "symbolic",
+          "source_var": "valueFileName",
+          "description": "Tainted data from 'valueFileName' flows to filesystem sink",
+          "procedure": "readEnv"
+        },
+        {
+          "file": "src/lib/config/read/index.ts",
+          "line": 167,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/config/read/transform.ts",
+          "line": 22,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/lib/ffmpeg.ts",
+          "line": 110,
+          "cwe": "CWE-78",
+          "type": "command_injection",
+          "tier": "symbolic",
+          "source_var": "cachedFfmpeg",
+          "description": "Tainted data from 'cachedFfmpeg' flows to command sink",
+          "procedure": "FfmpegCommand.run"
+        },
+        {
+          "file": "src/lib/import/version3/validateExport.ts",
+          "line": 306,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'OAUTH_GITHUB_CLIENT_SECRET' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "src/lib/import/version3/validateExport.ts",
+          "line": 309,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'OAUTH_DISCORD_CLIENT_SECRET' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "src/lib/import/version3/validateExport.ts",
+          "line": 313,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'OAUTH_GOOGLE_CLIENT_SECRET' is assigned a literal value",
+          "procedure": "<literal-properties>"
+        },
+        {
+          "file": "src/lib/parser/index.ts",
+          "line": 52,
+          "cwe": "CWE-1333",
+          "type": "regex_dos",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __redos__ (regex)",
+          "procedure": "<module-redos>"
+        },
+        {
+          "file": "src/lib/ssr/createZiplineSsr.ts",
+          "line": 11,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/offload/partial.ts",
+          "line": 206,
+          "cwe": "CWE-1284",
+          "type": "business_logic_flaw",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] parseHeaders (src/lib/uploader/parseHeaders.ts:160-180) applies maxExpiration only to explicit timestamps; the 'never' branch skips it. The partial route passes options through to the worker unchanged",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "src/server/routes/api/server/import/v3.ts",
+          "line": 289,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        },
+        {
+          "file": "src/server/routes/api/server/settings/index.ts",
+          "line": 394,
+          "cwe": "CWE-1333",
+          "type": "regex_dos",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __redos__ (regex)",
+          "procedure": "<module-redos>"
+        },
+        {
+          "file": "src/server/routes/api/upload/index.ts",
+          "line": 166,
+          "cwe": "CWE-1321",
+          "type": "prototype_pollution",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __proto_pollution__ (prototype_pollution)",
+          "procedure": "<module-proto-pollution>"
+        }
+      ],
+      "wall_clock_seconds": 171.93,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 1,
+          "areas": [
+            {
+              "path": "",
+              "files": 5,
+              "own_only": true
+            },
+            {
+              "path": "scripts",
+              "files": 5,
+              "own_only": false
+            },
+            {
+              "path": "src",
+              "files": 1,
+              "own_only": true
+            },
+            {
+              "path": "src/client",
+              "files": 36,
+              "own_only": false
+            },
+            {
+              "path": "src/components",
+              "files": 151,
+              "own_only": false
+            },
+            {
+              "path": "src/ctl",
+              "files": 6,
+              "own_only": false
+            },
+            {
+              "path": "src/lib",
+              "files": 121,
+              "own_only": false
+            },
+            {
+              "path": "src/offload",
+              "files": 3,
+              "own_only": false
+            },
+            {
+              "path": "src/server",
+              "files": 81,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 1
+          },
+          "inventory": {
+            "helper": 6,
+            "route": 3,
+            "service": 4
+          },
+          "teaches": 2,
+          "scouted_units": 5,
+          "scouted_members": 5
+        },
+        "profile": "Zipline (Fastify + Prisma, TypeScript). Routes live in src/server/routes/** as default exports of typedPlugin(...) that register inline server.get/post/patch/put/delete handlers; I taught the engine this convention (pack \"zipline-typed-plugin-routes\", registered_via server.<method>), giving 81 handlers across ~55 files. Root-level routes (/r/:id, /view/:id, catch-all /:id -> filesRoute/urlsRoute) are in src/server/startup/routes.ts and src/server/routes/files.dy.ts.\nAuth model: no global auth. Each route opts in via preHandler: [userMiddleware] (src/server/middleware/user.ts), which accepts an Authorization token (parseUserToken, decrypted with config.core.secret, then prisma user.token lookup) or the zipline_session cookie session (getSession, then user with a matching session id). Admin-only routes add administratorMiddleware (src/server/middleware/administrator.ts, isAdministrator in src/lib/role.ts). Upload routes have an anonymous folder-upload exception. Public routes (no userMiddleware) include healthcheck, setup, version, stats, auth login/register/oauth/webauthn, files.dy.ts and urls raw access.\nOwnership checks are per-handler via Prisma where clauses (userId = req.user.id), not in a shared helper. Auth gate decorators are not used; the auth_gate in the pack names userMiddleware/administratorMiddleware but they are used as preHandler arrays.\nData services: src/lib/datasource/S3.ts and local datasource, src/lib/db/models/file.ts (findFileByName). src/offload/ holds partial upload and thumbnail helpers with no route entry of their own.",
+        "taught_packs": 2,
+        "map_files": [
+          "src/lib/datasource/S3.ts",
+          "src/offload/partial.ts",
+          "src/server/plugins/vite.ts",
+          "src/server/routes/api/auth/invites/[id].ts",
+          "src/server/routes/api/auth/invites/index.ts",
+          "src/server/routes/api/auth/invites/web.ts",
+          "src/server/routes/api/auth/login.ts",
+          "src/server/routes/api/auth/logout.ts",
+          "src/server/routes/api/auth/oauth/discord.ts",
+          "src/server/routes/api/auth/oauth/github.ts",
+          "src/server/routes/api/auth/oauth/google.ts",
+          "src/server/routes/api/auth/oauth/index.ts",
+          "src/server/routes/api/auth/oauth/oidc.ts",
+          "src/server/routes/api/auth/register.ts",
+          "src/server/routes/api/auth/webauthn.ts",
+          "src/server/routes/api/healthcheck.ts",
+          "src/server/routes/api/server/clear_temp.ts",
+          "src/server/routes/api/server/clear_zeros.ts",
+          "src/server/routes/api/server/export.ts",
+          "src/server/routes/api/server/folder.ts",
+          "src/server/routes/api/server/import/v3.ts",
+          "src/server/routes/api/server/import/v4.ts",
+          "src/server/routes/api/server/requery_size.ts",
+          "src/server/routes/api/server/settings/index.ts",
+          "src/server/routes/api/server/settings/web.ts",
+          "src/server/routes/api/server/status.ts",
+          "src/server/routes/api/server/themes.ts",
+          "src/server/routes/api/server/thumbnails.ts",
+          "src/server/routes/api/setup.ts",
+          "src/server/routes/api/stats.ts",
+          "src/server/routes/api/user/activity.ts",
+          "src/server/routes/api/user/avatar.ts",
+          "src/server/routes/api/user/export.ts",
+          "src/server/routes/api/user/files/[id]/index.ts",
+          "src/server/routes/api/user/files/[id]/password.ts",
+          "src/server/routes/api/user/files/[id]/raw.ts",
+          "src/server/routes/api/user/files/incomplete.ts",
+          "src/server/routes/api/user/files/index.ts",
+          "src/server/routes/api/user/files/transaction.ts",
+          "src/server/routes/api/user/folders/[id]/export.ts",
+          "src/server/routes/api/user/folders/[id]/index.ts",
+          "src/server/routes/api/user/folders/index.ts",
+          "src/server/routes/api/user/index.ts",
+          "src/server/routes/api/user/mfa/passkey.ts",
+          "src/server/routes/api/user/mfa/totp.ts",
+          "src/server/routes/api/user/recent.ts",
+          "src/server/routes/api/user/sessions.ts",
+          "src/server/routes/api/user/stats.ts",
+          "src/server/routes/api/user/tags/[id].ts",
+          "src/server/routes/api/user/tags/index.ts",
+          "src/server/routes/api/user/token.ts",
+          "src/server/routes/api/user/urls/[id]/index.ts",
+          "src/server/routes/api/user/urls/[id]/password.ts",
+          "src/server/routes/api/user/urls/index.ts",
+          "src/server/routes/api/version.ts"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "src/lib/api/range.ts",
+              "readers": 2
+            },
+            {
+              "file": "src/lib/validation.ts",
+              "readers": 2
+            },
+            {
+              "file": "src/server/routes/api/upload/partial.ts",
+              "readers": 2
+            },
+            {
+              "file": "prisma/schema.prisma",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/ratelimits.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/lib/uploader/parseHeaders.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/server/routes/raw/[id].ts",
+              "readers": 1
+            },
+            {
+              "file": "src/server/session.ts",
+              "readers": 1
+            },
+            {
+              "file": "src/server/startup/plugins.ts",
+              "readers": 1
+            }
+          ],
+          "units": 3,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "src/lib/datasource/S3.ts::S3Datasource#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "S3Datasource.clear",
+              "S3Datasource.range",
+              "S3Datasource.rename",
+              "S3Datasource.list"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "S3Datasource.clear": "safe",
+              "S3Datasource.range": "safe",
+              "S3Datasource.rename": "safe",
+              "S3Datasource.list": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: end, start"
+            ]
+          },
+          {
+            "id": "src/lib/datasource/S3.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "isOk",
+              "anonymous_L175",
+              "anonymous_L226",
+              "anonymous_L295",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "isOk": "safe",
+              "anonymous_L175": "safe",
+              "anonymous_L226": "safe",
+              "anonymous_L295": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: code"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<scouted:37a8eec1>::workflow",
+            "kind": "scouted",
+            "class": "workflow",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<scouted:37a8eec1>::replay",
+            "kind": "scouted",
+            "class": "replay",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<scouted:37a8eec1>::bruteforce",
+            "kind": "scouted",
+            "class": "bruteforce",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/activity.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/activity.ts"
+            ],
+            "handlers": [
+              "anonymous_L57"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L57": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: days, i"
+            ]
+          },
+          {
+            "id": "src/lib/datasource/S3.ts::S3Datasource#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "S3Datasource.clear",
+              "S3Datasource.range",
+              "S3Datasource.rename",
+              "S3Datasource.list"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 15,
+            "verdicts": {
+              "S3Datasource.clear": "safe",
+              "S3Datasource.range": "safe",
+              "S3Datasource.rename": "unresolved",
+              "S3Datasource.list": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: end, start"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/[id]/raw.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/[id]/raw.ts"
+            ],
+            "handlers": [
+              "anonymous_L39"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L39": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: end, start"
+            ]
+          },
+          {
+            "id": "src/offload/partial.ts::<module>#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/offload/partial.ts"
+            ],
+            "handlers": [
+              "runComplete",
+              "failPartial",
+              "anonymous_L233",
+              "anonymous_L234",
+              "anonymous",
+              "anonymous_L236"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "runComplete": "safe",
+              "failPartial": "safe",
+              "anonymous_L233": "safe",
+              "anonymous_L234": "safe",
+              "anonymous": "safe",
+              "anonymous_L236": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: size"
+            ]
+          },
+          {
+            "id": "src/lib/datasource/S3.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/lib/datasource/S3.ts"
+            ],
+            "handlers": [
+              "isOk",
+              "anonymous_L175",
+              "anonymous_L226",
+              "anonymous_L295",
+              "anonymous"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "isOk": "safe",
+              "anonymous_L175": "safe",
+              "anonymous_L226": "safe",
+              "anonymous_L295": "safe",
+              "anonymous": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: code"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/activity.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/server/routes/api/user/activity.ts"
+            ],
+            "handlers": [
+              "anonymous_L57"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L57": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: days, i"
+            ]
+          },
+          {
+            "id": "src/offload/partial.ts::<module>#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/offload/partial.ts"
+            ],
+            "handlers": [
+              "runComplete",
+              "failPartial",
+              "anonymous_L233",
+              "anonymous_L234",
+              "anonymous",
+              "anonymous_L236"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "runComplete": "reported",
+              "failPartial": "safe",
+              "anonymous_L233": "safe",
+              "anonymous_L234": "safe",
+              "anonymous": "safe",
+              "anonymous_L236": "safe"
+            },
+            "findings": 1,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: size"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/[id]/raw.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/server/routes/api/user/files/[id]/raw.ts"
+            ],
+            "handlers": [
+              "anonymous_L39"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L39": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: end, start"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L37",
+              "anonymous_L82"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L37": "safe",
+              "anonymous_L82": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: changingPassword"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L37",
+              "anonymous_L82"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L37": "safe",
+              "anonymous_L82": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: changingPassword"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/invites/[id].ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/invites/[id].ts"
+            ],
+            "handlers": [
+              "anonymous_L35",
+              "anonymous_L64"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L35": "safe",
+              "anonymous_L64": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<scouted:37a8eec1>::race",
+            "kind": "scouted",
+            "class": "race",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/invites/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/invites/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L41",
+              "anonymous_L77"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L41": "safe",
+              "anonymous_L77": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/invites/web.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/invites/web.ts"
+            ],
+            "handlers": [
+              "anonymous_L40"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L40": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/login.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/login.ts"
+            ],
+            "handlers": [
+              "anonymous_L47"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L47": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/logout.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/logout.ts"
+            ],
+            "handlers": [
+              "anonymous_L31"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L31": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/oauth/discord.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/oauth/discord.ts"
+            ],
+            "handlers": [
+              "anonymous_L99"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L99": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/oauth/github.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/oauth/github.ts"
+            ],
+            "handlers": [
+              "anonymous_L87"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L87": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/oauth/google.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/oauth/google.ts"
+            ],
+            "handlers": [
+              "anonymous_L85"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L85": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/oauth/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/oauth/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L27",
+              "anonymous_L45"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L27": "safe",
+              "anonymous_L45": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/oauth/oidc.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/oauth/oidc.ts"
+            ],
+            "handlers": [
+              "anonymous_L101"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L101": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/register.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/register.ts"
+            ],
+            "handlers": [
+              "anonymous_L44"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L44": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/auth/webauthn.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/auth/webauthn.ts"
+            ],
+            "handlers": [
+              "anonymous_L50",
+              "anonymous_L97"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L50": "safe",
+              "anonymous_L97": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/clear_temp.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/clear_temp.ts"
+            ],
+            "handlers": [
+              "anonymous_L34"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L34": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/clear_zeros.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/clear_zeros.ts"
+            ],
+            "handlers": [
+              "anonymous_L39",
+              "anonymous_L62"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L39": "safe",
+              "anonymous_L62": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/export.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/export.ts"
+            ],
+            "handlers": [
+              "anonymous_L72"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L72": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/folder.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/folder.ts"
+            ],
+            "handlers": [
+              "anonymous_L45"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "anonymous_L45": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/import/v3.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/import/v3.ts"
+            ],
+            "handlers": [
+              "anonymous_L50"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L50": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/import/v4.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/import/v4.ts"
+            ],
+            "handlers": [
+              "anonymous_L59"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "anonymous_L59": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/requery_size.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/requery_size.ts"
+            ],
+            "handlers": [
+              "anonymous_L38"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L38": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/settings/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/settings/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L112",
+              "anonymous_L144"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L112": "safe",
+              "anonymous_L144": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/server/thumbnails.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/server/thumbnails.ts"
+            ],
+            "handlers": [
+              "anonymous_L37"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L37": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/setup.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/setup.ts"
+            ],
+            "handlers": [
+              "anonymous_L34",
+              "anonymous_L60"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L34": "safe",
+              "anonymous_L60": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/stats.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/stats.ts"
+            ],
+            "handlers": [
+              "anonymous_L54"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L54": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/avatar.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/avatar.ts"
+            ],
+            "handlers": [
+              "anonymous_L24"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L24": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/export.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/export.ts"
+            ],
+            "handlers": [
+              "anonymous_L47",
+              "anonymous_L47",
+              "anonymous_L80",
+              "anonymous_L80",
+              "anonymous_L125",
+              "anonymous_L125"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L47": "safe",
+              "anonymous_L80": "safe",
+              "anonymous_L125": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/[id]/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/[id]/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L40",
+              "anonymous_L80",
+              "anonymous_L178"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L40": "safe",
+              "anonymous_L80": "safe",
+              "anonymous_L178": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/[id]/password.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/[id]/password.ts"
+            ],
+            "handlers": [
+              "anonymous_L41"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L41": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/incomplete.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/incomplete.ts"
+            ],
+            "handlers": [
+              "anonymous_L28",
+              "anonymous_L57"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L28": "safe",
+              "anonymous_L57": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L55"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "anonymous_L55": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/files/transaction.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/files/transaction.ts"
+            ],
+            "handlers": [
+              "anonymous_L60",
+              "anonymous_L156"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L60": "safe",
+              "anonymous_L156": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/folders/[id]/export.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/folders/[id]/export.ts"
+            ],
+            "handlers": [
+              "anonymous_L89"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L89": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/folders/[id]/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/folders/[id]/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L74",
+              "anonymous_L134",
+              "anonymous_L196",
+              "anonymous_L279"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L74": "safe",
+              "anonymous_L134": "safe",
+              "anonymous_L196": "safe",
+              "anonymous_L279": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/folders/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/folders/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L39",
+              "anonymous_L115"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L39": "safe",
+              "anonymous_L115": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/index.ts::<scouted:37a8eec1>::limits",
+            "kind": "scouted",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/index.ts"
+            ],
+            "handlers": [
+              "default"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "default": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "found by the scouts or relied on by other units; the engine has no program for it"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/mfa/passkey.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/mfa/passkey.ts"
+            ],
+            "handlers": [
+              "anonymous_L64",
+              "anonymous_L88",
+              "anonymous_L147",
+              "anonymous_L219"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L64": "safe",
+              "anonymous_L88": "safe",
+              "anonymous_L147": "safe",
+              "anonymous_L219": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/mfa/totp.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/mfa/totp.ts"
+            ],
+            "handlers": [
+              "anonymous_L49",
+              "anonymous_L90",
+              "anonymous_L124"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L49": "safe",
+              "anonymous_L90": "safe",
+              "anonymous_L124": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/recent.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/recent.ts"
+            ],
+            "handlers": [
+              "anonymous_L27"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "anonymous_L27": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/sessions.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/sessions.ts"
+            ],
+            "handlers": [
+              "anonymous_L35",
+              "anonymous_L66"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L35": "safe",
+              "anonymous_L66": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/stats.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/stats.ts"
+            ],
+            "handlers": [
+              "anonymous_L45"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L45": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/tags/[id].ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/tags/[id].ts"
+            ],
+            "handlers": [
+              "anonymous_L34",
+              "anonymous_L65",
+              "anonymous_L106"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L34": "safe",
+              "anonymous_L65": "safe",
+              "anonymous_L106": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/tags/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/tags/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L30",
+              "anonymous_L59"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "anonymous_L30": "safe",
+              "anonymous_L59": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/token.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/token.ts"
+            ],
+            "handlers": [
+              "anonymous_L36",
+              "anonymous_L79"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "anonymous_L36": "safe",
+              "anonymous_L79": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/urls/[id]/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/urls/[id]/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L34",
+              "anonymous_L71",
+              "anonymous_L140"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L34": "safe",
+              "anonymous_L71": "safe",
+              "anonymous_L140": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/urls/[id]/password.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/urls/[id]/password.ts"
+            ],
+            "handlers": [
+              "anonymous_L41"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L41": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "src/server/routes/api/user/urls/index.ts::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "src/server/routes/api/user/urls/index.ts"
+            ],
+            "handlers": [
+              "anonymous_L75",
+              "anonymous_L187"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "anonymous_L75": "safe",
+              "anonymous_L187": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 1,
+        "unresolved": [
+          {
+            "unit": "src/lib/datasource/S3.ts::S3Datasource#2::race",
+            "file": "src/lib/datasource/S3.ts",
+            "line": 355,
+            "handler": "S3Datasource.rename",
+            "suspicion": "Check-then-act at the caller, not inside this method. The PATCH handler in src/server/routes/api/user/files/[id]/index.ts checks findFirst({where:{name}}) for an existing file, then calls datasource.rename(file.name, newName) and prisma.file.update. Two concurrent PATCH requests that rename two different files to the same new name could both pass the check, because File.name has no @unique in prisma/schema.prisma. The result would be duplicate file names and a shared S3 key. S3 rename itself is copy-then-delete with no lock, so two renames of the same file to different names can leave orphaned objects.",
+            "checked": "S3.ts rename (lines 355-477, no lock or conditional write); callers in Local.ts, partial.ts and files/[id]/index.ts; prisma/schema.prisma (File.name has no unique constraint, only Tag.name, User.username and token are unique).",
+            "needs": "Whether a deployment enforces unique file names elsewhere (a DB migration or index not in this repo), and whether a non-owner can reach a same-name collision with a victim's file. Only then does the duplicate become a gain for a caller. Decide from the live DB schema and product rules on name uniqueness."
+          }
+        ],
+        "steps": 224,
+        "llm_calls": 239,
+        "llm_errors": 0,
+        "outage_waits": 0
+      }
+    }
+  }
+}

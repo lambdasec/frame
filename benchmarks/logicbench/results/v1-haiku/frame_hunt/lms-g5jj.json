@@ -1,0 +1,2368 @@
+{
+  "system": "frame_hunt",
+  "id": "lms-g5jj",
+  "language": "python",
+  "frame_commit": "unknown",
+  "model": "claude-haiku-5-5",
+  "start_time": "2026-11-19T14:08:54",
+  "scans": {
+    "vulnerable": {
+      "findings": [
+        {
+          "file": "frontend/src/utils/index.js",
+          "line": 165,
+          "cwe": "CWE-1333",
+          "type": "regex_dos",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __redos__ (regex)",
+          "procedure": "<module-redos>"
+        },
+        {
+          "file": "lms/lms/api.py",
+          "line": 1066,
+          "cwe": "CWE-611",
+          "type": "xxe",
+          "tier": "symbolic",
+          "source_var": "$data_141",
+          "description": "Tainted data from 'data' flows to xml sink",
+          "procedure": "get_launch_file"
+        },
+        {
+          "file": "lms/lms/api.py",
+          "line": 1150,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] save_progress checks for an existing progress row with a plain SELECT (frappe.db.exists), then inserts a new LMS Course Progress via get_doc().save(). No row lock, no conditional insert, and the LMS C",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "lms/lms/doctype/lms_google_meet_settings/test_lms_google_meet_settings.py",
+          "line": 32,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'google_settings.client_secret' is assigned a literal value",
+          "procedure": "IntegrationTestLMSGoogleMeetSettings.setUp"
+        },
+        {
+          "file": "lms/lms/doctype/lms_live_class/test_lms_live_class.py",
+          "line": 64,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'google_settings.client_secret' is assigned a literal value",
+          "procedure": "TestLMSLiveClass._setup_google_meet"
+        },
+        {
+          "file": "lms/lms/doctype/lms_quiz/lms_quiz.py",
+          "line": 147,
+          "cwe": "CWE-1284",
+          "type": "business_logic_flaw",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] process_results iterates over the client-supplied list without deduplicating question names; each row whose question is correct adds the server-side marks again. Nothing caps score at score_out_of (th",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "lms/lms/utils.py",
+          "line": 2221,
+          "cwe": "CWE-328",
+          "type": "weak_hash",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: hashlib.md5 (weak_hash)",
+          "procedure": "get_palette"
+        },
+        {
+          "file": "lms/lms/utils.py",
+          "line": 1958,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] create_enrollment calls new_student.save(), which runs validate() with check-then-insert logic: count-based seat check, exists-based duplicate check. Neither is inside a row lock. The batch row is not",
+          "procedure": "<llm-hunt>"
+        }
+      ],
+      "wall_clock_seconds": 154.02,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 1,
+          "areas": [
+            {
+              "path": "lms",
+              "files": 13,
+              "own_only": true
+            },
+            {
+              "path": "lms/demo",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "lms/job",
+              "files": 14,
+              "own_only": false
+            },
+            {
+              "path": "lms/lms",
+              "files": 214,
+              "own_only": false
+            },
+            {
+              "path": "lms/overrides",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "lms/patches",
+              "files": 109,
+              "own_only": false
+            },
+            {
+              "path": "lms/templates",
+              "files": 2,
+              "own_only": false
+            },
+            {
+              "path": "lms/www",
+              "files": 3,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 1
+          },
+          "inventory": {
+            "route": 58,
+            "helper": 12
+          },
+          "teaches": 3,
+          "scouted_units": 0,
+          "scouted_members": 0
+        },
+        "profile": "Server entry points in lms/: Frappe RPC routes are functions decorated @frappe.whitelist(), mainly in lms/lms/api.py, plus lms/lms/utils.py, lms/lms/user.py (sign_up, allow_guest), lms/command_palette.py, lms/job/doctype/job_opportunity/job_opportunity.py and whitelisted methods in lms/lms/doctype/*. Guest-callable ones use allow_guest=True (e.g. api.py get_translations, get_job_details, get_job_opportunities, get_branding, get_sidebar_settings; utils.py several; user.py sign_up). Everything else requires a logged-in session: check frappe.session.user != \"Guest\" and role checks. www page controllers are lms/www/_lms.py and lms/www/certificate.py get_context. Engine was blind to @frappe.whitelist; I taught it that decorator (76+ handlers now registered) and frappe.session as identity. Helpers: lms/lms/utils.py can_modify_course (2289), has_lms_role (2313), has_moderator_role, has_course_instructor_role, has_evaluator_role, is_instructor, has_student_role (322-354); lms/lms/api.py verify_billing_access (157); doctype has_permission hooks in lms_batch, lms_certificate, lms_live_class, lms_program. Caution: many write/delete RPCs (delete_documents, delete_course, update_* index functions, give_discussions_permission, extract_package) need per-route auditing for missing role/ownership checks. The teach did not make most of them protected; only cancel_evaluation changed. Not inventoried: the 109 patches and the demo/overrides/templates modules, which are not request handlers.",
+        "taught_packs": 3,
+        "map_files": [
+          "lms/command_palette.py",
+          "lms/job/doctype/job_opportunity/job_opportunity.py",
+          "lms/lms/api.py",
+          "lms/lms/doctype/course_evaluator/course_evaluator.py",
+          "lms/lms/doctype/course_lesson/course_lesson.py",
+          "lms/lms/doctype/lms_badge/lms_badge.py",
+          "lms/lms/doctype/lms_batch/lms_batch.py",
+          "lms/lms/doctype/lms_batch_enrollment/lms_batch_enrollment.py",
+          "lms/lms/doctype/lms_certificate/lms_certificate.py",
+          "lms/lms/doctype/lms_certificate_evaluation/lms_certificate_evaluation.py",
+          "lms/lms/doctype/lms_certificate_request/lms_certificate_request.py",
+          "lms/lms/doctype/lms_quiz/lms_quiz.py",
+          "lms/lms/doctype/lms_settings/lms_settings.py",
+          "lms/lms/user.py",
+          "lms/lms/utils.py"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "lms/install.py",
+              "readers": 1
+            },
+            {
+              "file": "lms/lms/doctype/lms_course_progress/lms_course_progress.json",
+              "readers": 1
+            },
+            {
+              "file": "lms/lms/doctype/lms_course_progress/lms_course_progress.py",
+              "readers": 1
+            },
+            {
+              "file": "lms/lms/doctype/lms_quiz_submission/lms_quiz_submission.py",
+              "readers": 1
+            }
+          ],
+          "units": 0,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "lms/lms/api.py::<module>#3::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "delete_sidebar_item",
+              "delete_lesson",
+              "update_lesson_index",
+              "update_chapter_index",
+              "get_members",
+              "save_evaluation_details",
+              "save_certificate_details",
+              "delete_documents"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 12,
+            "verdicts": {
+              "delete_sidebar_item": "safe",
+              "delete_lesson": "safe",
+              "update_lesson_index": "safe",
+              "update_chapter_index": "safe",
+              "get_members": "safe",
+              "save_evaluation_details": "safe",
+              "save_certificate_details": "safe",
+              "delete_documents": "safe"
+            },
+            "findings": 0,
+            "score": 6.0,
+            "reasons": [
+              "client numbers: idx, rating, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_unsplash_photos",
+              "get_evaluator_details",
+              "get_certified_participants",
+              "get_count_of_certified_members",
+              "get_certification_categories",
+              "get_all_users",
+              "get_sidebar_settings",
+              "update_sidebar_item"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "get_unsplash_photos": "safe",
+              "get_evaluator_details": "safe",
+              "get_certified_participants": "safe",
+              "get_count_of_certified_members": "safe",
+              "get_certification_categories": "safe",
+              "get_all_users": "safe",
+              "get_sidebar_settings": "safe",
+              "update_sidebar_item": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: page_length, start"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#1::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_reviews",
+              "get_chart_data",
+              "get_course_completion_data",
+              "get_courses",
+              "get_course_details",
+              "get_course_outline",
+              "get_lesson",
+              "get_question_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "get_reviews": "safe",
+              "get_chart_data": "safe",
+              "get_course_completion_data": "safe",
+              "get_courses": "safe",
+              "get_course_details": "safe",
+              "get_course_outline": "safe",
+              "get_lesson": "safe",
+              "get_question_details": "safe"
+            },
+            "findings": 0,
+            "score": 6.0,
+            "reasons": [
+              "client numbers: chapter, lesson, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#3::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "delete_sidebar_item",
+              "delete_lesson",
+              "update_lesson_index",
+              "update_chapter_index",
+              "get_members",
+              "save_evaluation_details",
+              "save_certificate_details",
+              "delete_documents"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "delete_sidebar_item": "safe",
+              "delete_lesson": "safe",
+              "update_lesson_index": "safe",
+              "update_chapter_index": "safe",
+              "get_members": "safe",
+              "save_evaluation_details": "safe",
+              "save_certificate_details": "safe",
+              "delete_documents": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: idx, rating, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_unsplash_photos",
+              "get_evaluator_details",
+              "get_certified_participants",
+              "get_count_of_certified_members",
+              "get_certification_categories",
+              "get_all_users",
+              "get_sidebar_settings",
+              "update_sidebar_item"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_unsplash_photos": "safe",
+              "get_evaluator_details": "safe",
+              "get_certified_participants": "safe",
+              "get_count_of_certified_members": "safe",
+              "get_certification_categories": "safe",
+              "get_all_users": "safe",
+              "get_sidebar_settings": "safe",
+              "update_sidebar_item": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: page_length, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#4::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_payment_gateway_details",
+              "get_new_gateway_fields",
+              "get_announcements",
+              "delete_course",
+              "delete_batch",
+              "upsert_chapter",
+              "delete_chapter",
+              "mark_lesson_progress"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 12,
+            "verdicts": {
+              "get_payment_gateway_details": "safe",
+              "get_new_gateway_fields": "safe",
+              "get_announcements": "safe",
+              "delete_course": "safe",
+              "delete_batch": "safe",
+              "upsert_chapter": "safe",
+              "delete_chapter": "safe",
+              "mark_lesson_progress": "reported"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: chapter_number, lesson_number"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#4::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_payment_gateway_details",
+              "get_new_gateway_fields",
+              "get_announcements",
+              "delete_course",
+              "delete_batch",
+              "upsert_chapter",
+              "delete_chapter",
+              "mark_lesson_progress"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "get_payment_gateway_details": "safe",
+              "get_new_gateway_fields": "safe",
+              "get_announcements": "safe",
+              "delete_course": "safe",
+              "delete_batch": "safe",
+              "upsert_chapter": "safe",
+              "delete_chapter": "safe",
+              "mark_lesson_progress": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: chapter_number, lesson_number"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#5::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_heatmap_data",
+              "get_notifications",
+              "get_lms_settings",
+              "cancel_evaluation",
+              "get_certification_details",
+              "save_role",
+              "capture_user_persona",
+              "get_meta_info"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_heatmap_data": "safe",
+              "get_notifications": "safe",
+              "get_lms_settings": "safe",
+              "cancel_evaluation": "safe",
+              "get_certification_details": "safe",
+              "save_role": "safe",
+              "capture_user_persona": "safe",
+              "get_meta_info": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: base_days, value"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#5::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_heatmap_data",
+              "get_notifications",
+              "get_lms_settings",
+              "cancel_evaluation",
+              "get_certification_details",
+              "save_role",
+              "capture_user_persona",
+              "get_meta_info"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_heatmap_data": "safe",
+              "get_notifications": "safe",
+              "get_lms_settings": "safe",
+              "cancel_evaluation": "safe",
+              "get_certification_details": "safe",
+              "save_role": "safe",
+              "capture_user_persona": "safe",
+              "get_meta_info": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: base_days, value"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#8::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_course_assessment_progress",
+              "get_badges",
+              "clear_demo_data",
+              "search_users_by_role"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_course_assessment_progress": "safe",
+              "get_badges": "safe",
+              "clear_demo_data": "safe",
+              "search_users_by_role": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: page_length"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_batch_courses",
+              "get_assessments",
+              "get_batch_student_progress",
+              "get_batch_chart_data",
+              "get_discussion_topics",
+              "get_discussion_replies",
+              "get_order_summary",
+              "get_lesson_creation_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "get_batch_courses": "safe",
+              "get_assessments": "safe",
+              "get_batch_student_progress": "safe",
+              "get_batch_chart_data": "safe",
+              "get_discussion_topics": "safe",
+              "get_discussion_replies": "safe",
+              "get_order_summary": "safe",
+              "get_lesson_creation_details": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: chapter, lesson"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_batch/lms_batch.py::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/doctype/lms_batch/lms_batch.py"
+            ],
+            "handlers": [
+              "create_live_class",
+              "create_google_meet_live_class",
+              "get_batch_timetable"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "create_live_class": "safe",
+              "create_google_meet_live_class": "safe",
+              "get_batch_timetable": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: duration"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#8::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_course_assessment_progress",
+              "get_badges",
+              "clear_demo_data",
+              "search_users_by_role"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_course_assessment_progress": "safe",
+              "get_badges": "safe",
+              "clear_demo_data": "safe",
+              "search_users_by_role": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: page_length"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#1::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_reviews",
+              "get_chart_data",
+              "get_course_completion_data",
+              "get_courses",
+              "get_course_details",
+              "get_course_outline",
+              "get_lesson",
+              "get_question_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "get_reviews": "safe",
+              "get_chart_data": "safe",
+              "get_course_completion_data": "safe",
+              "get_courses": "safe",
+              "get_course_details": "safe",
+              "get_course_outline": "safe",
+              "get_lesson": "safe",
+              "get_question_details": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: chapter, lesson, start"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_batch/lms_batch.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_batch/lms_batch.py"
+            ],
+            "handlers": [
+              "create_live_class",
+              "create_google_meet_live_class",
+              "get_batch_timetable"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "create_live_class": "safe",
+              "create_google_meet_live_class": "safe",
+              "get_batch_timetable": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: duration"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_batch_courses",
+              "get_assessments",
+              "get_batch_student_progress",
+              "get_batch_chart_data",
+              "get_discussion_topics",
+              "get_discussion_replies",
+              "get_order_summary",
+              "get_lesson_creation_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 11,
+            "verdicts": {
+              "get_batch_courses": "safe",
+              "get_assessments": "safe",
+              "get_batch_student_progress": "safe",
+              "get_batch_chart_data": "safe",
+              "get_discussion_topics": "safe",
+              "get_discussion_replies": "safe",
+              "get_order_summary": "safe",
+              "get_lesson_creation_details": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: chapter, lesson"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#3::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_roles",
+              "enroll_in_batch",
+              "get_programs",
+              "get_program_details",
+              "enroll_in_program",
+              "get_batches",
+              "get_related_courses"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "get_roles": "safe",
+              "enroll_in_batch": "safe",
+              "get_programs": "safe",
+              "get_program_details": "safe",
+              "enroll_in_program": "safe",
+              "get_batches": "safe",
+              "get_related_courses": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: start"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#3::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_roles",
+              "enroll_in_batch",
+              "get_programs",
+              "get_program_details",
+              "enroll_in_program",
+              "get_batches",
+              "get_related_courses"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 10,
+            "verdicts": {
+              "get_roles": "safe",
+              "enroll_in_batch": "reported",
+              "get_programs": "safe",
+              "get_program_details": "safe",
+              "enroll_in_program": "safe",
+              "get_batches": "safe",
+              "get_related_courses": "safe"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: start"
+            ]
+          },
+          {
+            "id": "lms/command_palette.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/command_palette.py"
+            ],
+            "handlers": [
+              "search_sqlite"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "search_sqlite": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/job/doctype/job_opportunity/job_opportunity.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/job/doctype/job_opportunity/job_opportunity.py"
+            ],
+            "handlers": [
+              "report"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "report": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#1::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_user_info",
+              "get_translations",
+              "validate_billing_access",
+              "get_payment_field_meta",
+              "get_job_details",
+              "get_job_opportunities",
+              "get_chart_details",
+              "get_branding"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_user_info": "safe",
+              "get_translations": "safe",
+              "validate_billing_access": "safe",
+              "get_payment_field_meta": "safe",
+              "get_job_details": "safe",
+              "get_job_opportunities": "safe",
+              "get_chart_details": "safe",
+              "get_branding": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#6::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "update_meta_info",
+              "create_programming_exercise_submission",
+              "track_video_watch_duration",
+              "get_course_progress_distribution",
+              "get_pwa_manifest",
+              "get_profile_details",
+              "get_streak_info",
+              "get_my_live_classes"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 7,
+            "verdicts": {
+              "update_meta_info": "safe",
+              "create_programming_exercise_submission": "safe",
+              "track_video_watch_duration": "safe",
+              "get_course_progress_distribution": "safe",
+              "get_pwa_manifest": "safe",
+              "get_profile_details": "safe",
+              "get_streak_info": "safe",
+              "get_my_live_classes": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#7::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_created_courses",
+              "get_created_batches",
+              "get_admin_live_classes",
+              "get_admin_evals",
+              "get_my_courses",
+              "get_my_batches",
+              "delete_programming_exercise",
+              "get_lesson_completion_stats"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_created_courses": "safe",
+              "get_created_batches": "safe",
+              "get_admin_live_classes": "safe",
+              "get_admin_evals": "safe",
+              "get_my_courses": "safe",
+              "get_my_batches": "safe",
+              "delete_programming_exercise": "safe",
+              "get_lesson_completion_stats": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/course_evaluator/course_evaluator.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/course_evaluator/course_evaluator.py"
+            ],
+            "handlers": [
+              "get_schedule"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "get_schedule": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/course_lesson/course_lesson.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/course_lesson/course_lesson.py"
+            ],
+            "handlers": [
+              "save_progress"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "save_progress": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_badge/lms_badge.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_badge/lms_badge.py"
+            ],
+            "handlers": [
+              "assign_badge"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "assign_badge": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_batch_enrollment/lms_batch_enrollment.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_batch_enrollment/lms_batch_enrollment.py"
+            ],
+            "handlers": [
+              "send_confirmation_email"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "send_confirmation_email": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_certificate/lms_certificate.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_certificate/lms_certificate.py"
+            ],
+            "handlers": [
+              "create_certificate"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "create_certificate": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_certificate_evaluation/lms_certificate_evaluation.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_certificate_evaluation/lms_certificate_evaluation.py"
+            ],
+            "handlers": [
+              "create_lms_certificate"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "create_lms_certificate": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_certificate_request/lms_certificate_request.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_certificate_request/lms_certificate_request.py"
+            ],
+            "handlers": [
+              "setup_calendar_event",
+              "create_lms_certificate_evaluation"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "setup_calendar_event": "safe",
+              "create_lms_certificate_evaluation": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_quiz/lms_quiz.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_quiz/lms_quiz.py"
+            ],
+            "handlers": [
+              "submit_quiz",
+              "check_answer"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "submit_quiz": "reported",
+              "check_answer": "safe"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/user.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/user.py"
+            ],
+            "handlers": [
+              "sign_up"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 5,
+            "verdicts": {
+              "sign_up": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 3,
+        "unresolved": [],
+        "steps": 145,
+        "llm_calls": 157,
+        "llm_errors": 1,
+        "outage_waits": 0
+      }
+    },
+    "fixed": {
+      "findings": [
+        {
+          "file": "frontend/src/utils/index.js",
+          "line": 165,
+          "cwe": "CWE-1333",
+          "type": "regex_dos",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: __redos__ (regex)",
+          "procedure": "<module-redos>"
+        },
+        {
+          "file": "lms/lms/api.py",
+          "line": 1066,
+          "cwe": "CWE-611",
+          "type": "xxe",
+          "tier": "symbolic",
+          "source_var": "$data_141",
+          "description": "Tainted data from 'data' flows to xml sink",
+          "procedure": "get_launch_file"
+        },
+        {
+          "file": "lms/lms/api.py",
+          "line": 687,
+          "cwe": "CWE-1284",
+          "type": "business_logic_flaw",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] rating is a client-supplied float divided by 5 and written to the evaluation with no lower or upper bound in the handler; validate_rating in the doctype only rejects zero. The caller is an evaluator, ",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "lms/lms/api.py",
+          "line": 1150,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] The doctype LMS Course Progress has no unique constraint on (lesson, member) (lms_course_progress.json has no unique flags), and save_progress performs a plain exists-check followed by a separate inse",
+          "procedure": "<llm-hunt>"
+        },
+        {
+          "file": "lms/lms/doctype/lms_google_meet_settings/test_lms_google_meet_settings.py",
+          "line": 32,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'google_settings.client_secret' is assigned a literal value",
+          "procedure": "IntegrationTestLMSGoogleMeetSettings.setUp"
+        },
+        {
+          "file": "lms/lms/doctype/lms_live_class/test_lms_live_class.py",
+          "line": 64,
+          "cwe": "CWE-798",
+          "type": "hardcoded_secret",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Hardcoded secret: 'google_settings.client_secret' is assigned a literal value",
+          "procedure": "TestLMSLiveClass._setup_google_meet"
+        },
+        {
+          "file": "lms/lms/utils.py",
+          "line": 2225,
+          "cwe": "CWE-328",
+          "type": "weak_hash",
+          "tier": "symbolic",
+          "source_var": "",
+          "description": "Insecure function usage: hashlib.md5 (weak_hash)",
+          "procedure": "get_palette"
+        },
+        {
+          "file": "lms/lms/utils.py",
+          "line": 1962,
+          "cwe": "CWE-362",
+          "type": "race_condition",
+          "tier": "llm",
+          "source_var": "llm_detect",
+          "description": "[LLM-detected] enroll_in_batch -> create_enrollment -> new_student.save(); the only seat check is validate_seat_availability (lms_batch_enrollment.py:70-74), a plain count with no select_for_update, and the LMS Batc",
+          "procedure": "<llm-hunt>"
+        }
+      ],
+      "wall_clock_seconds": 118.83,
+      "hunt": {
+        "stop": "finished",
+        "classes": [
+          "limits",
+          "race",
+          "workflow",
+          "replay",
+          "bruteforce"
+        ],
+        "scout": {
+          "scouts": 1,
+          "areas": [
+            {
+              "path": "lms",
+              "files": 13,
+              "own_only": true
+            },
+            {
+              "path": "lms/demo",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "lms/job",
+              "files": 14,
+              "own_only": false
+            },
+            {
+              "path": "lms/lms",
+              "files": 214,
+              "own_only": false
+            },
+            {
+              "path": "lms/overrides",
+              "files": 1,
+              "own_only": false
+            },
+            {
+              "path": "lms/patches",
+              "files": 109,
+              "own_only": false
+            },
+            {
+              "path": "lms/templates",
+              "files": 2,
+              "own_only": false
+            },
+            {
+              "path": "lms/www",
+              "files": 3,
+              "own_only": false
+            }
+          ],
+          "stops": {
+            "finished": 1
+          },
+          "inventory": {
+            "helper": 18,
+            "route": 5
+          },
+          "teaches": 3,
+          "scouted_units": 0,
+          "scouted_members": 0
+        },
+        "profile": "Frappe app (lms). Server routes are Frappe RPC endpoints: @frappe.whitelist() functions in lms/lms/api.py, lms/lms/utils.py, lms/command_palette.py, lms/job/doctype/job_opportunity/job_opportunity.py and lms/lms/doctype/*/*.py. Engine was blind to them; taught pack \"frappe-whitelist-routes\" (99 handlers now). Many are allow_guest=True (api.py ~76,212,235,265,290,349,444,1745; utils.py 255,556,636,733,878,950,981,1090,1228,2113,2230), so they are reachable without login. Auth model: per-function checks inside bodies. Helpers: guest_access_allowed (utils.py:726), has_course_instructor_role/has_moderator_role/has_evaluator_role/has_student_role/has_lms_role (utils.py:330-354, 2317), is_instructor (utils.py:322), validate_course_access/validate_batch_access/validate_program_enrollment (utils.py:2260/2276/2107), validate_billing_access and check_app_permission (api.py:86/655), doc-level has_permission in lms_batch, lms_certificate, lms_live_class, lms_program. Concern: www/certificate.py get_context redirects to download_pdf for any LMS Certificate name with no ownership check; the www entrypoint teach was not confirmed (budget exhausted). Not fully verified: the ~200 whitelisted functions in lms/lms/api.py beyond the first 60 grep hits were not individually reviewed.",
+        "taught_packs": 1,
+        "map_files": [
+          "lms/command_palette.py",
+          "lms/job/doctype/job_opportunity/job_opportunity.py",
+          "lms/lms/api.py",
+          "lms/lms/doctype/course_evaluator/course_evaluator.py",
+          "lms/lms/doctype/course_lesson/course_lesson.py",
+          "lms/lms/doctype/lms_badge/lms_badge.py",
+          "lms/lms/doctype/lms_batch/lms_batch.py",
+          "lms/lms/doctype/lms_batch_enrollment/lms_batch_enrollment.py",
+          "lms/lms/doctype/lms_certificate/lms_certificate.py",
+          "lms/lms/doctype/lms_certificate_evaluation/lms_certificate_evaluation.py",
+          "lms/lms/doctype/lms_certificate_request/lms_certificate_request.py",
+          "lms/lms/doctype/lms_quiz/lms_quiz.py",
+          "lms/lms/doctype/lms_settings/lms_settings.py",
+          "lms/lms/utils.py"
+        ],
+        "coverage": {
+          "min_readers": 2,
+          "read_unowned": [
+            {
+              "file": "lms/lms/doctype/lms_course_progress/lms_course_progress.json",
+              "readers": 1
+            },
+            {
+              "file": "lms/lms/doctype/lms_course_progress/lms_course_progress.py",
+              "readers": 1
+            }
+          ],
+          "units": 0,
+          "deferred": 0
+        },
+        "units": [
+          {
+            "id": "lms/lms/api.py::<module>#3::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "delete_sidebar_item",
+              "delete_lesson",
+              "update_lesson_index",
+              "update_chapter_index",
+              "get_members",
+              "save_evaluation_details",
+              "save_certificate_details",
+              "delete_documents"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "delete_sidebar_item": "safe",
+              "delete_lesson": "safe",
+              "update_lesson_index": "safe",
+              "update_chapter_index": "safe",
+              "get_members": "safe",
+              "save_evaluation_details": "reported",
+              "save_certificate_details": "safe",
+              "delete_documents": "safe"
+            },
+            "findings": 1,
+            "score": 6.0,
+            "reasons": [
+              "client numbers: idx, rating, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_unsplash_photos",
+              "get_evaluator_details",
+              "get_certified_participants",
+              "get_count_of_certified_members",
+              "get_certification_categories",
+              "get_all_users",
+              "get_sidebar_settings",
+              "update_sidebar_item"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_unsplash_photos": "safe",
+              "get_evaluator_details": "safe",
+              "get_certified_participants": "safe",
+              "get_count_of_certified_members": "safe",
+              "get_certification_categories": "safe",
+              "get_all_users": "safe",
+              "get_sidebar_settings": "safe",
+              "update_sidebar_item": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: page_length, start"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#1::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_reviews",
+              "get_chart_data",
+              "get_course_completion_data",
+              "get_courses",
+              "get_course_details",
+              "get_course_outline",
+              "get_lesson",
+              "get_question_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_reviews": "safe",
+              "get_chart_data": "safe",
+              "get_course_completion_data": "safe",
+              "get_courses": "safe",
+              "get_course_details": "safe",
+              "get_course_outline": "safe",
+              "get_lesson": "safe",
+              "get_question_details": "safe"
+            },
+            "findings": 0,
+            "score": 6.0,
+            "reasons": [
+              "client numbers: chapter, lesson, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#3::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "delete_sidebar_item",
+              "delete_lesson",
+              "update_lesson_index",
+              "update_chapter_index",
+              "get_members",
+              "save_evaluation_details",
+              "save_certificate_details",
+              "delete_documents"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "delete_sidebar_item": "safe",
+              "delete_lesson": "safe",
+              "update_lesson_index": "safe",
+              "update_chapter_index": "safe",
+              "get_members": "safe",
+              "save_evaluation_details": "safe",
+              "save_certificate_details": "safe",
+              "delete_documents": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: idx, rating, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_unsplash_photos",
+              "get_evaluator_details",
+              "get_certified_participants",
+              "get_count_of_certified_members",
+              "get_certification_categories",
+              "get_all_users",
+              "get_sidebar_settings",
+              "update_sidebar_item"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_unsplash_photos": "safe",
+              "get_evaluator_details": "safe",
+              "get_certified_participants": "safe",
+              "get_count_of_certified_members": "safe",
+              "get_certification_categories": "safe",
+              "get_all_users": "safe",
+              "get_sidebar_settings": "safe",
+              "update_sidebar_item": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: page_length, start"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#4::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_payment_gateway_details",
+              "get_new_gateway_fields",
+              "get_announcements",
+              "delete_course",
+              "delete_batch",
+              "upsert_chapter",
+              "delete_chapter",
+              "mark_lesson_progress"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 12,
+            "verdicts": {
+              "get_payment_gateway_details": "safe",
+              "get_new_gateway_fields": "safe",
+              "get_announcements": "safe",
+              "delete_course": "safe",
+              "delete_batch": "safe",
+              "upsert_chapter": "safe",
+              "delete_chapter": "safe",
+              "mark_lesson_progress": "reported"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: chapter_number, lesson_number"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#4::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_payment_gateway_details",
+              "get_new_gateway_fields",
+              "get_announcements",
+              "delete_course",
+              "delete_batch",
+              "upsert_chapter",
+              "delete_chapter",
+              "mark_lesson_progress"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_payment_gateway_details": "safe",
+              "get_new_gateway_fields": "safe",
+              "get_announcements": "safe",
+              "delete_course": "safe",
+              "delete_batch": "safe",
+              "upsert_chapter": "safe",
+              "delete_chapter": "safe",
+              "mark_lesson_progress": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: chapter_number, lesson_number"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#5::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_heatmap_data",
+              "get_notifications",
+              "get_lms_settings",
+              "cancel_evaluation",
+              "get_certification_details",
+              "save_role",
+              "capture_user_persona",
+              "get_meta_info"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_heatmap_data": "safe",
+              "get_notifications": "safe",
+              "get_lms_settings": "safe",
+              "cancel_evaluation": "safe",
+              "get_certification_details": "safe",
+              "save_role": "safe",
+              "capture_user_persona": "safe",
+              "get_meta_info": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: base_days, value"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#5::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_heatmap_data",
+              "get_notifications",
+              "get_lms_settings",
+              "cancel_evaluation",
+              "get_certification_details",
+              "save_role",
+              "capture_user_persona",
+              "get_meta_info"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "get_heatmap_data": "safe",
+              "get_notifications": "safe",
+              "get_lms_settings": "safe",
+              "cancel_evaluation": "safe",
+              "get_certification_details": "safe",
+              "save_role": "safe",
+              "capture_user_persona": "safe",
+              "get_meta_info": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: base_days, value"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#8::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_course_assessment_progress",
+              "get_badges",
+              "clear_demo_data",
+              "search_users_by_role"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_course_assessment_progress": "safe",
+              "get_badges": "safe",
+              "clear_demo_data": "safe",
+              "search_users_by_role": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: page_length"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#2::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_batch_courses",
+              "get_assessments",
+              "get_batch_student_progress",
+              "get_batch_chart_data",
+              "get_discussion_topics",
+              "get_discussion_replies",
+              "get_order_summary",
+              "get_lesson_creation_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "get_batch_courses": "safe",
+              "get_assessments": "safe",
+              "get_batch_student_progress": "safe",
+              "get_batch_chart_data": "safe",
+              "get_discussion_topics": "safe",
+              "get_discussion_replies": "safe",
+              "get_order_summary": "safe",
+              "get_lesson_creation_details": "safe"
+            },
+            "findings": 0,
+            "score": 5.0,
+            "reasons": [
+              "client numbers: chapter, lesson"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_batch/lms_batch.py::<module>::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/doctype/lms_batch/lms_batch.py"
+            ],
+            "handlers": [
+              "create_live_class",
+              "create_google_meet_live_class",
+              "get_batch_timetable"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "create_live_class": "safe",
+              "create_google_meet_live_class": "safe",
+              "get_batch_timetable": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: duration"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#8::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_course_assessment_progress",
+              "get_badges",
+              "clear_demo_data",
+              "search_users_by_role"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_course_assessment_progress": "safe",
+              "get_badges": "safe",
+              "clear_demo_data": "safe",
+              "search_users_by_role": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: page_length"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#1::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_reviews",
+              "get_chart_data",
+              "get_course_completion_data",
+              "get_courses",
+              "get_course_details",
+              "get_course_outline",
+              "get_lesson",
+              "get_question_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "get_reviews": "safe",
+              "get_chart_data": "safe",
+              "get_course_completion_data": "safe",
+              "get_courses": "safe",
+              "get_course_details": "safe",
+              "get_course_outline": "safe",
+              "get_lesson": "safe",
+              "get_question_details": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: chapter, lesson, start"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_batch/lms_batch.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_batch/lms_batch.py"
+            ],
+            "handlers": [
+              "create_live_class",
+              "create_google_meet_live_class",
+              "get_batch_timetable"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "create_live_class": "safe",
+              "create_google_meet_live_class": "safe",
+              "get_batch_timetable": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: duration"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#2::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_batch_courses",
+              "get_assessments",
+              "get_batch_student_progress",
+              "get_batch_chart_data",
+              "get_discussion_topics",
+              "get_discussion_replies",
+              "get_order_summary",
+              "get_lesson_creation_details"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 11,
+            "verdicts": {
+              "get_batch_courses": "safe",
+              "get_assessments": "safe",
+              "get_batch_student_progress": "safe",
+              "get_batch_chart_data": "safe",
+              "get_discussion_topics": "safe",
+              "get_discussion_replies": "safe",
+              "get_order_summary": "safe",
+              "get_lesson_creation_details": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: chapter, lesson"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#3::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_roles",
+              "enroll_in_batch",
+              "get_programs",
+              "get_program_details",
+              "enroll_in_program",
+              "get_batches",
+              "get_related_courses"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 6,
+            "verdicts": {
+              "get_roles": "safe",
+              "enroll_in_batch": "safe",
+              "get_programs": "safe",
+              "get_program_details": "safe",
+              "enroll_in_program": "safe",
+              "get_batches": "safe",
+              "get_related_courses": "safe"
+            },
+            "findings": 0,
+            "score": 4.0,
+            "reasons": [
+              "client numbers: start"
+            ]
+          },
+          {
+            "id": "lms/lms/utils.py::<module>#3::race",
+            "kind": "handlers",
+            "class": "race",
+            "files": [
+              "lms/lms/utils.py"
+            ],
+            "handlers": [
+              "get_roles",
+              "enroll_in_batch",
+              "get_programs",
+              "get_program_details",
+              "enroll_in_program",
+              "get_batches",
+              "get_related_courses"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "get_roles": "safe",
+              "enroll_in_batch": "reported",
+              "get_programs": "safe",
+              "get_program_details": "safe",
+              "enroll_in_program": "safe",
+              "get_batches": "safe",
+              "get_related_courses": "safe"
+            },
+            "findings": 1,
+            "score": 1.0,
+            "reasons": [
+              "client numbers: start"
+            ]
+          },
+          {
+            "id": "lms/command_palette.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/command_palette.py"
+            ],
+            "handlers": [
+              "search_sqlite"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "search_sqlite": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/job/doctype/job_opportunity/job_opportunity.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/job/doctype/job_opportunity/job_opportunity.py"
+            ],
+            "handlers": [
+              "report"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "report": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#1::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_user_info",
+              "get_translations",
+              "validate_billing_access",
+              "get_payment_field_meta",
+              "get_job_details",
+              "get_job_opportunities",
+              "get_chart_details",
+              "get_branding"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_user_info": "safe",
+              "get_translations": "safe",
+              "validate_billing_access": "safe",
+              "get_payment_field_meta": "safe",
+              "get_job_details": "safe",
+              "get_job_opportunities": "safe",
+              "get_chart_details": "safe",
+              "get_branding": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#6::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "update_meta_info",
+              "create_programming_exercise_submission",
+              "track_video_watch_duration",
+              "get_course_progress_distribution",
+              "get_pwa_manifest",
+              "get_profile_details",
+              "get_streak_info",
+              "get_my_live_classes"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 8,
+            "verdicts": {
+              "update_meta_info": "safe",
+              "create_programming_exercise_submission": "safe",
+              "track_video_watch_duration": "safe",
+              "get_course_progress_distribution": "safe",
+              "get_pwa_manifest": "safe",
+              "get_profile_details": "safe",
+              "get_streak_info": "safe",
+              "get_my_live_classes": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/api.py::<module>#7::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/api.py"
+            ],
+            "handlers": [
+              "get_created_courses",
+              "get_created_batches",
+              "get_admin_live_classes",
+              "get_admin_evals",
+              "get_my_courses",
+              "get_my_batches",
+              "delete_programming_exercise",
+              "get_lesson_completion_stats"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 2,
+            "verdicts": {
+              "get_created_courses": "safe",
+              "get_created_batches": "safe",
+              "get_admin_live_classes": "safe",
+              "get_admin_evals": "safe",
+              "get_my_courses": "safe",
+              "get_my_batches": "safe",
+              "delete_programming_exercise": "safe",
+              "get_lesson_completion_stats": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/course_evaluator/course_evaluator.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/course_evaluator/course_evaluator.py"
+            ],
+            "handlers": [
+              "get_schedule"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "get_schedule": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/course_lesson/course_lesson.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/course_lesson/course_lesson.py"
+            ],
+            "handlers": [
+              "save_progress"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 4,
+            "verdicts": {
+              "save_progress": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_badge/lms_badge.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_badge/lms_badge.py"
+            ],
+            "handlers": [
+              "assign_badge"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "assign_badge": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_batch_enrollment/lms_batch_enrollment.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_batch_enrollment/lms_batch_enrollment.py"
+            ],
+            "handlers": [
+              "send_confirmation_email"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "send_confirmation_email": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_certificate/lms_certificate.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_certificate/lms_certificate.py"
+            ],
+            "handlers": [
+              "create_certificate"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "create_certificate": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_certificate_evaluation/lms_certificate_evaluation.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_certificate_evaluation/lms_certificate_evaluation.py"
+            ],
+            "handlers": [
+              "create_lms_certificate"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "create_lms_certificate": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_certificate_request/lms_certificate_request.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_certificate_request/lms_certificate_request.py"
+            ],
+            "handlers": [
+              "setup_calendar_event",
+              "create_lms_certificate_evaluation"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "setup_calendar_event": "safe",
+              "create_lms_certificate_evaluation": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          },
+          {
+            "id": "lms/lms/doctype/lms_quiz/lms_quiz.py::<module>::limits",
+            "kind": "handlers",
+            "class": "limits",
+            "files": [
+              "lms/lms/doctype/lms_quiz/lms_quiz.py"
+            ],
+            "handlers": [
+              "submit_quiz",
+              "check_answer"
+            ],
+            "investigated": true,
+            "reused": false,
+            "stop": "finished",
+            "steps": 3,
+            "verdicts": {
+              "submit_quiz": "safe",
+              "check_answer": "safe"
+            },
+            "findings": 0,
+            "score": 1.0,
+            "reasons": [
+              "an entry point takes client data"
+            ]
+          }
+        ],
+        "deferred_units": 0,
+        "reported": 3,
+        "unresolved": [],
+        "steps": 119,
+        "llm_calls": 131,
+        "llm_errors": 0,
+        "outage_waits": 0
+      }
+    }
+  }
+}
