@@ -554,6 +554,11 @@ cwe = "CWE-840"
 category = "access-control"
 
 [[vuln]]
+type = "exploit_chain"
+cwe = "CWE-840"
+category = "access-control"
+
+[[vuln]]
 type = "race_condition"
 cwe = "CWE-362"
 category = "access-control"

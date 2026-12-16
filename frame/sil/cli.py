@@ -217,7 +217,7 @@ def create_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument(
         "--fail-on-evidence",
         choices=["matched", "llm-detected", "llm-verified", "data-flow",
-                 "solver-verified", "exploit-confirmed"],
+                 "solver-verified", "exploit-confirmed", "runtime-confirmed"],
         default=None,
         help="Only fail (per --fail-on) on findings at or above this evidence level, "
              "so you can break the build only on what Frame proved, e.g. "
@@ -668,7 +668,7 @@ def _at_least(results: List[ScanResult], min_severity: Severity) -> List[ScanRes
 
 
 def _evidence_value(evidence: str) -> int:
-    """Rank of an evidence level (matched=0 ... exploit-confirmed=5); unknown = 0."""
+    """Rank of an evidence level (matched=0 ... runtime-confirmed=6); unknown = 0."""
     from frame.sil.findings import EVIDENCE_LEVELS
     try:
         return EVIDENCE_LEVELS.index(evidence or "matched")

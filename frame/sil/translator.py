@@ -125,6 +125,7 @@ class VulnType(Enum):
     MASS_ASSIGNMENT = "mass_assignment"         # CWE-915
     PROTOTYPE_POLLUTION = "prototype_pollution" # CWE-1321
     BUSINESS_LOGIC_FLAW = "business_logic_flaw" # CWE-840
+    EXPLOIT_CHAIN = "exploit_chain"             # CWE-840 (a multi-step exploit chain confirmed against a running target)
     RACE_CONDITION = "race_condition"           # CWE-362
 
     # A07: Authentication Failures

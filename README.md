@@ -24,7 +24,7 @@ Most tools cover one slice: a SAST linter, an SCA platform, a secrets scanner, o
 
 <p align="center"><code>matched&nbsp;→&nbsp;data-flow&nbsp;→&nbsp;solver-verified&nbsp;→&nbsp;exploit-confirmed&nbsp;→&nbsp;runtime-confirmed</code></p>
 
-A pattern match is a lead; a solver-verified finding is proved reachable; an exploit-confirmed one triggered a fault in your own code; a runtime-confirmed one was observed against the running app. The same evidence model spans every layer:
+A pattern match is a lead; a solver-verified finding is proved reachable; an exploit-confirmed one triggered a fault in your own code; a runtime-confirmed one is a multi-step exploit chain confirmed against the running app, decided by an external oracle and recorded request by request. The same evidence model spans every layer:
 
 | Capability | Frame | Rule SAST | SCA platform | Commercial AI SAST | Pentest agent |
 |---|:--:|:--:|:--:|:--:|:--:|
@@ -51,7 +51,7 @@ Only Frame's column is full top to bottom, and the proof and AI-app rows are emp
 - **Infrastructure as code**: Kubernetes against the Pod Security Standards (matching the admission controller's own evaluator), Dockerfiles as BuildKit parses them, Terraform as HCL evaluates it (AWS, Azure, Google Cloud), and CloudFormation with its intrinsic functions. Every policy is decided with Z3, and what depends on values the files do not give is reported as undecided, not guessed.
 - **Containers**: OS packages read from an image's layers (Debian, Ubuntu, Alpine, RHEL and more) and matched against the distributions' own advisories.
 - **[AI applications](https://github.com/lambdasec/frame/blob/main/docs/llm-security.md)**: prompt injection, model output reaching a sink, and MCP servers, including hidden instructions in tool metadata that the person approving the tool cannot see, mapped to the OWASP LLM Top 10.
-- **[The running app](https://github.com/lambdasec/frame/blob/main/docs/usage.md#runtime-pentesting-api), with an agent**: authenticated HTTP and browser sessions, multi-account authorization testing with cases nominated from the engine's own facts, observable exploit replay with conservative fix retesting (a blocked replay is never called fixed), an attack-surface inventory that unions source routes, traffic and API definitions, out-of-band callbacks for blind bugs, concurrency-invariant checks and resumable campaigns. Every step is offline-reproducible; a live run is budget-bounded and origin-scoped.
+- **[The running app](https://github.com/lambdasec/frame/blob/main/docs/usage.md#runtime-pentesting-api), with an agent**: authenticated HTTP and browser sessions, multi-account authorization testing with cases nominated from the engine's own facts, observable exploit replay with conservative fix retesting (a blocked replay is never called fixed), an attack-surface inventory that unions source routes, traffic and API definitions, out-of-band callbacks for blind bugs, concurrency-invariant checks and resumable campaigns. And an adaptive, model-in-the-loop exploit driver ([`frame exploit --dynamic`](https://github.com/lambdasec/frame/blob/main/docs/ai.md#dynamic-chain-exploitation-frame-exploit---dynamic)) that re-plans from each live response to compose a multi-step chain a fixed script cannot, discovering the deployment's real paths and parameters at run time, and records the confirmed chain at `runtime-confirmed`, the top of the ladder. Every step is offline-reproducible; a live run is budget-bounded and origin-scoped.
 
 ## Why it is different
 

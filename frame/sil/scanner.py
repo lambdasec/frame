@@ -263,6 +263,11 @@ class Vulnerability:
     # finding and, when directly constructible, a reproduction test. None unless
     # the engine computed one (frame/sil/proof_tests.py). In the JSON when present.
     proof: Optional[dict] = None
+    # An ordered multi-step exploit chain confirmed against a running target by
+    # `frame exploit --dynamic` (frame/sil/proof_dynamic.py): one dict per HTTP step
+    # ({order, intent, method, url, status, request_excerpt, response_excerpt,
+    # confirms}). None for ordinary single-spot findings. In the JSON and SARIF when present.
+    chain: Optional[List[dict]] = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary for serialization"""
@@ -300,6 +305,8 @@ class Vulnerability:
             d["fingerprint_loose"] = self.fingerprint_loose
         if self.proof:
             d["proof"] = self.proof
+        if self.chain:
+            d["chain"] = self.chain
         return d
 
 
@@ -425,6 +432,24 @@ class ScanResult:
                                            "message": {"text": f"sink: {vuln.sink_type or vuln.type.value}"}}})
                 if len(steps) >= 2:
                     result["codeFlows"] = [{"threadFlows": [{"locations": steps}]}]
+
+            # A confirmed multi-step exploit chain (frame exploit --dynamic) renders as a
+            # threadFlow whose locations carry SARIF-native webRequest / webResponse, so a
+            # reviewer sees the exact request sequence that reached the goal.
+            chain = getattr(vuln, "chain", None)
+            if chain:
+                chain_steps = []
+                for st in chain:
+                    tfl = {
+                        "location": {"message": {"text": str(st.get("intent")
+                                                             or f"{st.get('method','')} {st.get('url','')}")}},
+                        "webRequest": {"method": st.get("method", ""), "target": st.get("url", "")},
+                        "webResponse": {"statusCode": int(st.get("status") or 0)},
+                    }
+                    chain_steps.append(tfl)
+                if chain_steps:
+                    result["codeFlows"] = [{"message": {"text": "Confirmed exploit chain"},
+                                            "threadFlows": [{"locations": chain_steps}]}]
 
             result["properties"] = {"category": category_of(vuln.type.value, vuln.category),
                                     "evidence": vuln.evidence}

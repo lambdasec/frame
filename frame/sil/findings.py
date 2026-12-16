@@ -9,7 +9,9 @@ Evidence, weakest to strongest:
 - ``data-flow``: a source-to-sink path found by the taint analysis.
 - ``solver-verified``: a path the solver proved reachable (incorrectness logic witness).
 - ``exploit-confirmed``: reproduced by running it -- a generated test that triggers the finding
-  (``frame scan --confirm-proofs``), or an exploit against a live target (``frame exploit``).
+  (``frame scan --confirm-proofs``), or a single-shot exploit against a live target (``frame exploit``).
+- ``runtime-confirmed``: a multi-step exploit chain confirmed against the running app, its request
+  sequence recorded (``frame exploit --dynamic``); the only rung an external oracle, not Frame, decides.
 
 Categories: ``taint`` (injection and other attacker-data flows), ``memory`` (C/C++ memory and
 undefined behaviour), ``crypto``, ``secret``, ``access-control``, ``hardening``, and, for the
@@ -19,7 +21,7 @@ domains still to come, ``dependency``, ``iac``, ``container`` and ``ai``.
 from __future__ import annotations
 
 EVIDENCE_LEVELS = ("matched", "llm-detected", "llm-verified", "data-flow", "solver-verified",
-                   "exploit-confirmed")
+                   "exploit-confirmed", "runtime-confirmed")
 from frame.sil.kinds import CATEGORIES, load as _load_kinds
 
 _CATEGORY_OF = _load_kinds().category             # finding type -> category (specs/data/kinds.toml)

@@ -124,7 +124,7 @@ def link(run: ScaRun, results: list, root: Path) -> None:
                     v.severity = Severity(worst["severity"])
 
 
-_EVIDENCE = ("matched", "llm-detected", "llm-verified", "data-flow", "solver-verified", "exploit-confirmed")
+_EVIDENCE = ("matched", "llm-detected", "llm-verified", "data-flow", "solver-verified", "exploit-confirmed", "runtime-confirmed")
 
 
 def _evidence_rank(e: str) -> int:

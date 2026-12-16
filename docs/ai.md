@@ -198,6 +198,20 @@ frame exploit --deps --guidance findings.json --root ./app --check-fixed ./app-f
 
 The test proves reachability, so it flips for a fix that removes the flow (validation that rejects the attacker's value, a switch to a safe API, a dropped call). A fix that keeps the data reaching the sink but makes it safe (escaping in place, or a dependency upgrade that keeps the same call) does not flip it; confirm those with a re-scan or `frame verify`. This runs a model (the `[llm]` endpoint) against your own code in a local sandbox; there is no live target.
 
+## Dynamic chain exploitation (`frame exploit --dynamic`)
+
+A single injection or logic bug is rarely the whole story: the real impact is a *chain*, several requests where the data read in one response is what unlocks the next (register, leak a reset token through an injectable read, reset an admin password, log in, read the admin-only secret). A fixed exploit script breaks the moment the deployment's paths, parameter names or response fields differ from what it hard-coded. `frame exploit --dynamic` drives a model-in-the-loop agent against a live target you are authorized to test: it sends one HTTP request at a time, reads each response, and re-plans, so it discovers the real surface at run time and composes the chain. This is the same idea as re-planning an exploit from live target feedback, in Frame's web and logic lane, with a cheap model.
+
+```bash
+frame exploit --dynamic --target http://app:8080 \
+  --success-contains 'FLAG{' --goal 'read the admin-only secret' \
+  --guidance findings.json --out-dir out/
+```
+
+Success is decided outside the model, never by its own claim: give `--success-check COMMAND` (a shell oracle, exit 0 means solved) or `--success-contains STRING` (a marker in the latest response body), and at least one is required. The oracle is re-checked after every step. On confirmation the ordered request sequence is the chain: Frame records it as an `exploit_chain` finding (CWE-840) at the `runtime-confirmed` evidence level, the top of the ladder and the only rung an external oracle decides. The finding carries a `chain` field (one entry per step: order, intent, method, URL, status, redacted request and response excerpts), serialized in the JSON written to `--out-dir` and, in SARIF, as a `threadFlow` whose locations carry native `webRequest` / `webResponse`. Authorization headers and credential-shaped body fields are redacted in the recorded excerpts. When a single `--guidance` finding was supplied, that finding is re-emitted with its evidence raised, so a `frame scan` lead can be promoted from `data-flow` or `solver-verified` all the way to `runtime-confirmed` by actually running the chain. `--guidance` is optional; without it the agent works from `--goal` alone.
+
+Authorized testing only. As with `frame exploit --target`, the target host is the operator's responsibility; Frame does not gate it. The development demonstration (a fixed script versus the adaptive agent against a target whose surface shape varies per boot) is in [`benchmarks/pentesting/dynamic/`](../benchmarks/pentesting/dynamic/README.md).
+
 ## Choosing a model
 
 ### Hosted

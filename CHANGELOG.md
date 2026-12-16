@@ -2,7 +2,12 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-16
+
+### Added
+
+- **Dynamic chain exploitation (`frame exploit --dynamic`).** Adaptive, model-in-the-loop exploitation against a live, authorized `--target`: the agent sends one HTTP request at a time, reads each response, and re-plans, so it discovers the deployment's real paths, parameter names and response fields at run time and composes a multi-step web chain (register, leak a token through an injectable read, reset, escalate, read the secret) a fixed script cannot. Success is decided by an external oracle, never the model's claim: `--success-check COMMAND` (exit 0) or `--success-contains STRING` (a marker in the latest response), re-checked after every step. On confirmation the ordered request sequence is recorded as a new `exploit_chain` finding (CWE-840), written to `--out-dir` as `dynamic-exploit.json` with Authorization headers and credential-shaped fields redacted; a single `--guidance` finding is re-emitted with its evidence raised. This is Frame's take, in the web and logic lane with a cheap model, on re-planning an exploit from live target feedback.
+- **New top evidence rung `runtime-confirmed`.** The evidence ladder now ends `... solver-verified → exploit-confirmed → runtime-confirmed`: a multi-step chain confirmed against the running app, the only rung an external oracle (not Frame) decides. A confirmed `--dynamic` chain is recorded there, so a `frame scan` lead can be promoted from `data-flow` or `solver-verified` all the way to `runtime-confirmed` by actually running the chain. Findings gain a `chain` field (ordered HTTP steps: order, intent, method, URL, status, redacted request/response excerpts), serialized in the JSON and as a SARIF `threadFlow` with native `webRequest` / `webResponse`; `--fail-on-evidence runtime-confirmed` is accepted everywhere the evidence levels are. The development demonstration (a fixed script vs the adaptive agent against a target whose surface shape varies per boot, Haiku 5.5, loopback fixture) is in `benchmarks/pentesting/dynamic/`.
 
 ## [1.4.1] - 2026-12-10
 

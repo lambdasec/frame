@@ -12,7 +12,7 @@ frame scan src/ --ai                    # add LLM detection and triage (see ai.m
 
 Text output lists the files with findings and a summary line; `-f json` and `-f sarif` carry the same findings plus stable paths and fingerprints. Exit status: 0 clean, 1 findings at or above `--fail-on`, 2 the scan could not run.
 
-Every finding has a `category` (`taint`, `memory`, `crypto`, `secret`, `access-control`, `hardening`, `dependency`, `ai`) and an `evidence` level saying how strongly it is proven, weakest first: `matched` (a usage or pattern), `llm-detected`, `llm-verified`, `data-flow` (a source-to-sink path), `solver-verified` (the solver proved the path reachable), `exploit-confirmed`. In SARIF both are result properties. A finding in test code has `context: "test"` (`(test code)` in the text): the file imports a test framework, declares tests the way its framework finds them (`[Fact]`, a JUnit `@Test`, an asserting pytest `test_*` function) or registers callbacks with `describe` / `it` / `test`, whatever the file is called. It is a tag, not a filter; only a credential found by its variable's name drops to `low` there.
+Every finding has a `category` (`taint`, `memory`, `crypto`, `secret`, `access-control`, `hardening`, `dependency`, `ai`) and an `evidence` level saying how strongly it is proven, weakest first: `matched` (a usage or pattern), `llm-detected`, `llm-verified`, `data-flow` (a source-to-sink path), `solver-verified` (the solver proved the path reachable), `exploit-confirmed` (a generated test triggered it in your own code), `runtime-confirmed` (a multi-step chain confirmed against the running app). In SARIF both are result properties. A finding in test code has `context: "test"` (`(test code)` in the text): the file imports a test framework, declares tests the way its framework finds them (`[Fact]`, a JUnit `@Test`, an asserting pytest `test_*` function) or registers callbacks with `describe` / `it` / `test`, whatever the file is called. It is a tag, not a filter; only a credential found by its variable's name drops to `low` there.
 
 `frame inventory [dir]` reports what a repository contains without analysing it: languages, the frameworks Frame has packs for, dependency manifests and lockfiles, infrastructure-as-code, Dockerfiles, LLM SDKs and MCP servers, and each MCP tool with what its handler can do (shell, code execution, files, network, database, deserialization) (`-f json` for every path).
 
@@ -85,7 +85,7 @@ frame scan src/ -f sarif -o frame.sarif --fail-on high
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/lambdasec/frame
-    rev: v1.4.1
+    rev: v1.5.0
     hooks:
       - id: frame
         # args: [--baseline, .frame-baseline.json]
@@ -265,7 +265,7 @@ Exit status, for every command that checks something: 0 clean, 1 findings (or vi
 | `-l`, `--language LANG` | which files a directory scan walks (default: every supported one), and the language of files with an unknown extension |
 | `-p`, `--pattern GLOB` | only files matching the glob |
 | `--fail-on critical\|high\|medium\|low\|any\|none` | exit 1 at or above this severity (default: config, else high) |
-| `--fail-on-evidence LEVEL` | only fail (per `--fail-on`) on findings at or above this evidence level (`matched`, `llm-detected`, `llm-verified`, `data-flow`, `solver-verified`, `exploit-confirmed`); ANDed with `--fail-on`, so `--fail-on-evidence solver-verified` breaks the build only on findings Frame proved |
+| `--fail-on-evidence LEVEL` | only fail (per `--fail-on`) on findings at or above this evidence level (`matched`, `llm-detected`, `llm-verified`, `data-flow`, `solver-verified`, `exploit-confirmed`, `runtime-confirmed`); ANDed with `--fail-on`, so `--fail-on-evidence solver-verified` breaks the build only on findings Frame proved |
 | `--min-severity critical\|high\|medium\|low\|info` | report only at or above this (default: config, else low) |
 | `--disable RULE` | drop a CWE id or finding type (repeatable) |
 | `--config FILE` / `--no-config` | use this config file / ignore config files |
@@ -361,6 +361,8 @@ session tools do not themselves use a model. `--success-check` is the operator's
 external oracle, run locally as before. Without an oracle a run remains unsolved,
 even when the model narrates success or a request returns 200. Session setup failure
 exits 2; observed success exits 0; unsolved exits 1.
+
+`frame exploit --dynamic` confirms a multi-step web chain against the live `--target`. A model-in-the-loop agent sends one HTTP request at a time, reads each response, and re-plans, so it discovers the deployment's real paths, parameter names and response fields at run time and composes a chain (register, leak a token through an injectable read, reset, escalate, read the secret) that a fixed script cannot. Success is external, never the model's claim: pass `--success-check COMMAND` (exit 0 means solved) or `--success-contains STRING` (the marker appears in the latest response body), and at least one is required. On confirmation the request sequence is recorded as an `exploit_chain` finding at the `runtime-confirmed` evidence level (the only rung an external oracle, not Frame, decides), written to `--out-dir DIR` as `dynamic-exploit.json` (the ordered chain, Authorization headers and credential-shaped fields redacted); when a single `--guidance` finding was supplied, that finding is re-emitted with its evidence raised. Reuses `--goal`, `--max-steps N`, `--exec-timeout S`, `--model`, `--format text|json` and `--trace-out FILE`. Authorized testing only; the target host is the operator's responsibility, as with `--target` ([ai.md](ai.md#dynamic-chain-exploitation-frame-exploit---dynamic)).
 
 `frame exploit --deps` needs no live target: it turns reachability into runnable tests. Give it a `frame scan --sca -f json` findings file (`--guidance FILE`) and the project (`--root DIR`); for each reachable finding (attacker data reaching a vulnerable dependency call or a code injection sink: SQLi, command injection, XSS, path traversal, SSRF), a seeded agent drives the project to that call and a harness spy confirms the marker reaches it through the project. The runner follows the language of the call site's file: Python, JavaScript/TypeScript, Java (needs a JDK) or C# (needs the .NET SDK); a C/C++ finding is skipped (`frame scan --confirm-proofs` covers those). `--out-dir DIR` writes each confirmed Python reproduction as a pytest and any other as its confirmed driver (`repro_<id>.js`, `.ts`, `.java`, `.cs`). `--check-fixed DIR` re-runs the confirmed driver against a fixed copy of the project and verifies the reproduction no longer reaches the sink (the fix-loop: a proof of the vulnerability becomes a proof of the fix) ([ai.md](ai.md#proof-carrying-findings---confirm-proofs)).
 

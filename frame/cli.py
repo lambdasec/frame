@@ -294,7 +294,7 @@ def create_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument(
         "--fail-on-evidence",
         choices=["matched", "llm-detected", "llm-verified", "data-flow",
-                 "solver-verified", "exploit-confirmed"],
+                 "solver-verified", "exploit-confirmed", "runtime-confirmed"],
         default=None,
         help="Only fail (per --fail-on) on findings at or above this evidence level, "
              "so you can break the build only on what Frame proved, e.g. "
@@ -403,6 +403,14 @@ def create_parser() -> argparse.ArgumentParser:
              "call and write a reproduction test (--out-dir) confirmed by a spy. See docs/ai.md."
     )
     exploit_parser.add_argument(
+        "--dynamic", action="store_true",
+        help="Dynamic chain exploitation: drive a model-in-the-loop agent against the live "
+             "--target, re-planning from each response, to confirm a multi-step web chain. "
+             "On success (a --success-check or --success-contains oracle) the request sequence "
+             "is recorded as an exploit_chain finding at the runtime-confirmed evidence level. "
+             "Needs --target and one oracle. See docs/ai.md."
+    )
+    exploit_parser.add_argument(
         "--root",
         help="With --deps: the project root to import and drive (defaults to the cwd)."
     )
@@ -430,6 +438,11 @@ def create_parser() -> argparse.ArgumentParser:
         "--success-check",
         help="Shell command re-run after each step; exit 0 means solved (success "
              "oracle). Without an oracle the run remains unsolved."
+    )
+    exploit_parser.add_argument(
+        "--success-contains",
+        help="With --dynamic: success oracle marker. The chain is confirmed when this "
+             "substring appears in the latest response body (e.g. a flag or admin-only value)."
     )
     exploit_parser.add_argument(
         "--sessions", default=None, metavar="FILE",
@@ -1383,6 +1396,113 @@ def _cmd_exploit_deps(args, config) -> int:
     return 0
 
 
+def _cmd_exploit_dynamic(args, config) -> int:
+    """`frame exploit --dynamic`: confirm a web exploit chain against a live target.
+
+    A model-in-the-loop agent drives the target, re-planning from each response, to compose a
+    multi-step chain to the goal. Success is decided by an external oracle (--success-check or
+    --success-contains), never the model's claim. On confirmation the request sequence is
+    recorded as an `exploit_chain` finding at the `runtime-confirmed` evidence level; if a
+    single guidance finding was supplied, that finding is re-emitted with its evidence raised."""
+    from frame.sil.llm_client import LLMClient
+    from frame.sil.llm_exploit import guidance_from_finding
+    from frame.sil.proof_dynamic import run_dynamic_exploit, shell_oracle
+    from frame.sil.scanner import Severity, Vulnerability
+    from frame.sil.translator import VulnType
+    from frame import config as settings
+
+    if not args.target:
+        print("Error: --dynamic needs a live --target to drive.", file=sys.stderr)
+        return 1
+    if not args.success_check and not args.success_contains:
+        print("Error: --dynamic needs a success oracle: --success-check CMD (exit 0 == solved) "
+              "or --success-contains STRING (marker in the response).", file=sys.stderr)
+        return 2
+
+    args.max_steps = settings.setting("llm", "exploit_max_steps", flag=args.max_steps)
+    config.exploit_max_steps = args.max_steps
+
+    # Optional leads from a findings JSON, exactly as the live exploit path builds them.
+    selected: list = []
+    leads = None
+    if args.guidance:
+        try:
+            raw = sys.stdin.read() if args.guidance == "-" else Path(args.guidance).read_text()
+            selected = _select_findings(_load_findings(raw))
+        except Exception as e:  # noqa: BLE001
+            print(f"Error reading guidance findings: {e}", file=sys.stderr)
+            return 1
+        if selected:
+            leads = [guidance_from_finding(f) for f in selected]
+
+    goal = args.goal or ("Reach a protected resource the current identity should not have, or "
+                         "read an admin-only secret, and prove it in an observed response.")
+    oracle_desc = (f"success-check: {args.success_check}" if args.success_check
+                   else f"success-contains: {args.success_contains!r}")
+    print(f"[dynamic] authorized chain exploitation against {args.target} (oracle: {oracle_desc})",
+          file=sys.stderr)
+
+    client = LLMClient(config)
+    result = run_dynamic_exploit(
+        args.target, leads, client, goal=goal,
+        success_check=shell_oracle(args.success_check) if args.success_check else None,
+        success_contains=args.success_contains, max_steps=args.max_steps,
+        timeout=args.exec_timeout)
+
+    raised_finding = None
+    finding_dict = None
+    if result.solved:
+        terminal_url = result.chain[-1]["url"] if result.chain else args.target
+        proof = {"family": "dynamic-chain", "oracle": oracle_desc,
+                 "steps": len(result.chain), "requests": result.requests, "confirmed": True}
+        if leads:
+            proof["leads"] = [l.get("location") or l.get("type") for l in leads]
+        vuln = Vulnerability(
+            type=VulnType.EXPLOIT_CHAIN, severity=Severity.CRITICAL, location=terminal_url,
+            line=0, column=0,
+            description=f"Confirmed multi-step exploit chain to goal: {goal}",
+            procedure="<dynamic-exploit>", evidence="runtime-confirmed",
+            cwe_id="CWE-840", proof=proof, chain=result.chain)
+        finding_dict = vuln.to_dict()
+        # Raise the one guidance finding this chain confirms (evidence promotion).
+        if len(selected) == 1:
+            raised_finding = dict(selected[0])
+            raised_finding["evidence"] = "runtime-confirmed"
+            raised_finding["chain"] = result.chain
+            raised_finding["proof"] = proof
+
+    out = {"mode": "dynamic", "target": args.target, "goal": goal, "oracle": oracle_desc,
+           "solved": result.solved, "steps": result.steps, "requests": result.requests,
+           "stop": result.stop, "finding": finding_dict, "raised_finding": raised_finding}
+
+    if args.out_dir and result.solved:
+        out_dir = Path(args.out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "dynamic-exploit.json").write_text(json.dumps(out, indent=2, default=str))
+        print(f"[dynamic] wrote {out_dir / 'dynamic-exploit.json'}", file=sys.stderr)
+    if getattr(args, "trace_out", None):
+        try:
+            with open(args.trace_out, "w") as fh:
+                json.dump({"model": config.model, "summary": out,
+                           "transcript": result.transcript}, fh, indent=2, default=str)
+        except Exception as e:  # noqa: BLE001
+            print(f"Warning: could not write trace to {args.trace_out}: {e}", file=sys.stderr)
+
+    if args.format == "json":
+        print(json.dumps(out, indent=2, default=str))
+    else:
+        status = "✓ CHAIN CONFIRMED" if result.solved else "✗ NOT CONFIRMED"
+        print(f"{status}  (steps={result.steps}, requests={result.requests}, "
+              f"chain_len={len(result.chain)}, evidence="
+              f"{'runtime-confirmed' if result.solved else 'none'})")
+        if result.solved:
+            for st in result.chain:
+                mark = " *" if st.get("confirms") else ""
+                print(f"  {st['order']}. [{st['status']}] {st['method']} {st['url']}"
+                      f"  {st.get('intent','')}{mark}")
+    return 0 if result.solved else 1
+
+
 def cmd_exploit(args) -> int:
     """Execute exploit command - run the LLM exploitation agent against a target."""
     import subprocess
@@ -1405,6 +1525,9 @@ def cmd_exploit(args) -> int:
             print("Error: --sessions is for live targets and cannot be used with --deps.", file=sys.stderr)
             return 2
         return _cmd_exploit_deps(args, config)
+    # Dynamic chain exploitation: adaptive agent against a live target, raises evidence.
+    if getattr(args, "dynamic", False):
+        return _cmd_exploit_dynamic(args, config)
     if not args.target:
         print("Error: --target is required (or use --deps for dependency reachability tests).",
               file=sys.stderr)
