@@ -54,7 +54,7 @@ scan = [
     "tree-sitter-java>=0.21.0",
     "tree-sitter-javascript>=0.21.0",
     "tree-sitter-typescript>=0.21.0",
-    "tree-sitter-c-sharp>=0.21.0",
+    "tree-sitter-c-sharp>=0.21.0,<0.25.0",  # 0.25.0 restructured deconstruction parsing; frontend support is a follow-up
     "tree-sitter-hcl>=1.2.0",
     "PyYAML>=6.0",                     # deployment files (Compose, Kubernetes) for configuration mitigations
 ]
