@@ -119,6 +119,49 @@ def test_run_agent_writes_a_durable_trace(tmp_path):
     assert calls and calls[0]["cached_tokens"] == 5
 
 
+def test_run_agent_records_tools_and_model_in_the_header(tmp_path):
+    # The tools sent to the model and the served model name are written into the session
+    # header by run_agent, so the prompt the model saw is reconstructable from the trace
+    # alone (covers every run_agent caller: detect, triage, exploit, the hunt and its units).
+    c = LLMClient(LLMConfig(base_url="x", model="haiku-test"))
+    def chat(messages, tools=None):
+        c.last_call = {"status": "ok"}
+        return {"content": "done", "tool_calls": []}
+    c.chat_raw = chat
+    sent_tools = [
+        {"type": "function", "function": {"name": "read_file", "description": "read",
+                                          "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {"name": "grep", "description": "search",
+                                          "parameters": {"type": "object", "properties": {}}}},
+    ]
+    p = str(tmp_path / "hdr.jsonl")
+    run_agent([{"role": "user", "content": "go"}], c, tools=sent_tools,
+              exec_tool=lambda n, a: "", max_steps=3, finalize=lambda s: s,
+              trace=TraceWriter(p, "s1", name="unit"))
+    header, _ = read_stf(p)
+    assert header["model"] == "haiku-test"
+    assert header["tools"] == sent_tools                       # recorded exactly as sent
+    assert [t["function"]["name"] for t in header["tools"]] == ["read_file", "grep"]
+
+
+def test_start_omits_tools_and_model_when_absent_and_old_traces_resume(tmp_path):
+    # No tools/model supplied: the header carries neither key, so it is identical to the
+    # headers older traces already on disk were written with (back-compat), and read_stf
+    # reads them the same way.
+    p = str(tmp_path / "bare.jsonl")
+    w = TraceWriter(p, "s1", name="d"); w.start()
+    header, _ = read_stf(p)
+    assert header == {"type": "session", "harness": "frame", "id": "s1", "name": "d"}
+    # an old trace that lacks the keys is still resumable: start() on a resume adds nothing,
+    # even when tools/model are now passed, so the recorded header is left untouched.
+    w.append_message({"role": "user", "content": "a"})
+    w2 = TraceWriter(p, "s1")
+    assert w2.resumed
+    w2.start(tools=[{"type": "function", "function": {"name": "x"}}], model="m")
+    header2, msgs = read_stf(p)
+    assert "tools" not in header2 and "model" not in header2 and len(msgs) == 1
+
+
 def test_reasoning_content_reaches_the_trace(tmp_path):
     # Regression: run_agent rebuilds each assistant turn; it must carry reasoning_content (the
     # summarized thinking) through to the trace, not only anthropic_content. Before the fix,

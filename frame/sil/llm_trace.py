@@ -149,15 +149,26 @@ class TraceWriter:
         self.resumed = os.path.isfile(path) and os.path.getsize(path) > 0
         self.calls_path = path + ".calls.jsonl"
 
-    def start(self) -> None:
-        """Write the session header, unless resuming an existing trace."""
+    def start(self, tools: Optional[list] = None, model: str = "") -> None:
+        """Write the session header, unless resuming an existing trace.
+
+        `tools` is the tool-definition list exactly as sent to the model (the `tools=`
+        passed to run_agent); `model` is the served model name. Both are recorded so the
+        prompt the model saw can be rebuilt from the trace alone, without re-deriving them
+        afterward. Either is omitted from the header when not supplied, and an older trace
+        that lacks them stays readable and resumable (read_stf ignores absent keys)."""
         if self.resumed:
             return
         d = os.path.dirname(self.path)
         if d:
             os.makedirs(d, exist_ok=True)
-        self._write(self.path, {"type": "session", "harness": HARNESS,
-                                "id": self.session_id, "name": self.name})
+        header: Dict[str, Any] = {"type": "session", "harness": HARNESS,
+                                  "id": self.session_id, "name": self.name}
+        if model:
+            header["model"] = model
+        if tools:
+            header["tools"] = tools
+        self._write(self.path, header)
 
     def _redact_message(self, m: Dict[str, Any]) -> Dict[str, Any]:
         m = dict(m)

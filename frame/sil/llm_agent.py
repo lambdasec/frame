@@ -444,7 +444,9 @@ def run_agent(messages: List[Dict[str, Any]], client, *,
         return out
 
     if trace is not None:
-        trace.start()
+        # Record the tools exactly as sent and the served model name in the header, so the
+        # prompt is reconstructable from the trace alone (every run_agent caller is covered).
+        trace.start(tools=tools, model=getattr(getattr(client, "config", None), "model", "") or "")
         if not getattr(trace, "resumed", False):   # a resumed trace already holds these
             for _m in messages:
                 trace.append_message(_m)
