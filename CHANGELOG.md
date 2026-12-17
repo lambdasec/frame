@@ -2,6 +2,16 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [1.5.1] - 2026-12-17
+
+### Fixed
+
+- The `scan` extra now caps `tree-sitter-c-sharp` below 0.25.0. Grammar 0.25.0 restructured C# deconstruction parsing (`var (a, b) = expr;`), which a fresh `pip install` would resolve and which broke C# deconstruction and preprocessor-arm detection. The pin is lossless (0.24.0 passes the full C# suite); the pre-commit hook and `requirements.txt` are pinned to match, and `tests/test_packaging.py` keeps the hook's grammar list equal to the extra.
+
+### Changed
+
+- The agent-trace recorder now writes the model name and the tool set sent to the model into each session header, and flattens list-shaped message content to a string so a trace round-trips cleanly (reasoning is kept out of the recorded request). Older traces without these keys still read and resume unchanged.
+
 ## [1.5.0] - 2026-12-16
 
 ### Added
