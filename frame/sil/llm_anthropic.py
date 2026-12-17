@@ -117,7 +117,8 @@ def output_format(response_format: Optional[Dict[str, Any]]) -> Optional[Dict[st
 
 def to_request(messages: List[Dict[str, Any]], tools: Optional[list], model: str,
                max_tokens: int, response_format: Optional[Dict[str, Any]] = None,
-               compact_at_tokens: Optional[int] = None) -> Dict[str, Any]:
+               compact_at_tokens: Optional[int] = None,
+               thinking: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """An OpenAI-shaped conversation as a Messages API request body."""
     system: List[str] = []
     turns: List[Dict[str, Any]] = []
@@ -159,6 +160,10 @@ def to_request(messages: List[Dict[str, Any]], tools: Optional[list], model: str
                             "cache_control": dict(CACHE)}
     if system:
         body["system"] = [{"type": "text", "text": "\n".join(system), "cache_control": dict(CACHE)}]
+    if thinking:
+        # Native extended thinking. `max_tokens` already includes room to think (agent loops
+        # use agent_max_tokens); temperature is never sent on this path, which thinking requires.
+        body["thinking"] = dict(thinking)
     if compact_at_tokens:
         body["context_management"] = {"edits": [{
             "type": "compact_20260112",
@@ -185,6 +190,13 @@ def from_response(resp: Dict[str, Any]) -> Dict[str, Any]:
               "function": {"name": b.get("name"), "arguments": json.dumps(b.get("input") or {})}}
              for b in content if b.get("type") == "tool_use"]
     msg: Dict[str, Any] = {"role": "assistant", "content": text, "anthropic_content": content}
+    # Summarized thinking text -> reasoning_content (for the STS trace). The native blocks,
+    # signatures included, stay in anthropic_content and are returned to the API unchanged on
+    # later turns; this never rebuilds a block from the summary. redacted_thinking has no text.
+    reasoning = "".join(b.get("thinking", "") for b in content
+                        if isinstance(b, dict) and b.get("type") == "thinking")
+    if reasoning:
+        msg["reasoning_content"] = reasoning
     if calls:
         msg["tool_calls"] = calls
     u = resp.get("usage") or {}

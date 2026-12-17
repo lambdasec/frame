@@ -115,7 +115,8 @@ def _triage_one(client: LLMClient, config: LLMConfig,
 
 
 def triage_agentic(prompt_ctx: str, config: LLMConfig,
-                   client: Optional[LLMClient] = None) -> Optional[Dict[str, Any]]:
+                   client: Optional[LLMClient] = None,
+                   trace: Optional[Any] = None) -> Optional[Dict[str, Any]]:
     """Investigate a finding across the repo before deciding (the escalated path).
     The model may read_file/grep to check reachability and sanitization, then returns
     the verdict. Falls back to a single call when no repo_root is configured."""
@@ -134,7 +135,8 @@ def triage_agentic(prompt_ctx: str, config: LLMConfig,
         max_steps=max(1, getattr(config, "max_tool_steps", 30)),
         finalize=lambda content: _extract_json_object(content),
         final_nudge="Give your final verdict now as the JSON object.",
-        compact_at_chars=getattr(config, "agent_context_budget_chars", 80000))
+        compact_at_chars=getattr(config, "agent_context_budget_chars", 80000),
+        trace=trace)
     return res.result
 
 

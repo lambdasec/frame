@@ -112,6 +112,14 @@ class LLMConfig:
     # thinking blocks kept across tool turns; Anthropic's OpenAI-compatible layer caches
     # nothing), or "auto": anthropic when the endpoint is api.anthropic.com.
     api: str = "auto"
+    # Extended-thinking request (native Anthropic path only). None = off (the default, so
+    # normal scans are unchanged and uncached); set programmatically to e.g.
+    # {"type": "adaptive", "display": "summarized"} to have the model emit summarized
+    # reasoning. The summary text is captured into the assistant message's reasoning_content
+    # (and thence the STS trace); the original thinking blocks, signatures included, are
+    # returned to the API unchanged on later turns. Not a config/env key by design: it is
+    # opt-in test scaffolding, never read from the environment.
+    thinking: Optional[Dict[str, Any]] = None
     enabled: bool = False
 
     @classmethod
@@ -296,7 +304,8 @@ class LLMClient:
         from frame.sil import llm_anthropic as la
         trigger = la.compaction_trigger(getattr(self.config, "agent_context_budget_chars", 0)) if tools else None
         body = la.to_request(messages, tools, self.config.model, max_tokens, response_format,
-                             compact_at_tokens=trigger)
+                             compact_at_tokens=trigger,
+                             thinking=getattr(self.config, "thinking", None))
         req = urllib.request.Request(f"{self.config.base_url}/messages",
                                      data=json.dumps(body).encode("utf-8"),
                                      headers=la.headers(self.config.api_key or "", compaction=bool(trigger)))
@@ -311,7 +320,7 @@ class LLMClient:
         url = f"{self.config.base_url}/chat/completions"
         body: Dict[str, Any] = {
             "model": self.config.model,
-            "messages": messages,
+            "messages": self._wire_messages(messages),
             "max_tokens": max_tokens or self.config.max_tokens,
         }
         self._set_temperature(body)
@@ -470,13 +479,26 @@ class LLMClient:
         return self.complete(messages, max_tokens=self.config.max_tokens,
                              force_json=False)
 
+    @staticmethod
+    def _wire_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Messages as the OpenAI chat/completions wire expects them. The agent loop keeps
+        provider extras on each assistant turn -- `anthropic_content` (the Messages API's own
+        blocks) and `reasoning_content` / `reasoning` (so reasoning reaches the trace) -- which
+        must NOT go to an OpenAI-style endpoint: re-sending reasoning changes the prompt, cost
+        and behaviour for providers that return it (DeepSeek and others) and a strict server
+        may reject it. Strip those keys from a copy; the kept messages (and the trace) are
+        untouched. The Anthropic path does not use this (it rebuilds from `anthropic_content`)."""
+        drop = ("anthropic_content", "reasoning_content", "reasoning")
+        return [{k: v for k, v in m.items() if k not in drop}
+                if any(k in m for k in drop) else m for m in messages]
+
     def chat_raw(self, messages: List[Dict[str, Any]],
                  tools: Optional[list] = None) -> Optional[Dict[str, Any]]:
         """Return the full assistant message (content + any tool_calls), or None on
         failure. Used by the agentic loops (detection / exploitation tool-calling)."""
         url = f"{self.config.base_url}/chat/completions"
         body: Dict[str, Any] = {
-            "model": self.config.model, "messages": messages,
+            "model": self.config.model, "messages": self._wire_messages(messages),
             "max_tokens": getattr(self.config, "agent_max_tokens", 16000),
         }
         self._set_temperature(body)
@@ -716,6 +738,7 @@ class LLMClient:
         in-stream `{"error": ...}` object means a dropped stream. Pure, so it is unit-tested
         without a network."""
         content: List[str] = []
+        reasoning: List[str] = []
         tools: Dict[int, Dict[str, Any]] = {}
         usage: Dict[str, Any] = {}
         for obj in events:
@@ -729,6 +752,12 @@ class LLMClient:
                 delta = ch.get("delta") or {}
                 if delta.get("content"):
                     content.append(delta["content"])
+                # reasoning is streamed as deltas too (DeepSeek `reasoning_content`, some
+                # OpenAI-compatible servers `reasoning`); collect either so it reaches the trace.
+                if delta.get("reasoning_content"):
+                    reasoning.append(delta["reasoning_content"])
+                elif delta.get("reasoning"):
+                    reasoning.append(delta["reasoning"])
                 for tc in delta.get("tool_calls") or []:
                     idx = tc.get("index", 0)
                     slot = tools.setdefault(idx, {"id": "", "type": "function",
@@ -741,6 +770,8 @@ class LLMClient:
                     if fn.get("arguments"):
                         slot["function"]["arguments"] += fn["arguments"]
         msg: Dict[str, Any] = {"content": "".join(content)}
+        if reasoning:
+            msg["reasoning_content"] = "".join(reasoning)
         if tools:
             msg["tool_calls"] = [tools[k] for k in sorted(tools)]
         return msg, usage

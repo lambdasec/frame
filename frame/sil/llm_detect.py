@@ -305,7 +305,8 @@ def _findings_to_vulns(findings: list, filename: str) -> List[Any]:
 
 def detect_agentic(source_code: str, language: str, filename: str,
                    config: TriageConfig,
-                   client: Optional[LLMTriageClient] = None) -> List[Any]:
+                   client: Optional[LLMTriageClient] = None,
+                   trace: Optional[Any] = None) -> List[Any]:
     """Tool-using detection: the model may read_file/grep across the repo to trace
     cross-file flows before reporting. Falls back to single-file if no repo_root."""
     if client is None:
@@ -336,7 +337,8 @@ def detect_agentic(source_code: str, language: str, filename: str,
         finalize=lambda content: _findings_to_vulns(
             (_extract_json_object(content) or {}).get("findings") or [], filename),
         final_nudge="Report the findings now as the JSON object.",
-        compact_at_chars=getattr(config, "agent_context_budget_chars", 80000))
+        compact_at_chars=getattr(config, "agent_context_budget_chars", 80000),
+        trace=trace)
     return res.result or []
 
 

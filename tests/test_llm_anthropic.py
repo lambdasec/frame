@@ -98,6 +98,26 @@ def test_response_translation():
     assert la.from_response({"content": [], "stop_reason": "max_tokens"})["choices"][0]["finish_reason"] == "length"
 
 
+def test_thinking_request_and_summary_capture():
+    # to_request emits the thinking config (and never temperature, which thinking forbids).
+    body = la.to_request([{"role": "user", "content": "hi"}], None, "claude-haiku-5-5", 16000,
+                         thinking={"type": "adaptive", "display": "summarized"})
+    assert body["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert "temperature" not in body
+    # A non-empty thinking block's summary text lands in reasoning_content; the block itself
+    # (signature included) is preserved in anthropic_content for the next request, not rebuilt.
+    out = la.from_response({
+        "content": [{"type": "thinking", "thinking": "Check the sink.", "signature": "SIG"},
+                    {"type": "text", "text": "Found it."}],
+        "stop_reason": "end_turn", "usage": {"input_tokens": 10, "output_tokens": 5}})
+    msg = out["choices"][0]["message"]
+    assert msg["reasoning_content"] == "Check the sink."
+    assert msg["anthropic_content"][0] == {"type": "thinking", "thinking": "Check the sink.", "signature": "SIG"}
+    # No thinking block -> no reasoning_content key.
+    assert "reasoning_content" not in la.from_response(
+        {"content": [{"type": "text", "text": "x"}], "stop_reason": "end_turn", "usage": {}})["choices"][0]["message"]
+
+
 class _Stub:
     """A Messages API: the first agent turn calls a tool (with a thinking block), the second
     ends. Every request body and its headers are recorded."""

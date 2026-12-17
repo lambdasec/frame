@@ -47,9 +47,35 @@ def _default_redactor() -> "callable":
 
 # ---- OpenAI <-> STS message conversion -----------------------------------------
 
+def _flatten_content(content: Any) -> str:
+    """STS requires `content` to be a STRING. A provider turn can carry it as a list of
+    content blocks instead (Anthropic cache-breakpoint text blocks, tool_result blocks). Join
+    their text verbatim so the wording is unchanged. A file with list content is rejected by
+    the Hub reader (teich falls back to a reader that ignores toolCalls, dropping every
+    tool-calling assistant turn and its reasoning), so this flattening is what keeps the whole
+    session readable -- the API request keeps the original list form (it carries the
+    breakpoints); only the trace is flattened."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: List[str] = []
+        for b in content:
+            if isinstance(b, str):
+                parts.append(b)
+            elif isinstance(b, dict):
+                if isinstance(b.get("text"), str):
+                    parts.append(b["text"])
+                elif b.get("content") is not None:        # e.g. a tool_result block
+                    parts.append(_flatten_content(b["content"]))
+        return "\n".join(p for p in parts if p)
+    return str(content)
+
+
 def message_to_stf(msg: Dict[str, Any]) -> Dict[str, Any]:
     """An internal OpenAI-shaped message -> an STS `message` object (camelCase)."""
-    out: Dict[str, Any] = {"role": msg.get("role", ""), "content": msg.get("content") or ""}
+    out: Dict[str, Any] = {"role": msg.get("role", ""), "content": _flatten_content(msg.get("content"))}
     tcs = msg.get("tool_calls")
     if tcs:
         out["toolCalls"] = [
@@ -60,8 +86,11 @@ def message_to_stf(msg: Dict[str, Any]) -> Dict[str, Any]:
             for tc in tcs]
     if msg.get("tool_call_id"):
         out["toolCallId"] = msg["tool_call_id"]
-    if msg.get("reasoning_content"):
-        out["reasoningContent"] = msg["reasoning_content"]
+    # `reasoning_content` is the common key (Anthropic native path, DeepSeek, vLLM); some
+    # OpenAI-compatible providers return `reasoning` instead -- capture either so a non-Anthropic
+    # provider's reasoning is not silently dropped from the trace.
+    if msg.get("reasoning_content") or msg.get("reasoning"):
+        out["reasoningContent"] = msg.get("reasoning_content") or msg.get("reasoning")
     if msg.get("model"):
         out["model"] = msg["model"]
     return out
@@ -132,8 +161,39 @@ class TraceWriter:
 
     def _redact_message(self, m: Dict[str, Any]) -> Dict[str, Any]:
         m = dict(m)
-        if isinstance(m.get("content"), str):
-            m["content"] = self._redact(m["content"])
+        # content may be a list of blocks (Anthropic) -- flatten first, else list content
+        # (and any secret in it) was written to the trace UNREDACTED.
+        content = m.get("content")
+        if not isinstance(content, str):
+            content = _flatten_content(content)
+        m["content"] = self._redact(content)
+        # reasoning and tool-call arguments can carry local paths too; redact them as well.
+        for key in ("reasoning_content", "reasoning"):
+            if isinstance(m.get(key), str):
+                m[key] = self._redact(m[key])
+        tcs = m.get("tool_calls")
+        if tcs:
+            redacted = []
+            for tc in tcs:
+                tc = dict(tc)
+                fn = dict(tc.get("function") or {})
+                args = fn.get("arguments")
+                if isinstance(args, str) and args:
+                    red = self._redact(args)
+                    # keep the arguments valid JSON: if redaction broke parsing, prefer the
+                    # original when IT parses, else keep the redacted string as-is.
+                    try:
+                        json.loads(red)
+                        fn["arguments"] = red
+                    except ValueError:
+                        try:
+                            json.loads(args)
+                            fn["arguments"] = args
+                        except ValueError:
+                            fn["arguments"] = red
+                    tc["function"] = fn
+                redacted.append(tc)
+            m["tool_calls"] = redacted
         return m
 
     def append_message(self, msg: Dict[str, Any]) -> None:

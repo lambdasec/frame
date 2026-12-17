@@ -312,9 +312,19 @@ TRUNCATED_NUDGE = ("(Your last reply was cut off at the output limit before you 
 def _native_blocks(msg: Dict[str, Any]) -> Dict[str, Any]:
     """The provider's own content blocks for this assistant turn (the Anthropic Messages API's,
     thinking included), kept on the message so the next request sends them back unchanged:
-    a tool loop on a thinking model must return them as they came."""
+    a tool loop on a thinking model must return them as they came. The summarized reasoning
+    text is also carried (normalised to `reasoning_content`, from either that key or a
+    provider's bare `reasoning`) so it reaches the trace. The Anthropic path rebuilds its
+    request from `anthropic_content` and the OpenAI path strips reasoning before sending
+    (LLMClient._wire_messages), so carrying it changes nothing sent to any model."""
+    out: Dict[str, Any] = {}
     native = msg.get("anthropic_content")
-    return {"anthropic_content": native} if native else {}
+    if native:
+        out["anthropic_content"] = native
+    reasoning = msg.get("reasoning_content") or msg.get("reasoning")
+    if reasoning:
+        out["reasoning_content"] = reasoning
+    return out
 
 
 def run_agent(messages: List[Dict[str, Any]], client, *,
