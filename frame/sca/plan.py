@@ -154,6 +154,8 @@ def plan(findings: List[dict], files: List[DependencyFile], db, registry=None) -
             action = "upgrade-os-package"                 # a package of a container image or root filesystem
         elif kind == "image":
             action = "upgrade-in-image"                   # a language package found in an image: no manifest to edit
+        elif kind == "runtime-pin":
+            action = "upgrade-runtime-pin"                # a runtime version pinned in the project (.nvmrc, engines, Dockerfile)
         elif eco == "Go":
             action = "raise-requirement"                  # go.mod is the requirement list, indirect ones too
         elif eco == "Maven" and kind in ("manifest", "resolved"):
@@ -328,6 +330,7 @@ def format_plan(plans: List[dict]) -> str:
             continue
         what = {"upgrade-os-package": "upgrade it in the image (apt-get / apk / dnf upgrade, or a newer base image)",
                 "upgrade-in-image": in_image(p),
+                "upgrade-runtime-pin": f"raise the pinned runtime version in {p['path'].split(':/')[-1] or p['path']}",
                 "update-lockfile": "re-lock (every known range admits it)",
                 "raise-requirement": "raise the project's requirement",
                 "override": f"override: {p.get('how', '')}"}[p["action"]]

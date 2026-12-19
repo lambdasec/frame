@@ -455,6 +455,10 @@ def edits(plans: List[dict], root: Path) -> Tuple[_Files, List[str]]:
             from frame.sca.plan import in_image
             manual.append(f"{p['package']} {p['current']} -> {p['target']}: installed in {p['path']}; " + in_image(p))
             continue
+        if p["action"] == "upgrade-runtime-pin":
+            manual.append(f"{p['package']} {p['current']} -> {p['target']}: pinned in {p['path']}; "
+                          "raise the pinned runtime version (and rebuild / reinstall the runtime)")
+            continue
         home = _home(p["path"])
         rel_in = (lambda n: f"{home}/{n}" if home else n)
         name = Path(p["path"]).name

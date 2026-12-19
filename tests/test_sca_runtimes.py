@@ -22,7 +22,7 @@ from frame.sca.container import read_files, read_rootfs
 from frame.sca.model import GIT, NODEJS, NUGET, OPENJDK, RUBY, DependencyFile, Package
 from frame.sca.osv import is_affected
 from frame.sca.plan import format_plan, plan
-from frame.sca.runtime_advisories import node_records, openjdk_records, ruby_records
+from frame.sca.runtime_advisories import node_records, openjdk_records, records, ruby_records
 from frame.sca.runtimes import CPYTHON_REPO
 from frame.sca.versions import compare
 
@@ -207,6 +207,43 @@ def test_node_advisories_affect_exactly_the_releases_npm_semver_says():
     truth = _gz_json("node_semver_expected.json.gz")
     assert len(truth) == 204
     assert {k: set(v) for k, v in truth.items() if v} == {k: v for k, v in own.items() if v}
+
+
+def test_a_curated_supplement_adds_a_node_advisory_the_security_wg_lacks(tmp_path):
+    # The security WG index lags the Node.js security-release blog; a V8-fix CVE such as
+    # CVE-2026-143945 (fixed in 26.15.1) may never reach it. A curated nodejs/supplement.json
+    # carries it, evaluated by the same node-semver range code as the WG entries.
+    node = tmp_path / "nodejs"
+    node.mkdir()
+    (node / "vulns.json").write_text("{}")
+    (node / "releases.json").write_text(json.dumps(
+        [{"version": v} for v in ("v26.15.1", "v26.15.0", "v26.14.0", "v24.14.0", "v22.23.5")]))
+    (node / "supplement.json").write_text(json.dumps([{
+        "cve": ["CVE-2026-143945"],
+        "vulnerable": ">=26.0.0 <26.15.1",
+        "patched": ">=26.15.1",
+        "description": "Memory corruption in JSON.parse() on malformed input; fixed in 26.15.1",
+        "severity": "critical",
+        "ref": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+    }]))
+    recs = list(records(tmp_path))
+    assert [r["id"] for r in recs] == ["CVE-2026-143945"]
+    rec = recs[0]
+    versions = ["26.15.1", "26.15.0", "26.14.0", "24.14.0", "22.23.5"]
+    adv = {"ranges": rec["affected"][0]["ranges"], "versions": []}
+    affected = {v for v in versions if is_affected(NODEJS, v, adv)}
+    assert affected == {"26.15.0", "26.14.0"}          # 26.x before the fix; not 26.15.1, 24.x, 22.x
+    assert rec["database_specific"].get("severity") == "critical"
+
+
+def test_a_supplement_that_is_not_a_list_is_refused(tmp_path):
+    node = tmp_path / "nodejs"
+    node.mkdir()
+    (node / "vulns.json").write_text("{}")
+    (node / "releases.json").write_text(json.dumps([{"version": "v26.15.1"}]))
+    (node / "supplement.json").write_text(json.dumps({"cve": ["CVE-2026-143945"]}))
+    with pytest.raises(ValueError):
+        list(records(tmp_path))
 
 
 def test_ruby_advisories_affect_exactly_the_releases_gem_requirement_says(runtimes_dir):

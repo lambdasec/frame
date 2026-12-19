@@ -14,7 +14,7 @@ Text output lists the files with findings and a summary line; `-f json` and `-f 
 
 Every finding has a `category` (`taint`, `memory`, `crypto`, `secret`, `access-control`, `hardening`, `dependency`, `ai`) and an `evidence` level saying how strongly it is proven, weakest first: `matched` (a usage or pattern), `llm-detected`, `llm-verified`, `data-flow` (a source-to-sink path), `solver-verified` (the solver proved the path reachable), `exploit-confirmed` (a generated test triggered it in your own code), `runtime-confirmed` (a multi-step chain confirmed against the running app). In SARIF both are result properties. A finding in test code has `context: "test"` (`(test code)` in the text): the file imports a test framework, declares tests the way its framework finds them (`[Fact]`, a JUnit `@Test`, an asserting pytest `test_*` function) or registers callbacks with `describe` / `it` / `test`, whatever the file is called. It is a tag, not a filter; only a credential found by its variable's name drops to `low` there.
 
-`frame inventory [dir]` reports what a repository contains without analysing it: languages, the frameworks Frame has packs for, dependency manifests and lockfiles, infrastructure-as-code, Dockerfiles, LLM SDKs and MCP servers, and each MCP tool with what its handler can do (shell, code execution, files, network, database, deserialization) (`-f json` for every path).
+`frame inventory [dir]` reports what a repository contains without analysing it: languages, the frameworks Frame has packs for, dependency manifests and lockfiles, the language runtime a project pins (see below), infrastructure-as-code, Dockerfiles, LLM SDKs and MCP servers, and each MCP tool with what its handler can do (shell, code execution, files, network, database, deserialization) (`-f json` for every path).
 
 `frame deps` covers dependencies: the graph from every lockfile and manifest, known vulnerabilities and whether your code reaches them, upgrade plans that it can apply and verify, licence policy, SBOM and VEX. `frame scan . --sca` adds vulnerable dependencies to the source scan, with attacker data reaching a vulnerable function reported at the call site. Both are covered step by step in [dependencies.md](dependencies.md).
 
@@ -85,7 +85,7 @@ frame scan src/ -f sarif -o frame.sarif --fail-on high
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/lambdasec/frame
-    rev: v1.5.1
+    rev: v1.5.2
     hooks:
       - id: frame
         # args: [--baseline, .frame-baseline.json]
@@ -318,6 +318,9 @@ The dependency graph, vulnerabilities, upgrades, licences, SBOM and VEX; a walkt
 | `--resolve` | run Maven, Gradle and pip to resolve projects without a lockfile (runs the build configuration) |
 | `--image REF` | also read a container image's OS packages, the PyPI, npm and Maven packages installed in it, and the modules compiled into its Go and Rust binaries (a reference Docker has or can pull, or a `docker save` `.tar`; repeatable) |
 | `--rootfs DIR` | the same for an unpacked root filesystem (repeatable) |
+
+A source scan also reads the language runtime the project pins in its own files, with no `--image`/`--rootfs`, and matches it against the same runtime advisories: Node.js from `.nvmrc`, `.node-version`, the `nodejs` line of `.tool-versions`, `package.json` `engines.node`, and a `FROM node:<tag>` in a Dockerfile. Only an exact `MAJOR.MINOR.PATCH` version is matched; a range (`>=20`, a bare-major tag `node:22`, `lts/*`) names no single release and is skipped, never guessed. `frame inventory` lists the same pins.
+
 | `--vulns` | match against the cached advisories |
 | `--no-reachability` | with `--vulns`: do not read the source for imports and calls |
 | `--backport` | with `--vulns`: apply each npm advisory's upstream fix commit to the installed version as a `patch-package` patch (shown as a diff; `--apply` writes it and the `postinstall`); fetches the OSV record and the commits ([dependencies.md](dependencies.md#backported-fixes)) |

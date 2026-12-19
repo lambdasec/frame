@@ -48,6 +48,14 @@ def test_inventory_finds_each_kind_of_content(tmp_path):
     assert inv.mcp_servers == ["app/tools.py"]
 
 
+def test_inventory_lists_the_pinned_runtime(tmp_path):
+    (tmp_path / ".nvmrc").write_text("26.15.0\n")
+    (tmp_path / "package.json").write_text('{"name": "app", "engines": {"node": "26.15.0"}}')
+    inv = build_inventory(tmp_path, read_sources=False)
+    assert {(r["runtime"], r["version"], r["path"]) for r in inv.runtimes} == {
+        ("Node.js", "26.15.0", ".nvmrc"), ("Node.js", "26.15.0", "package.json")}
+
+
 def test_inventory_without_reading_sources(tmp_path):
     write(tmp_path, TREE)
     inv = build_inventory(tmp_path, read_sources=False)

@@ -8,6 +8,14 @@ A runtimes directory given to the build holds each project's own data, as publis
     nodejs/vulns.json          Node.js security WG's core advisories (nodejs/security-wg
                                vuln/core/index.json, MIT)
     nodejs/releases.json       Node.js's release list (https://nodejs.org/dist/index.json)
+    nodejs/supplement.json     Optional curated Node.js advisories not yet in the security WG
+                               index (same entry shape as vulns.json: `vulnerable` / `patched`
+                               node-semver ranges, `cve`, `description`, `severity`, `ref`).
+                               The security WG index lags the Node.js security-release blog by
+                               days, and V8-fix CVEs (a bug in bundled V8, fixed by bumping it,
+                               e.g. CVE-2026-143945) may never reach it. Each entry carries the
+                               Node.js blog URL as its evidence; the affected range is evaluated
+                               by the same node-semver code as the WG entries, never guessed.
     ruby/advisories/*.yml      The Ruby advisory database's `rubies/ruby` entries (rubysec)
     ruby/releases.yml          Ruby's release list (ruby/www.ruby-lang.org `_data/releases.yml`)
 
@@ -287,8 +295,14 @@ def records(root: Path) -> Iterator[dict]:
     if (node / "vulns.json").is_file():
         if not (node / "releases.json").is_file():
             raise ValueError(f"{node}: vulns.json needs releases.json (https://nodejs.org/dist/index.json)")
-        recs, w = node_records(json.loads((node / "vulns.json").read_text()),
-                               json.loads((node / "releases.json").read_text()))
+        vulns = json.loads((node / "vulns.json").read_text())
+        if (node / "supplement.json").is_file():
+            extra = json.loads((node / "supplement.json").read_text())
+            if not isinstance(extra, list):
+                raise ValueError(f"{node / 'supplement.json'}: a list of advisory entries is expected")
+            for i, entry in enumerate(extra):
+                vulns[f"supplement-{i}"] = entry
+        recs, w = node_records(vulns, json.loads((node / "releases.json").read_text()))
         warnings += w
         yield from recs
     ruby = root / "ruby"

@@ -2,6 +2,13 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [1.5.2] - 2026-12-19
+
+### Added
+
+- **Project-pinned language runtimes.** A source `frame deps --vulns` (and `frame inventory`) now reads the Node.js version a project pins in its own files — `.nvmrc`, `.node-version`, the `nodejs` line of `.tool-versions`, `package.json` `engines.node`, and a Dockerfile `FROM node:<tag>` — and matches it against the runtime advisories, the way an image or `--rootfs` scan already does. Only an exact `MAJOR.MINOR.PATCH` version is matched; a range (`>=20`, a bare-major tag `node:22`, `lts/*`) names no single release, so it is reported, never guessed. A match is a `runtime-pin` dependency with an `upgrade-runtime-pin` plan (raise the pinned version).
+- **Curated Node.js runtime advisories (`nodejs/supplement.json`).** The advisory build can carry Node.js advisories the security WG core index does not yet list — it lags the Node.js security-release blog by days, and a bug in the bundled V8 fixed by bumping V8 (e.g. CVE-2026-143945, a `JSON.parse` memory-corruption RCE fixed in Node.js 26.15.1) may never reach it. Each curated entry carries the Node.js blog URL as its evidence and states `vulnerable` / `patched` node-semver ranges, evaluated by the same range code as the WG entries; nothing is guessed.
+
 ## [1.5.1] - 2026-12-17
 
 ### Fixed

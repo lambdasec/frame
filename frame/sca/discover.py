@@ -161,10 +161,14 @@ def read_dependencies(root: Union[str, Path], exclude_dirs: Optional[Iterable[st
     from frame.sca.vendored import fingerprint_names, header_names, identify, identify_by_fingerprint
     vendored_names, vendored_headers = header_names(), []
     source_names, vendored_sources = fingerprint_names(), []
+    from frame.sca.runtime_pins import is_pin_file
+    pin_files: List[Path] = []
     for path in sorted(base.rglob("*")):
         if not path.is_file() or FrameScanner._is_excluded_dir_member(path, base, excluded):
             continue
         name = path.name
+        if is_pin_file(name):
+            pin_files.append(path)
         if name in vendored_names:
             vendored_headers.append(path)
         elif name in source_names:
@@ -252,6 +256,11 @@ def read_dependencies(root: Union[str, Path], exclude_dirs: Optional[Iterable[st
                 continue
             if df is not None:
                 report.files.append(df)
+    if pin_files:                              # runtime versions the project pins (.nvmrc, engines, Dockerfile)
+        from frame.sca.runtime_pins import read_project_runtimes
+        pins, pin_warnings = read_project_runtimes(base, pin_files)
+        report.files.extend(pins)
+        report.warnings.extend(pin_warnings)
     report.files.sort(key=lambda f: f.path)
     return report
 

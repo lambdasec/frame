@@ -33,6 +33,7 @@ class Inventory:
     frameworks: Dict[str, int] = field(default_factory=dict)         # "language/pack" -> files
     # {path, ecosystem (OSV's name), kind (manifest | lockfile | report), read (by `frame deps`)}
     manifests: List[Dict[str, Any]] = field(default_factory=list)
+    runtimes: List[Dict[str, str]] = field(default_factory=list)     # {path, runtime, version} a project pins
     iac: List[Dict[str, str]] = field(default_factory=list)          # {path, kind}
     containers: List[Dict[str, str]] = field(default_factory=list)   # {path, kind}
     llm_sdks: Dict[str, List[str]] = field(default_factory=dict)     # sdk -> files
@@ -47,7 +48,8 @@ class Inventory:
 
     def to_dict(self) -> dict:
         return {"root": self.root, "languages": self.languages, "frameworks": self.frameworks,
-                "ecosystems": self.ecosystems, "manifests": self.manifests, "iac": self.iac,
+                "ecosystems": self.ecosystems, "manifests": self.manifests, "runtimes": self.runtimes,
+                "iac": self.iac,
                 "containers": self.containers,
                 "ai": {"llm_sdks": self.llm_sdks, "mcp_servers": self.mcp_servers, "mcp_tools": self.mcp_tools},
                 "truncated": self.truncated}
@@ -107,11 +109,15 @@ def build_inventory(root: Union[str, Path], exclude_dirs: Optional[Iterable] = N
     catalog = _catalog()
     scanner = FrameScanner(verify=False)
     sources: List[Tuple[Path, str]] = []
+    from frame.sca.runtime_pins import is_pin_file
+    pin_files: List[Path] = []
     for path in sorted(base.rglob("*")):
         if not path.is_file() or _excluded(path, base, excluded):
             continue
         rel = path.relative_to(base).as_posix()
         name = path.name
+        if is_pin_file(name):                 # a runtime version the project pins (also a manifest/container below)
+            pin_files.append(path)
         dep = dependency_file(path)
         unread = None if dep is not None else catalog.unread_files.get(name)
         if dep is not None or unread is not None:
@@ -171,6 +177,11 @@ def build_inventory(root: Union[str, Path], exclude_dirs: Optional[Iterable] = N
                 inv.mcp_tools.extend(_mcp_tools(scanner, program, text, lang, rel))
         inv.llm_sdks = {k: sorted(v) for k, v in sorted(llm.items())}
         inv.mcp_servers = sorted(mcp)
+    if pin_files:
+        from frame.sca.runtime_pins import read_project_runtimes
+        pins, _ = read_project_runtimes(base, pin_files)
+        inv.runtimes = [{"path": df.path, "runtime": df.ecosystem, "version": pkg.version}
+                        for df in pins for pkg in df.packages.values()]
     inv.languages = dict(sorted(inv.languages.items()))
     inv.frameworks = dict(sorted(inv.frameworks.items()))
     return inv
@@ -209,6 +220,8 @@ def format_text(inv: Inventory) -> str:
     for m in inv.manifests:
         by_eco.setdefault(m["ecosystem"], []).append(m["path"])
     lines.append("Dependencies: " + ("; ".join(f"{e}: {_few(p)}" for e, p in sorted(by_eco.items())) or "none"))
+    lines.append("Runtimes:    " + (", ".join(f"{r['runtime']} {r['version']} ({r['path']})"
+                                               for r in inv.runtimes) or "none"))
     by_kind: Dict[str, List[str]] = {}
     for m in inv.iac:
         by_kind.setdefault(m["kind"], []).append(m["path"])
