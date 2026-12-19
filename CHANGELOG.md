@@ -2,6 +2,12 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [1.5.3] - 2026-12-19
+
+### Fixed
+
+- `frame deps` and `frame inventory` no longer crash on a `package.json` whose `engines` is an array (the old npm form, e.g. `"engines": ["node >= 0.8"]`). The project runtime-pin reader added in 1.5.2 read `engines.node` whenever `engines` was present, so an array raised `AttributeError` and aborted the whole scan; it now reads `engines.node` only when `engines` is an object, and an array (which names no single version) is skipped, like any other non-exact pin.
+
 ## [1.5.2] - 2026-12-19
 
 ### Added

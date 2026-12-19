@@ -73,7 +73,8 @@ def _node_versions(name: str, text: str) -> Tuple[List[str], List[str]]:
             doc = json.loads(text)
         except ValueError:
             return exact, unresolved
-        node = (doc.get("engines") or {}).get("node") if isinstance(doc, dict) else None
+        engines = doc.get("engines") if isinstance(doc, dict) else None
+        node = engines.get("node") if isinstance(engines, dict) else None
         if isinstance(node, str) and node.strip():
             take(node, "package.json engines.node")
     elif is_dockerfile(name):

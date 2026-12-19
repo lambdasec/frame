@@ -68,6 +68,9 @@ def test_malformed_package_json_engines_is_skipped_quietly(tmp_path):
     assert pins == [] and warnings == []
     pins, warnings = _pins(tmp_path, {"package.json": json.dumps({"name": "x"})})   # no engines
     assert pins == [] and warnings == []
+    # old npm form: "engines" as an array must not crash (it names no node version)
+    pins, warnings = _pins(tmp_path, {"package.json": json.dumps({"engines": ["node >= 0.8"]})})
+    assert pins == [] and warnings == []
 
 
 def test_is_pin_file_names():
