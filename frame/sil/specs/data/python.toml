@@ -1006,8 +1006,8 @@ description = "Command line arguments"
 
 [[spec]]
 name = "str.format"
-taint_propagates = [0]
-description = "String format"
+taint_propagates_all = true
+description = "String format (receiver template plus every positional/keyword argument)"
 
 [[spec]]
 name = "str.__mod__"

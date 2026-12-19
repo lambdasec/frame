@@ -312,3 +312,24 @@ def test_name_tokens():
     assert FrameScanner._name_tokens("SSHAuthPrivateKey") == ["ssh", "auth", "private", "key"]
     assert FrameScanner._name_tokens("BOOTSTRAP_TOKEN_SECRET_KEY") == ["bootstrap", "token", "secret", "key"]
     assert FrameScanner._name_tokens("ecPrivateKey2Name") == ["ec", "private", "key2", "name"]
+
+
+# ---- a credential-named keyword argument bound to a literal is a hardcoded credential --------
+
+def test_credential_keyword_argument_literal_is_flagged():
+    code = ('import paramiko\n\ndef f():\n    c = paramiko.SSHClient()\n'
+            '    c.connect("h", username="root", password="hunter2SuperSecret")\n')
+    assert _secrets("python", "py", code)
+
+
+def test_credential_keyword_argument_from_env_is_clean():
+    code = ('import paramiko, os\n\ndef f():\n    c = paramiko.SSHClient()\n'
+            '    c.connect("h", username="root", password=os.environ["SSH_PASS"])\n')
+    assert not _secrets("python", "py", code)
+
+
+def test_an_encoded_credential_argument_is_not_guessed():
+    # b64decode(...)+'!' is not folded: we never guess what an encoded value decodes to.
+    code = ('import paramiko, base64\n\ndef f():\n    c = paramiko.SSHClient()\n'
+            '    c.connect("h", password=base64.b64decode("aHVudGVyMg==").decode() + "!")\n')
+    assert not _secrets("python", "py", code)

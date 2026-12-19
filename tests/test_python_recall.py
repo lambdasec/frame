@@ -323,3 +323,40 @@ def test_jwt_decode_without_verification(options, flagged):
             f"    return jwt.decode(request.headers['Authorization'], 'key', {options})['sub']\n")
     assert ("CWE-347" in _py_cwes(code)) == flagged
     assert "CWE-863" not in _py_cwes(code)
+
+
+# ---- str.format propagates taint from every argument, not just the template -----------------
+
+def test_str_format_propagates_a_tainted_argument():
+    # TEMPLATE.format(lit, tainted): the tainted format argument (not arg 0) must reach the sink.
+    code = ("from flask import Flask, request\nimport sqlite3\napp = Flask(__name__)\n"
+            "T = \"SELECT * FROM u WHERE a={} AND n='{}'\"\n\n@app.route('/q')\ndef q():\n"
+            "    db = sqlite3.connect('x.db')\n"
+            "    return db.execute(T.format('1', request.args.get('n'))).fetchall()\n")
+    assert "CWE-89" in _py_cwes(code)
+
+
+def test_str_format_with_only_constant_arguments_is_clean():
+    code = ("from flask import Flask, request\nimport sqlite3\napp = Flask(__name__)\n"
+            "T = \"SELECT * FROM u WHERE a={} AND n='{}'\"\n\n@app.route('/q')\ndef q():\n"
+            "    db = sqlite3.connect('x.db')\n"
+            "    request.args.get('n')\n"
+            "    return db.execute(T.format('1', 'bob')).fetchall()\n")
+    assert "CWE-89" not in _py_cwes(code)
+
+
+# ---- a returned body built from a module-level template constant is still markup ------------
+
+def test_module_level_template_constant_is_markup_xss():
+    code = ("from flask import Flask, request\napp = Flask(__name__)\n"
+            "PAGE = '<html><body>Hi {}</body></html>'\n\n@app.route('/x')\ndef x():\n"
+            "    return PAGE.format(request.args.get('name'))\n")
+    assert "CWE-79" in _py_cwes(code)
+
+
+def test_module_level_constant_without_a_tag_is_not_markup():
+    # No tag in the template: not an HTML sink, so no reflected-XSS finding.
+    code = ("from flask import Flask, request\napp = Flask(__name__)\n"
+            "MSG = 'hello {}'\n\n@app.route('/x')\ndef x():\n"
+            "    return MSG.format(request.args.get('name'))\n")
+    assert "CWE-79" not in _py_cwes(code)

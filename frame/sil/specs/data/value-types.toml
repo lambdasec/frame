@@ -51,6 +51,10 @@
 "asyncio.events.get_event_loop" = "asyncio.AbstractEventLoop"
 # django.template.Engine.get_default() returns the configured Engine.
 "django.template.Engine.get_default" = "django.template.Engine"
+# The template-backend registry (`from django.template import engines`): `engines[alias]` returns a
+# backend wrapper whose from_string() compiles template source. A subscript receiver is written as
+# `.__getitem__` so this types it (frontend `_subscript_getitem_name`).
+"django.template.engines.__getitem__" = "django.template.backends.django.DjangoTemplates"
 # logging.getLogger returns a Logger.
 "logging.getLogger" = "logging.Logger"
 # Flask: make_response returns the app's response class (flask.Response).

@@ -75,6 +75,16 @@ kind = "template"
 args = [0]
 description = "Engine.from_string compiles its argument as template source"
 
+# The template backend a view gets from the registry (`engines["django"].from_string(src)`): a
+# DjangoTemplates / backend wrapper whose from_string compiles the string as a template. The
+# subscript is typed through value-types ([python.returns] django.template.engines.__getitem__).
+[[sink]]
+call = ["django.template.backends.django.DjangoTemplates.from_string",
+        "django.template.backends.jinja2.Jinja2.from_string"]
+kind = "template"
+args = [0]
+description = "A template backend's from_string compiles its argument as template source"
+
 # The request a view is handed (django.http.HttpRequest; handlers get its WSGIRequest / ASGIRequest
 # subclass): everything on it comes from the client except what the server, the application or
 # middleware set (docs "Request and response objects": attributes set by application code and by

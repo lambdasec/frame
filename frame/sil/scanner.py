@@ -2790,20 +2790,41 @@ class FrameScanner:
         This is the principled, AST/IR-based replacement for the per-language
         `hardcoded_secret` regexes -- language-agnostic and syntax-aware.
         """
+        from frame.sil.instructions import Call
+        from frame.sil.secret_names import is_credential_name
         vulns: List[Vulnerability] = []
         for proc in program.procedures.values():
             for node in proc.cfg_iter():
                 for instr in node.instrs:
-                    if not isinstance(instr, Assign):
-                        continue
-                    if not isinstance(instr.exp, ExpConst) or not isinstance(instr.exp.value, str):
-                        continue
-                    loc = instr.loc
-                    v = self._secret_binding(str(instr.id), instr.exp.value, filename,
-                                             loc.line if loc else 0, loc.column if loc else 0, proc.name,
-                                             "is assigned a literal value")
-                    if v is not None:
-                        vulns.append(v)
+                    if isinstance(instr, Assign):
+                        if not isinstance(instr.exp, ExpConst) or not isinstance(instr.exp.value, str):
+                            continue
+                        loc = instr.loc
+                        v = self._secret_binding(str(instr.id), instr.exp.value, filename,
+                                                 loc.line if loc else 0, loc.column if loc else 0, proc.name,
+                                                 "is assigned a literal value")
+                        if v is not None:
+                            vulns.append(v)
+                    elif isinstance(instr, Call):
+                        # A credential-named keyword argument bound to a literal (`connect(
+                        # password="...")`) is a hardcoded credential, like a credential-named
+                        # assignment target. The value must be a plain string literal; an encoded
+                        # or computed value is not folded (never guess what it decodes to).
+                        names = getattr(instr, "kwarg_names", None)
+                        if not names:
+                            continue
+                        loc = instr.loc
+                        for i, kwname in enumerate(names):
+                            if not kwname or not is_credential_name(kwname) or i >= len(instr.args):
+                                continue
+                            arg = instr.args[i][0] if isinstance(instr.args[i], tuple) else instr.args[i]
+                            if not isinstance(arg, ExpConst) or not isinstance(arg.value, str):
+                                continue
+                            v = self._secret_binding(kwname, arg.value, filename,
+                                                     loc.line if loc else 0, loc.column if loc else 0,
+                                                     proc.name, "is passed a literal value")
+                            if v is not None:
+                                vulns.append(v)
         for name, value in program.string_macros.items():
             v = self._secret_binding(name, value, filename, program.string_macro_lines.get(name, 0), 0,
                                      "<module>", "is defined as a literal")

@@ -2482,7 +2482,7 @@ class SILTranslator:
             spec = self._spec_of_name(self._call_exp_name(exp))
         if spec and not spec.is_taint_sanitizer() and not spec.is_taint_source() \
                 and (spec.taint_propagates or spec.taint_from_receiver):
-            return [exp.args[i] for i in spec.taint_propagates if 0 <= i < len(exp.args)]
+            return [exp.args[i] for i in spec.propagating_indices(len(exp.args))]
         return list(exp.args)
 
     def _clean_dict_reads(self, exp: Exp, state: SymbolicState) -> Set[str]:
@@ -4925,9 +4925,8 @@ class SILTranslator:
         if spec.is_taint_sanitizer() and args:
             out += args[0]
         if spec.propagates_taint():
-            for i in spec.taint_propagates:
-                if i < len(args):
-                    out += args[i]
+            for i in spec.propagating_indices(len(args)):
+                out += args[i]
             if recv and (spec.taint_from_receiver or '.' in func_name):
                 out.append(recv)
         return out
@@ -5531,7 +5530,7 @@ class SILTranslator:
                 if instr.ret:
                     ret_var = str(instr.ret[0])
                     # Check argument-based propagation
-                    for arg_idx in spec.taint_propagates:
+                    for arg_idx in spec.propagating_indices(len(instr.args)):
                         if arg_idx < len(instr.args):
                             arg_exp, _ = instr.args[arg_idx]
                             arg_vars = self._get_exp_vars(arg_exp)
@@ -6117,7 +6116,7 @@ class SILTranslator:
         if instr.ret and not state.is_tainted(str(instr.ret[0])):
             sanitizer = bool(spec and spec.is_taint_sanitizer())       # passes its input on, sanitized
             idxs = [0] if sanitizer else range(len(instr.args)) if spec is None else (
-                spec.taint_propagates if spec.propagates_taint() else [])
+                spec.propagating_indices(len(instr.args)) if spec.propagates_taint() else [])
             for i in idxs:
                 found = self._get_embedded_source_calls(instr.args[i][0]) if i < len(instr.args) else []
                 if found:

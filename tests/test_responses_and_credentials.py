@@ -467,3 +467,24 @@ def f():
     with open(path, "rb") as fh:
         return jsonify({"size": len(fh.read())})
 ''')
+
+
+# ---- a body wrapped in a Flask response constructor is still an HTML sink -------------------
+
+def test_make_response_markup_body_is_xss():
+    code = ("from flask import Flask, request, make_response\napp = Flask(__name__)\n"
+            "PAGE = '<html>Hi {}</html>'\n\n@app.route('/a')\ndef a():\n"
+            "    return make_response(PAGE.format(request.args.get('n')))\n")
+    assert py_xss(code)
+
+
+def test_response_constructor_markup_body_is_xss():
+    code = ("from flask import Flask, request, Response\napp = Flask(__name__)\n\n@app.route('/b')\ndef b():\n"
+            "    return Response('<p>' + request.args.get('n') + '</p>')\n")
+    assert py_xss(code)
+
+
+def test_make_response_wrapping_jsonify_is_not_xss():
+    code = ("from flask import Flask, request, make_response, jsonify\napp = Flask(__name__)\n\n@app.route('/c')\ndef c():\n"
+            "    return make_response(jsonify({'x': request.args.get('n')}))\n")
+    assert not py_xss(code)

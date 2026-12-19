@@ -2,6 +2,20 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [1.5.4] - 2026-12-19
+
+### Changed
+
+- **Python taint recall: four engine improvements for web handlers.**
+  - `str.format` now propagates taint from every argument, not just the template receiver, so `TEMPLATE.format(x, request_value)` carries the tainted value to its sink (a new variadic `ProcSpec` propagation option).
+  - A returned body built from a **module-level string constant** is recognised as markup, so a reflected-XSS template kept as a module constant (`PAGE = "<html>…{}"`; `return PAGE.format(user)`) is no longer missed. A constant with no tag stays clean.
+  - A body wrapped in a Flask **response constructor** (`return make_response(page)`, `return Response(page)`) is read as the returned body, so its markup is an HTML sink the same way a bare returned body is; a `jsonify`-wrapped body stays JSON, not HTML (pack-driven `response_body_calls`).
+  - Django **template-backend compilation** via the registry (`engines["django"].from_string(user)`) is now a template-injection sink (CWE-1336), typed through the subscript; `html.escape` around the input does not clear the template kind (it is not an HTML sink).
+
+### Added
+
+- A **credential-named keyword argument bound to a string literal** (`connect(password="…")`) is reported as a hardcoded credential (CWE-259/798), the same as a credential-named assignment target. A value read from the environment or otherwise computed is not flagged, and an encoded value is never decoded or guessed.
+
 ## [1.5.3] - 2026-12-19
 
 ### Fixed

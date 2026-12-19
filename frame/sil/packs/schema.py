@@ -44,7 +44,8 @@ LANGUAGES = CODE_LANGUAGES + IAC_LANGUAGES
 _SOURCE_KINDS = {k.value for k in TaintKind} | {"user_input", "network_input", "file_input"}
 _SINK_KINDS = {k.value for k in SinkKind} | set(_SINK_KIND_ALIASES)
 
-_PACK_KEYS = {"name", "language", "description", "detect", "version", "references", "dict_queries", "globals"}
+_PACK_KEYS = {"name", "language", "description", "detect", "version", "references", "dict_queries", "globals",
+              "response_body_calls"}
 _DETECT_KEYS = {"imports", "annotations", "extends", "files", "module_names", "dependencies"}
 _ENTRY_KEYS = {"id", "decorator", "annotation", "class_decorator", "class_annotation", "extends",
                "method", "registered_via", "event", "class_name", "modifiers", "exclude_modifiers", "exclude_decorator", "exclude_method", "param_positions", "params_from", "first_param", "params", "param_annotation", "param_type", "exclude_param",
@@ -545,6 +546,10 @@ class Pack:
     injected_field_annotations: List[str] = field(default_factory=list)
     dict_queries: bool = False           # Python: in files this pack applies to, a dict literal is a query
     globals: Dict[str, str] = field(default_factory=dict)   # JS: a global the framework defines -> its value id
+    # Python: calls whose first positional argument is a response body (flask.make_response,
+    # flask.Response): a view returning one is read as returning that body, so [[returned_response]]
+    # applies to the wrapped body (resolved canonical ids).
+    response_body_calls: List[str] = field(default_factory=list)
     policies: List[Policy] = field(default_factory=list)
     origin: str = "builtin"              # builtin | path of the pack file
 
@@ -737,6 +742,10 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
         if not isinstance(head["dict_queries"], bool) or language != "python":
             raise _fail(origin, "[pack].dict_queries", "is true or false, in a Python pack")
         pack.dict_queries = head["dict_queries"]
+    if "response_body_calls" in head:
+        if language != "python":
+            raise _fail(origin, "[pack].response_body_calls", "is a Python pack field")
+        pack.response_body_calls = _strings(origin, "[pack].response_body_calls", head["response_body_calls"])
     detect = head.get("detect", {})
     if not isinstance(detect, dict):
         raise _fail(origin, "[pack].detect", "expected a table")

@@ -120,6 +120,11 @@ class ProcSpec:
     # If [0, 1], then if arg0 or arg1 is tainted, return is tainted
     taint_propagates: List[int] = field(default_factory=list)
 
+    # Variadic propagation: every positional argument propagates taint to the return,
+    # for calls with no fixed arity (str.format(*args), "".join(parts)); the receiver
+    # still propagates through the usual receiver rule.
+    taint_propagates_all: bool = False
+
     # Taint propagation to destination: which args propagate taint to dest (arg 0)
     # For functions like strncat(dest, src, n) - src taint flows to dest
     # If [1], then if arg1 is tainted, arg0 becomes tainted
@@ -346,7 +351,15 @@ class ProcSpec:
 
     def propagates_taint(self) -> bool:
         """Check if this function can propagate taint"""
-        return len(self.taint_propagates) > 0 or self.taint_from_receiver
+        return len(self.taint_propagates) > 0 or self.taint_propagates_all or self.taint_from_receiver
+
+    def propagating_indices(self, n_args: int) -> List[int]:
+        """The argument indices that propagate taint to the return, for a call with `n_args`
+        arguments: every argument when `taint_propagates_all`, else the fixed `taint_propagates`
+        list, bounded to the arguments that are present."""
+        if self.taint_propagates_all:
+            return list(range(n_args))
+        return [i for i in self.taint_propagates if 0 <= i < n_args]
 
     def is_allocator(self) -> bool:
         """Check if this function allocates memory (malloc, new, etc.)"""

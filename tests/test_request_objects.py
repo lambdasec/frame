@@ -405,3 +405,30 @@ def test_raw_query_strings_are_client_data():
     pyramid = ("import os\nfrom pyramid.view import view_config\n\n@view_config(route_name='x')\ndef v(request):\n"
                "    os.system(request.query_string)\n")
     assert _lines(pyramid, "CWE-78") == [6]
+
+
+# ---- Django template-backend SSTI: engines[alias].from_string(user) (CWE-1336) --------------
+
+_DJANGO_SSTI = """from django.template import engines
+from django.http import HttpResponse
+from django.urls import path
+from django.utils.html import escape
+
+def view(request):
+    return HttpResponse(engines["django"].from_string(%s).render({}, request))
+
+urlpatterns = [path("v/", view)]
+"""
+
+
+def test_django_engines_from_string_is_template_injection():
+    assert "CWE-1336" in _cwes(_DJANGO_SSTI % 'request.GET.get("t")', name="views.py")
+
+
+def test_django_engines_from_string_constant_is_clean():
+    assert "CWE-1336" not in _cwes(_DJANGO_SSTI % '"<h1>hi</h1>"', name="views.py")
+
+
+def test_html_escape_does_not_clear_the_template_kind():
+    # escape() sanitizes HTML, not template source: SSTI still stands.
+    assert "CWE-1336" in _cwes(_DJANGO_SSTI % 'escape(request.GET.get("t"))', name="views.py")

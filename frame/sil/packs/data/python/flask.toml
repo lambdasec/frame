@@ -6,6 +6,13 @@ references = ["https://flask.palletsprojects.com/en/stable/quickstart/#variable-
               "https://quart.palletsprojects.com/en/latest/"]
 detect = { imports = ["flask", "quart"] }
 
+# A view may wrap its body in a response constructor (`return make_response(page)`, `return
+# Response(page)`): the wrapped first argument is the body, so [[returned_response]] reads it the
+# same way it reads a bare returned body.
+response_body_calls = ["flask.make_response", "flask.helpers.make_response", "flask.app.Flask.make_response",
+                       "flask.Response", "flask.wrappers.Response", "werkzeug.wrappers.Response",
+                       "werkzeug.wrappers.response.Response", "quart.make_response", "quart.Response"]
+
 # The request object (werkzeug's Request, which Flask subclasses; Quart keeps the same names, its
 # body accessors awaitable). Inside a request the module-level proxy `flask.request` /
 # `quart.request` is that request, in every function the view calls, whatever a helper names it.

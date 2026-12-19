@@ -176,6 +176,7 @@ class PythonFrontend:
         program.source_files.append(filename)
         program.syntax_error_line = first_syntax_error_line(tree.root_node)
 
+        self._module_root = tree.root_node
         self._imports = self._collect_imports(tree.root_node)
         program.imports = self._imports.as_dict()
         self._file_bound = self._bound_names(tree.root_node)
@@ -1793,13 +1794,19 @@ class PythonFrontend:
         func_node = call_node.child_by_field_name("function")
         inner_call = None
 
+        getitem_name = None
         if func_node and func_node.type == "attribute":
             # Check if the attribute's object is a call (method chain)
             obj_node = func_node.child_by_field_name("object")
             if obj_node and obj_node.type == "call":
                 inner_call = obj_node
+            else:
+                getitem_name = self._subscript_getitem_name(obj_node)
 
-        if inner_call:
+        if getitem_name is not None:
+            # `t = engines["django"].from_string(x)`: type the indexed value through value-types.
+            func_name = f"{getitem_name}.{self._get_text(func_node.child_by_field_name('attribute'))}"
+        elif inner_call:
             # Method chain - expand the inner call first
             inner_instrs, inner_var = self._expand_nested_call(inner_call, loc)
             instrs.extend(inner_instrs)
@@ -2039,7 +2046,12 @@ class PythonFrontend:
         func_node = call_node.child_by_field_name("function")
         receiver = func_node.child_by_field_name("object") \
             if func_node is not None and func_node.type == "attribute" else None
-        if receiver is not None and receiver.type == "call" and self._written_receiver(receiver) != "super()":
+        getitem = self._subscript_getitem_name(receiver)
+        if getitem is not None:
+            # `engines["django"].from_string(x)`: the subscript is written as `.__getitem__` so the
+            # indexed value is typed through value-types (Django template backend compilation).
+            func_name = f"{getitem}.{self._get_text(func_node.child_by_field_name('attribute'))}"
+        elif receiver is not None and receiver.type == "call" and self._written_receiver(receiver) != "super()":
             # `get_db().execute(q)` / `conn.cursor().execute(q)` as a statement: the receiver call
             # runs first and the method is called on its result, as on an assignment's right-hand
             # side. Named `get_db().execute` as one call, the receiver's type and the inner call
@@ -2291,6 +2303,33 @@ class PythonFrontend:
                     known = False
                 elif found is not None:
                     content_type = found
+        # `return make_response(page)` / `return Response(page, mimetype=...)`: the response is the
+        # wrapped body, so read the first argument (and a literal content_type/mimetype kwarg).
+        wrappers = self._response_body_calls()
+        for _ in range(3):
+            if body_node.type != "call" or not wrappers:
+                break
+            func = body_node.child_by_field_name("function")
+            resolved = self._imports.resolve(self._get_text(func)) if func is not None else None
+            if resolved not in wrappers:
+                break
+            args_node = body_node.child_by_field_name("arguments")
+            kids = [c for c in args_node.named_children if c.type != "comment"] if args_node else []
+            positional = [c for c in kids if c.type not in ("keyword_argument", "list_splat", "dictionary_splat")]
+            for kw in (c for c in kids if c.type == "keyword_argument"):
+                key = self._get_text(kw.child_by_field_name("name"))
+                if key in ("content_type", "mimetype"):
+                    lit = self._literal_text(kw.child_by_field_name("value"))
+                    if lit is not None:
+                        content_type = lit
+                    else:
+                        known = False
+            body_node = positional[0] if positional else next(
+                (kw.child_by_field_name("value") for kw in kids if kw.type == "keyword_argument"
+                 and self._get_text(kw.child_by_field_name("name")) in ("response", "body")), body_node)
+            if body_node is None:
+                return None
+            body_exp = self._translate_expression(body_node)
         texts: List[str] = []
         string_body = self._string_built(body_node, scope, set(), texts)
         return ReturnedResponse(body=body_exp, content_type=content_type, content_type_known=known,
@@ -2383,37 +2422,59 @@ class PythonFrontend:
             if params is not None and any(self._get_text(i) == name for p in params.named_children
                                           for i in ([p] if p.type == "identifier" else p.named_children[:1])):
                 return False
-            bound = False
-            stack = list(scope.child_by_field_name("body").named_children) \
-                if scope.child_by_field_name("body") is not None else []
-            while stack:
-                n = stack.pop()
-                if n.type in ("function_definition", "class_definition", "lambda"):
-                    continue
-                if n.type == "assignment":
-                    left = n.child_by_field_name("left")
-                    names = [left] if left is not None and left.type == "identifier" else \
-                        [i for i in (left.named_children if left is not None else ()) if i.type == "identifier"]
-                    if any(self._get_text(i) == name for i in names):
-                        if left.type != "identifier" or not self._string_built(n.child_by_field_name("right"), scope, seen, texts):
-                            return False
-                        bound = True
-                elif n.type == "augmented_assignment":
-                    left = n.child_by_field_name("left")
-                    if left is not None and left.type == "identifier" and self._get_text(left) == name:
-                        op = n.child_by_field_name("operator")
-                        if op is None or self._get_text(op) != "+=":
-                            return False
-                        self._string_built(n.child_by_field_name("right"), scope, seen, texts)   # its text
-                elif n.type in ("for_statement", "with_statement", "named_expression", "for_in_clause",
-                                "global_statement", "nonlocal_statement", "import_statement",
-                                "import_from_statement", "except_clause"):
-                    if any(c.type == "identifier" and self._get_text(c) == name
-                           for c in self._descendants_shallow(n)):
-                        return False
-                stack.extend(n.named_children)
-            return bound
+            # A name every binding in this scope gives a str value; if the scope never binds it,
+            # fall through to the module's top-level constants (where page templates usually live).
+            local = self._bindings_are_string(name, scope, seen, texts)
+            if local is not None:
+                return local
+            module = getattr(self, "_module_root", None)
+            if module is not None and scope is not module:
+                top = self._bindings_are_string(name, module, seen, texts)
+                if top is not None:
+                    return top
+            return False
         return False
+
+    def _scope_statements(self, scope: TSNode) -> List[TSNode]:
+        """The statements of a scope: a function's body, or a module's own top-level children."""
+        body = scope.child_by_field_name("body")
+        return list(body.named_children) if body is not None else list(scope.named_children)
+
+    def _bindings_are_string(self, name: str, scope: TSNode, seen: Set[str],
+                             texts: Optional[List[str]]) -> Optional[bool]:
+        """Whether every binding of `name` in `scope` gives it a `str` value (per `_string_built`):
+        True when at least one binding does and none disagrees, False when a binding makes it a
+        non-str (or the name is bound by a loop/with/import/except target), and None when the scope
+        never binds the name (so the caller can look further out)."""
+        bound = False
+        stack = self._scope_statements(scope)
+        while stack:
+            n = stack.pop()
+            if n.type in ("function_definition", "class_definition", "lambda"):
+                continue
+            if n.type == "assignment":
+                left = n.child_by_field_name("left")
+                names = [left] if left is not None and left.type == "identifier" else \
+                    [i for i in (left.named_children if left is not None else ()) if i.type == "identifier"]
+                if any(self._get_text(i) == name for i in names):
+                    if left.type != "identifier" or not self._string_built(n.child_by_field_name("right"), scope, seen, texts):
+                        return False
+                    bound = True
+            elif n.type == "augmented_assignment":
+                left = n.child_by_field_name("left")
+                if left is not None and left.type == "identifier" and self._get_text(left) == name:
+                    op = n.child_by_field_name("operator")
+                    if op is None or self._get_text(op) != "+=":
+                        return False
+                    self._string_built(n.child_by_field_name("right"), scope, seen, texts)   # its text
+            elif n.type in ("for_statement", "with_statement", "named_expression", "for_in_clause",
+                            "global_statement", "nonlocal_statement", "import_statement",
+                            "import_from_statement", "except_clause"):
+                if any(c.type == "identifier" and self._get_text(c) == name
+                       for c in self._descendants_shallow(n)):
+                    return False
+            stack.extend(n.named_children)
+        return bound if bound else None
 
     def _descendants_shallow(self, node: TSNode):
         """The binding positions of a statement that binds names (`for x in`, `with ... as x`,
@@ -3476,6 +3537,38 @@ class PythonFrontend:
         imported = list(self._imports.names.values())
         return any(p.dict_queries and any(v == m or v.startswith(m + ".") for v in imported for m in p.detect_imports)
                    for p in packs.for_language("python"))
+
+    def _subscript_getitem_name(self, obj_node: Optional[TSNode]) -> Optional[str]:
+        """For a method called on a subscript receiver (`engines["django"].from_string`), the call
+        name `<base>.__getitem__` so value-origins can type the indexed value, but only when the
+        base resolves to a container whose `__getitem__` return type is known (value-types). A
+        plain dict subscript has no such entry, so this never fires on one."""
+        if obj_node is None or obj_node.type != "subscript":
+            return None
+        base = obj_node.child_by_field_name("value")
+        if base is None:
+            return None
+        base_text = self._get_text(base)
+        if not re.fullmatch(r"[A-Za-z_][\w.]*", base_text):
+            return None
+        from frame.sil import value_origins
+        returns = value_origins.load().get("python", ({}, {}))[0]
+        resolved = self._imports.resolve(base_text) or base_text
+        if f"{resolved}.__getitem__" in returns or f"{base_text}.__getitem__" in returns:
+            return f"{base_text}.__getitem__"
+        return None
+
+    def _response_body_calls(self) -> Set[str]:
+        """The canonical call ids whose first argument is a response body, from the packs whose
+        detect imports this file imports (`flask.make_response`, `flask.Response`)."""
+        packs = self.packs if self.packs is not None else default_packs()
+        imported = list(self._imports.names.values())
+        out: Set[str] = set()
+        for p in packs.for_language("python"):
+            if p.response_body_calls and any(v == m or v.startswith(m + ".")
+                                             for v in imported for m in p.detect_imports):
+                out.update(p.response_body_calls)
+        return out
 
     def _deferred_call_target(self, name: str) -> Optional[str]:
         """`tasks.convert.delay(path)` -> `tasks.convert`: a method of a pack's `[[deferred_call]]`
