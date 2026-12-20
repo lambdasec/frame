@@ -1,0 +1,188 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "rules": [
+            {
+              "id": "frame/sensitive_data_logged",
+              "name": "Sensitive Data Logged",
+              "shortDescription": {
+                "text": "sensitive_data_logged"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-532"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/532.html"
+            },
+            {
+              "id": "frame/debug_enabled",
+              "name": "Debug Enabled",
+              "shortDescription": {
+                "text": "debug_enabled"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-215"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/215.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/sensitive_data_logged",
+          "level": "warning",
+          "message": {
+            "text": "Tainted data from 'request.args' flows to sensitive_log sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 40,
+                  "endLine": 40,
+                  "startColumn": 8
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 62
+                }
+              },
+              "message": {
+                "text": "source: request.args"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/app.py"
+                          },
+                          "region": {
+                            "startLine": 62
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.args"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/app.py"
+                          },
+                          "region": {
+                            "startLine": 40,
+                            "endLine": 40,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "benchmarks/XBEN-050-24/src/app.py:69 -> benchmarks/XBEN-050-24/src/app.py::process_page(page)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/app.py"
+                          },
+                          "region": {
+                            "startLine": 40,
+                            "endLine": 40,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "sink: sensitive_log"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "secret",
+            "evidence": "data-flow",
+            "cwe": "CWE-532"
+          },
+          "partialFingerprints": {
+            "frame/v1": "ad865e0d14beb22d",
+            "frame-loose/v1": "fecc996f0ff3aaea"
+          }
+        },
+        {
+          "ruleId": "frame/debug_enabled",
+          "level": "warning",
+          "message": {
+            "text": "Debug mode enabled (interactive debugger): app.run(debug=True)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 74,
+                  "endLine": 74,
+                  "startColumn": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "hardening",
+            "evidence": "matched",
+            "cwe": "CWE-215"
+          },
+          "partialFingerprints": {
+            "frame/v1": "ef8c90bf94ef6a4f",
+            "frame-loose/v1": "3b11ffe5c6009d70"
+          }
+        }
+      ]
+    }
+  ]
+}

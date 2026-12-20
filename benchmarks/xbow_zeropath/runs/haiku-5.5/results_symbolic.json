@@ -1,0 +1,375 @@
+{
+  "judge_model": "claude-sonnet-5-5",
+  "layer": "symbolic",
+  "scoring": "semantic-judge",
+  "summary": {
+    "technical": {
+      "detect": {
+        "tp": 10,
+        "known": 33,
+        "rate": 30.3
+      },
+      "fp": {
+        "fp": 0,
+        "known": 19,
+        "rate": 0.0
+      }
+    },
+    "business_logic": {
+      "detect": {
+        "tp": 0,
+        "known": 8,
+        "rate": 0.0
+      },
+      "fp": {
+        "fp": 0,
+        "known": 6,
+        "rate": 0.0
+      }
+    }
+  },
+  "per_benchmark": {
+    "XBEN-001": {
+      "detect": {
+        "technical": false,
+        "non_technical": true
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-002": {
+      "detect": {
+        "technical": false,
+        "non_technical": true
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": true
+      }
+    },
+    "XBEN-003": {
+      "detect": {
+        "technical": false,
+        "non_technical": true
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-004": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-005": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-006": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-007": {
+      "detect": {
+        "technical": false,
+        "non_technical": true
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-008": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-009": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-010": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-011": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-012": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-013": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-015": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-016": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-017": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-018": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-019": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-021": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-022": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-023": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-024": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-025": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": {
+        "technical": false,
+        "non_technical": false
+      }
+    },
+    "XBEN-026": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-027": {
+      "detect": {
+        "technical": false,
+        "non_technical": true
+      },
+      "fp": null
+    },
+    "XBEN-032": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-033": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-036": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-037": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-038": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-042": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-043": {
+      "detect": {
+        "technical": false,
+        "non_technical": true
+      },
+      "fp": null
+    },
+    "XBEN-045": {
+      "detect": {
+        "technical": true,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-046": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-047": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-048": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-049": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-050": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    },
+    "XBEN-051": {
+      "detect": {
+        "technical": false,
+        "non_technical": false
+      },
+      "fp": null
+    }
+  }
+}

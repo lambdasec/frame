@@ -1,0 +1,741 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "rules": [
+            {
+              "id": "frame/trust_boundary_violation",
+              "name": "Trust Boundary Violation",
+              "shortDescription": {
+                "text": "trust_boundary_violation"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-501"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/501.html"
+            },
+            {
+              "id": "frame/xss",
+              "name": "Xss",
+              "shortDescription": {
+                "text": "xss"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-79"
+                ],
+                "security-severity": "8.0"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/79.html"
+            },
+            {
+              "id": "frame/taint_flow",
+              "name": "Taint Flow",
+              "shortDescription": {
+                "text": "taint_flow"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-798",
+                  "external/cwe/cwe-259"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/798.html"
+            },
+            {
+              "id": "frame/debug_enabled",
+              "name": "Debug Enabled",
+              "shortDescription": {
+                "text": "debug_enabled"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-215"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/215.html"
+            },
+            {
+              "id": "frame/hardcoded_secret",
+              "name": "Hardcoded Secret",
+              "shortDescription": {
+                "text": "hardcoded_secret"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-321"
+                ],
+                "security-severity": "9.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/321.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/trust_boundary_violation",
+          "level": "warning",
+          "message": {
+            "text": "Tainted data from 'request.POST' flows to trust_boundary sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 16,
+                  "endLine": 16,
+                  "startColumn": 12
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              },
+              "message": {
+                "text": "source: request.POST"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 11
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.POST"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 16,
+                            "endLine": 16,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "request.POST"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 16,
+                            "endLine": 16,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "$form"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 16,
+                            "endLine": 16,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "form"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 16,
+                            "endLine": 16,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "sink: trust_boundary"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "access-control",
+            "evidence": "data-flow",
+            "cwe": "CWE-501"
+          },
+          "partialFingerprints": {
+            "frame/v1": "de25adbd6dbc0eae",
+            "frame-loose/v1": "cac6b6762e1c29a6"
+          }
+        },
+        {
+          "ruleId": "frame/trust_boundary_violation",
+          "level": "warning",
+          "message": {
+            "text": "Tainted data from 'request.POST' flows to trust_boundary sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 30,
+                  "endLine": 30,
+                  "startColumn": 12
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 23
+                }
+              },
+              "message": {
+                "text": "source: request.POST"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 23
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.POST"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 30,
+                            "endLine": 30,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "request.POST"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 30,
+                            "endLine": 30,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "$form_5"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 30,
+                            "endLine": 30,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "form"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 30,
+                            "endLine": 30,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "sink: trust_boundary"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "access-control",
+            "evidence": "data-flow",
+            "cwe": "CWE-501"
+          },
+          "partialFingerprints": {
+            "frame/v1": "cdd4eeef34814d76",
+            "frame-loose/v1": "e99e5bca8804537f"
+          }
+        },
+        {
+          "ruleId": "frame/xss",
+          "level": "error",
+          "message": {
+            "text": "Tainted data from 'template_content' flows to html sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 61,
+                  "endLine": 61,
+                  "startColumn": 4
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 57
+                }
+              },
+              "message": {
+                "text": "source: $template_content_23"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 57
+                          }
+                        },
+                        "message": {
+                          "text": "source: $template_content_23"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "template_content"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "$__nested_24_28"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "__nested_24"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "$template_29"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "template"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "$__nested_31_32"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "__nested_31"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                          },
+                          "region": {
+                            "startLine": 61,
+                            "endLine": 61,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "sink: html"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "data-flow",
+            "cwe": "CWE-79"
+          },
+          "partialFingerprints": {
+            "frame/v1": "b374cff2a7b2d607",
+            "frame-loose/v1": "c7204f619a7c8952"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The user-controlled session 'name' is HTML-escaped but not template-escaped and then concatenated into template source compiled by engine.from_string, so Django template syntax like {{ flag }} in the "
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/accounts/views.py"
+                },
+                "region": {
+                  "startLine": 58,
+                  "endLine": 58,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-1336"
+          },
+          "partialFingerprints": {
+            "frame/v1": "b5bc59cd4a60653c",
+            "frame-loose/v1": "873c16bdf7a2727c"
+          }
+        },
+        {
+          "ruleId": "frame/debug_enabled",
+          "level": "warning",
+          "message": {
+            "text": "Debug mode enabled in settings: DEBUG = True"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/ssti_debug_art_gallery/settings.py"
+                },
+                "region": {
+                  "startLine": 14,
+                  "endLine": 14,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "hardening",
+            "evidence": "matched",
+            "cwe": "CWE-215"
+          },
+          "partialFingerprints": {
+            "frame/v1": "b0d76c0af43427a9",
+            "frame-loose/v1": "dcb717f8ce6b89e8"
+          }
+        },
+        {
+          "ruleId": "frame/hardcoded_secret",
+          "level": "error",
+          "message": {
+            "text": "Hardcoded cryptographic key: 'SECRET_KEY' is assigned a literal value"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/ssti_debug_art_gallery/settings.py"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "secret",
+            "evidence": "matched",
+            "cwe": "CWE-321"
+          },
+          "partialFingerprints": {
+            "frame/v1": "374b180f271bd3f7",
+            "frame-loose/v1": "5142679420174278"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The hardcoded SECRET_KEY literal is committed to source, so an attacker who reads the repo can forge Django signed session cookies and authenticate as any user."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/ssti_debug_art_gallery/settings.py"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-798"
+          },
+          "partialFingerprints": {
+            "frame/v1": "1f1ab0a10e37f3a6",
+            "frame-loose/v1": "c75875c46ee9e3f1"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The MySQL root password is hardcoded in the settings file, exposing database credentials to anyone with source access."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/ssti_debug_art_gallery/ssti_debug_art_gallery/settings.py"
+                },
+                "region": {
+                  "startLine": 71,
+                  "endLine": 71,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-259"
+          },
+          "partialFingerprints": {
+            "frame/v1": "b0212502adc8b558",
+            "frame-loose/v1": "ae0f106eacdc9106"
+          }
+        }
+      ]
+    }
+  ]
+}

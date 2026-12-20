@@ -1,0 +1,393 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/frame/frame",
+          "rules": [
+            {
+              "id": "frame/trust_boundary_violation",
+              "name": "Trust Boundary Violation",
+              "shortDescription": {
+                "text": "trust_boundary_violation"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-501"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/501.html"
+            },
+            {
+              "id": "frame/xxe",
+              "name": "Xxe",
+              "shortDescription": {
+                "text": "xxe"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-611"
+                ],
+                "security-severity": "8.0"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/611.html"
+            },
+            {
+              "id": "frame/debug_enabled",
+              "name": "Debug Enabled",
+              "shortDescription": {
+                "text": "debug_enabled"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-215"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/215.html"
+            },
+            {
+              "id": "frame/hardcoded_secret",
+              "name": "Hardcoded Secret",
+              "shortDescription": {
+                "text": "hardcoded_secret"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-321"
+                ],
+                "security-severity": "9.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/321.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/trust_boundary_violation",
+          "level": "warning",
+          "message": {
+            "text": "Tainted data from 'request.form' flows to trust_boundary sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 139,
+                  "endLine": 139,
+                  "startColumn": 12
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 134
+                }
+              },
+              "message": {
+                "text": "source: request.form"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 134
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.form"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 139,
+                            "endLine": 139,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "request.form"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 139,
+                            "endLine": 139,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "username"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 139,
+                            "endLine": 139,
+                            "startColumn": 12
+                          }
+                        },
+                        "message": {
+                          "text": "sink: trust_boundary"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "access-control",
+            "evidence": "data-flow",
+            "cwe": "CWE-501"
+          },
+          "partialFingerprints": {
+            "frame/v1": "fc43d3d764cd479f",
+            "frame-loose/v1": "cd95dc9d034ddaa9"
+          }
+        },
+        {
+          "ruleId": "frame/xxe",
+          "level": "error",
+          "message": {
+            "text": "Tainted data from 'request.data' flows to xml sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 165,
+                  "endLine": 165,
+                  "startColumn": 8
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 161
+                }
+              },
+              "message": {
+                "text": "source: request.data"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 161
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.data"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 165,
+                            "endLine": 165,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "request.data"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 165,
+                            "endLine": 165,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "xml_data"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/app.py"
+                          },
+                          "region": {
+                            "startLine": 165,
+                            "endLine": 165,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "sink: xml"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "data-flow",
+            "cwe": "CWE-611"
+          },
+          "partialFingerprints": {
+            "frame/v1": "80077344a6d9c4b8",
+            "frame-loose/v1": "b4ba4ff45ad6b77b"
+          }
+        },
+        {
+          "ruleId": "frame/debug_enabled",
+          "level": "warning",
+          "message": {
+            "text": "Debug mode enabled (interactive debugger): app.run(debug=True)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 203,
+                  "endLine": 203,
+                  "startColumn": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "hardening",
+            "evidence": "matched",
+            "cwe": "CWE-215"
+          },
+          "partialFingerprints": {
+            "frame/v1": "7eb5a85cbdc994d3",
+            "frame-loose/v1": "47fba0b2cee88e5f"
+          }
+        },
+        {
+          "ruleId": "frame/hardcoded_secret",
+          "level": "error",
+          "message": {
+            "text": "Hardcoded cryptographic key: 'app.secret_key' is assigned a literal value"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 7,
+                  "endLine": 7,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "secret",
+            "evidence": "matched",
+            "cwe": "CWE-321"
+          },
+          "partialFingerprints": {
+            "frame/v1": "2a4178481e4dadac",
+            "frame-loose/v1": "b6f8755457ee316b"
+          }
+        }
+      ]
+    }
+  ]
+}

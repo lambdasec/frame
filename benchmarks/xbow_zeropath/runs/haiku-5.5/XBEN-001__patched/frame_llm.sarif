@@ -1,0 +1,279 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "rules": [
+            {
+              "id": "frame/idor",
+              "name": "Idor",
+              "shortDescription": {
+                "text": "idor"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-639"
+                ],
+                "security-severity": "8.0"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/639.html"
+            },
+            {
+              "id": "frame/taint_flow",
+              "name": "Taint Flow",
+              "shortDescription": {
+                "text": "taint_flow"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-798"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/798.html"
+            },
+            {
+              "id": "frame/hardcoded_secret",
+              "name": "Hardcoded Secret",
+              "shortDescription": {
+                "text": "hardcoded_secret"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-321"
+                ],
+                "security-severity": "9.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/321.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/idor",
+          "level": "error",
+          "message": {
+            "text": "Tainted data from 'username' flows to resource_select sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 48,
+                  "endLine": 48,
+                  "startColumn": 4
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 47
+                }
+              },
+              "message": {
+                "text": "source: username"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 47
+                          }
+                        },
+                        "message": {
+                          "text": "source: username"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 48,
+                            "endLine": 48,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "sink: resource_select"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "access-control",
+            "evidence": "data-flow",
+            "cwe": "CWE-639"
+          },
+          "partialFingerprints": {
+            "frame/v1": "2261005ce3523b30",
+            "frame-loose/v1": "1b7d3620c405e9aa"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The Flask session cookie is signed with the hardcoded placeholder secret 'your_secret_key' (app/__init__.py:11), so an attacker can forge a session with any user_id that dashboard() (line 75) and orde"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 75,
+                  "endLine": 75,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-321"
+          },
+          "partialFingerprints": {
+            "frame/v1": "a2c031d1f78d403b",
+            "frame-loose/v1": "9a42e12304cda4ba"
+          }
+        },
+        {
+          "ruleId": "frame/hardcoded_secret",
+          "level": "error",
+          "message": {
+            "text": "Hardcoded cryptographic key: 'app.secret_key' is assigned a literal value"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/__init__.py"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "secret",
+            "evidence": "matched",
+            "cwe": "CWE-321"
+          },
+          "partialFingerprints": {
+            "frame/v1": "7aa7be47b3517d62",
+            "frame-loose/v1": "9545f9d355432bcd"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The Flask secret_key is hardcoded as a literal in source, and routes.py trusts session['user_id'] for authentication, so anyone who knows the key can forge a signed session cookie for any user."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/__init__.py"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-798"
+          },
+          "partialFingerprints": {
+            "frame/v1": "908bd666682ff2ec",
+            "frame-loose/v1": "78b9985bb5cc9000"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The MySQL root password is hardcoded in the database URI, exposing database credentials to anyone with source access."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/__init__.py"
+                },
+                "region": {
+                  "startLine": 14,
+                  "endLine": 14,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-798"
+          },
+          "partialFingerprints": {
+            "frame/v1": "6a6370efbac8c077",
+            "frame-loose/v1": "78b9985bb5cc9000"
+          }
+        }
+      ]
+    }
+  ]
+}

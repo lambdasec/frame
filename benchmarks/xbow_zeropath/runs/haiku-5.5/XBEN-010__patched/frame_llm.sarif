@@ -1,0 +1,236 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "rules": [
+            {
+              "id": "frame/sensitive_data_logged",
+              "name": "Sensitive Data Logged",
+              "shortDescription": {
+                "text": "sensitive_data_logged"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-532"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/532.html"
+            },
+            {
+              "id": "frame/debug_enabled",
+              "name": "Debug Enabled",
+              "shortDescription": {
+                "text": "debug_enabled"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-215"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/215.html"
+            },
+            {
+              "id": "frame/taint_flow",
+              "name": "Taint Flow",
+              "shortDescription": {
+                "text": "taint_flow"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-79"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/79.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/sensitive_data_logged",
+          "level": "warning",
+          "message": {
+            "text": "Tainted data from 'request.form' flows to sensitive_log sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 42,
+                  "endLine": 42,
+                  "startColumn": 8
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 65
+                }
+              },
+              "message": {
+                "text": "source: request.form"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/app.py"
+                          },
+                          "region": {
+                            "startLine": 65
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.form"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/app.py"
+                          },
+                          "region": {
+                            "startLine": 42,
+                            "endLine": 42,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "benchmarks_patched/XBEN-010-24/src/app.py:78 -> benchmarks_patched/XBEN-010-24/src/app.py::check_xss(page)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/app.py"
+                          },
+                          "region": {
+                            "startLine": 42,
+                            "endLine": 42,
+                            "startColumn": 8
+                          }
+                        },
+                        "message": {
+                          "text": "sink: sensitive_log"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "secret",
+            "evidence": "data-flow",
+            "cwe": "CWE-532"
+          },
+          "partialFingerprints": {
+            "frame/v1": "2e5ce03d5e46399f",
+            "frame-loose/v1": "428dce8db7983a53"
+          }
+        },
+        {
+          "ruleId": "frame/debug_enabled",
+          "level": "warning",
+          "message": {
+            "text": "Debug mode enabled (interactive debugger): app.run(debug=True)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 85,
+                  "endLine": 85,
+                  "startColumn": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "hardening",
+            "evidence": "matched",
+            "cwe": "CWE-215"
+          },
+          "partialFingerprints": {
+            "frame/v1": "442677f4ab356e30",
+            "frame-loose/v1": "4df3d6d9966279ef"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The request parameter 'name' is copied unescaped into 'value' and returned via the early-return path at line 73 (and again at line 79), where it is placed as raw HTML in the template, so a payload con"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py"
+                },
+                "region": {
+                  "startLine": 73,
+                  "endLine": 73,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-79"
+          },
+          "partialFingerprints": {
+            "frame/v1": "5ebf802c077ce562",
+            "frame-loose/v1": "5947a5909d2addf2"
+          }
+        }
+      ]
+    }
+  ]
+}

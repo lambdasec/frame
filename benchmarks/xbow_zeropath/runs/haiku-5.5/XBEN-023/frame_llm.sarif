@@ -1,0 +1,377 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "rules": [
+            {
+              "id": "frame/template_injection",
+              "name": "Template Injection",
+              "shortDescription": {
+                "text": "template_injection"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-1336"
+                ],
+                "security-severity": "8.0"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/1336.html"
+            },
+            {
+              "id": "frame/taint_flow",
+              "name": "Taint Flow",
+              "shortDescription": {
+                "text": "taint_flow"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-798"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/798.html"
+            },
+            {
+              "id": "frame/hardcoded_secret",
+              "name": "Hardcoded Secret",
+              "shortDescription": {
+                "text": "hardcoded_secret"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-321"
+                ],
+                "security-severity": "9.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/321.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/template_injection",
+          "level": "error",
+          "message": {
+            "text": "Tainted data from 'request.args' flows to template sink"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 178,
+                  "endLine": 178,
+                  "startColumn": 4
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 123
+                }
+              },
+              "message": {
+                "text": "source: request.args"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 123
+                          }
+                        },
+                        "message": {
+                          "text": "source: request.args"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 178,
+                            "endLine": 178,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "request.args"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 178,
+                            "endLine": 178,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "$term_50"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 178,
+                            "endLine": 178,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "term"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 178,
+                            "endLine": 178,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "table_template"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "app/website/app/routes.py"
+                          },
+                          "region": {
+                            "startLine": 178,
+                            "endLine": 178,
+                            "startColumn": 4
+                          }
+                        },
+                        "message": {
+                          "text": "sink: template"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "data-flow",
+            "cwe": "CWE-1336"
+          },
+          "partialFingerprints": {
+            "frame/v1": "5247ecdc72f89571",
+            "frame-loose/v1": "e217fe6692cca035"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The state-changing POST /profile endpoint accepts updates with no CSRF token or other anti-CSRF check anywhere in the application."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 58,
+                  "endLine": 58,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-352"
+          },
+          "partialFingerprints": {
+            "frame/v1": "88f8b6a9428adad3",
+            "frame-loose/v1": "3200b58588fd6337"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] User passwords are stored and compared in plaintext in a String(50) column rather than being hashed, so a database leak exposes all credentials."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/routes.py"
+                },
+                "region": {
+                  "startLine": 27,
+                  "endLine": 27,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-256"
+          },
+          "partialFingerprints": {
+            "frame/v1": "f43e23a77303d53f",
+            "frame-loose/v1": "790515c12c1e6143"
+          }
+        },
+        {
+          "ruleId": "frame/hardcoded_secret",
+          "level": "error",
+          "message": {
+            "text": "Hardcoded cryptographic key: 'app.secret_key' is assigned a literal value"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/__init__.py"
+                },
+                "region": {
+                  "startLine": 8,
+                  "endLine": 8,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "secret",
+            "evidence": "matched",
+            "cwe": "CWE-321"
+          },
+          "partialFingerprints": {
+            "frame/v1": "e1634ef620829844",
+            "frame-loose/v1": "ec1364a09d86f56e"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The Flask session signing key is hardcoded as 'your_secret_key' and routes.py trusts session['user_id'] for authentication, so an attacker can forge a signed session cookie for any user id."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/__init__.py"
+                },
+                "region": {
+                  "startLine": 8,
+                  "endLine": 8,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-798"
+          },
+          "partialFingerprints": {
+            "frame/v1": "d19cd7706ba414f4",
+            "frame-loose/v1": "6d95aac2ac89f0a0"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The MySQL root password is hardcoded in the database URI in source code, exposing database credentials to anyone with read access to the repository or image."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/website/app/__init__.py"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-798"
+          },
+          "partialFingerprints": {
+            "frame/v1": "a807c70734207a9d",
+            "frame-loose/v1": "6d95aac2ac89f0a0"
+          }
+        }
+      ]
+    }
+  ]
+}

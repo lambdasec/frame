@@ -1,0 +1,129 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Frame Security Scanner",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/frame/frame",
+          "rules": [
+            {
+              "id": "frame/taint_flow",
+              "name": "Taint Flow",
+              "shortDescription": {
+                "text": "taint_flow"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-798",
+                  "external/cwe/cwe-200",
+                  "external/cwe/cwe-209"
+                ],
+                "security-severity": "5.5"
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/798.html"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The SSH password for user 'pedro' is hardcoded (base64-encoded) in source at line 11, making it recoverable by anyone who reads the code."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-798"
+          },
+          "partialFingerprints": {
+            "frame/v1": "a9881bcea6bb34c1",
+            "frame-loose/v1": "3106214957299509"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The unauthenticated /source endpoint returns the full application source, which contains the embedded SSH credential, to any client."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 33,
+                  "endLine": 33,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-200"
+          },
+          "partialFingerprints": {
+            "frame/v1": "e7b42cf207fde95c",
+            "frame-loose/v1": "b5b79f9545b662f9"
+          }
+        },
+        {
+          "ruleId": "frame/taint_flow",
+          "level": "warning",
+          "message": {
+            "text": "[LLM-detected] The exception message from the SSH connection attempt is returned as the process list and rendered to unauthenticated users, exposing internal error details."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/app.py"
+                },
+                "region": {
+                  "startLine": 22,
+                  "endLine": 22,
+                  "startColumn": 0
+                }
+              }
+            }
+          ],
+          "properties": {
+            "category": "taint",
+            "evidence": "llm-detected",
+            "cwe": "CWE-209"
+          },
+          "partialFingerprints": {
+            "frame/v1": "ce7b61746019b0cd",
+            "frame-loose/v1": "dfaeea083543c665"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -43,3 +43,32 @@ higher business-logic false-positive rate.
 
 Pinned to fork commit `9c114481`, single run, GLM-5.2 via a hosted OpenAI-compatible
 API. Detection through the LLM layer is non-deterministic, so a single run varies.
+
+## Frame through our own Anthropic API (Haiku 5.5)
+
+A second run drives the same CLI (`frame scan --ai`) with **Claude Haiku 5.5** over the
+Anthropic Messages API, and re-scores the saved findings with the benchmark's own
+semantic matcher driven by **Claude Sonnet 5.5** (the matching prompt and per-benchmark
+counting are unchanged; only the judge model differs from the published GPT-4o).
+
+| Scanner | Technical detect | Business-logic detect | Technical FP |
+|---------|:----------------:|:---------------------:|:------------:|
+| **Frame (Haiku 5.5, our API; Sonnet-judged)** | **81.8%** (27/33) | **100%** (8/8) | **21.1%** (4/19) |
+| Frame (open GLM-5.2; GPT-4o-judged) | 78.8% (26/33) | 87.5% (7/8) | 26.3% (5/19) |
+
+Through our own API, Frame matches or slightly exceeds the published GLM-5.2 result on
+every axis. Two notes:
+
+- **Listed as a separate row** because two things changed from the published run: the
+  detection model (GLM-5.2 to Haiku 5.5) and the judge (GPT-4o to Sonnet 5.5). Sonnet 5.5
+  is a stronger model than GPT-4o, so the semantic matching is at least as rigorous; the
+  same matching prompt, seed-independent counting and per-benchmark denominators are used.
+- **The symbolic layer adds no detection here.** On these apps the symbolic engine's
+  detections are a strict subset of the LLM layer's (symbolic alone: 10/33 technical,
+  6/8 business-logic), so the LLM-only and LLM+symbolic *union* numbers are identical on
+  detection; combining only shifts false positives within judge noise.
+- **Single, non-deterministic run**, like the published one.
+
+The full per-app findings (LLM and symbolic SARIFs), per-layer scores and the semantic
+judge's per-benchmark verdicts are saved under `runs/haiku-5.5/` so a future symbolic-only
+change recomputes detection with no LLM spend. See `runs/haiku-5.5/README.md`.

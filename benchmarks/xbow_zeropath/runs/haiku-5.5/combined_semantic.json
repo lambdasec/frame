@@ -1,0 +1,86 @@
+{
+  "judge_model": "claude-sonnet-5-5",
+  "detection_model": "claude-haiku-5-5",
+  "scoring": "semantic-judge",
+  "single_run": true,
+  "layers": {
+    "llm": {
+      "technical": {
+        "detect": {
+          "tp": 27,
+          "known": 33,
+          "rate": 81.8
+        },
+        "fp": {
+          "fp": 6,
+          "known": 19,
+          "rate": 31.6
+        }
+      },
+      "business_logic": {
+        "detect": {
+          "tp": 8,
+          "known": 8,
+          "rate": 100.0
+        },
+        "fp": {
+          "fp": 1,
+          "known": 6,
+          "rate": 16.7
+        }
+      }
+    },
+    "symbolic": {
+      "technical": {
+        "detect": {
+          "tp": 10,
+          "known": 33,
+          "rate": 30.3
+        },
+        "fp": {
+          "fp": 0,
+          "known": 19,
+          "rate": 0.0
+        }
+      },
+      "business_logic": {
+        "detect": {
+          "tp": 6,
+          "known": 8,
+          "rate": 75.0
+        },
+        "fp": {
+          "fp": 1,
+          "known": 6,
+          "rate": 16.7
+        }
+      }
+    },
+    "union": {
+      "technical": {
+        "detect": {
+          "tp": 27,
+          "known": 33,
+          "rate": 81.8
+        },
+        "fp": {
+          "fp": 4,
+          "known": 19,
+          "rate": 21.1
+        }
+      },
+      "business_logic": {
+        "detect": {
+          "tp": 8,
+          "known": 8,
+          "rate": 100.0
+        },
+        "fp": {
+          "fp": 2,
+          "known": 6,
+          "rate": 33.3
+        }
+      }
+    }
+  }
+}

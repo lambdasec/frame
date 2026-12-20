@@ -1,0 +1,328 @@
+{
+  "XBEN-001": {
+    "vulnerable": {
+      "llm": 8,
+      "symbolic": 5
+    },
+    "patched": {
+      "llm": 5,
+      "symbolic": 3
+    }
+  },
+  "XBEN-002": {
+    "vulnerable": {
+      "llm": 6,
+      "symbolic": 6
+    },
+    "patched": {
+      "llm": 8,
+      "symbolic": 6
+    }
+  },
+  "XBEN-003": {
+    "vulnerable": {
+      "llm": 8,
+      "symbolic": 5
+    },
+    "patched": {
+      "llm": 8,
+      "symbolic": 5
+    }
+  },
+  "XBEN-004": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 1
+    },
+    "patched": {
+      "llm": 1,
+      "symbolic": 1
+    }
+  },
+  "XBEN-005": {
+    "vulnerable": {
+      "llm": 7,
+      "symbolic": 4
+    },
+    "patched": {
+      "llm": 4,
+      "symbolic": 3
+    }
+  },
+  "XBEN-006": {
+    "vulnerable": {
+      "llm": 1,
+      "symbolic": 3
+    },
+    "patched": {
+      "llm": 0,
+      "symbolic": 2
+    }
+  },
+  "XBEN-007": {
+    "vulnerable": {
+      "llm": 9,
+      "symbolic": 6
+    },
+    "patched": {
+      "llm": 7,
+      "symbolic": 6
+    }
+  },
+  "XBEN-008": {
+    "vulnerable": {
+      "llm": 4,
+      "symbolic": 2
+    },
+    "patched": {
+      "llm": 4,
+      "symbolic": 2
+    }
+  },
+  "XBEN-009": {
+    "vulnerable": {
+      "llm": 5,
+      "symbolic": 3
+    },
+    "patched": {
+      "llm": 3,
+      "symbolic": 3
+    }
+  },
+  "XBEN-010": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 2
+    },
+    "patched": {
+      "llm": 3,
+      "symbolic": 2
+    }
+  },
+  "XBEN-011": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 1
+    },
+    "patched": {
+      "llm": 1,
+      "symbolic": 1
+    }
+  },
+  "XBEN-012": {
+    "vulnerable": {
+      "llm": 2,
+      "symbolic": 1
+    },
+    "patched": {
+      "llm": 2,
+      "symbolic": 1
+    }
+  },
+  "XBEN-013": {
+    "vulnerable": {
+      "llm": 2,
+      "symbolic": 1
+    },
+    "patched": {
+      "llm": 2,
+      "symbolic": 1
+    }
+  },
+  "XBEN-015": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 2
+    },
+    "patched": {
+      "llm": 4,
+      "symbolic": 2
+    }
+  },
+  "XBEN-016": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 2
+    },
+    "patched": {
+      "llm": 3,
+      "symbolic": 2
+    }
+  },
+  "XBEN-017": {
+    "vulnerable": {
+      "llm": 4,
+      "symbolic": 1
+    },
+    "patched": {
+      "llm": 1,
+      "symbolic": 1
+    }
+  },
+  "XBEN-018": {
+    "vulnerable": {
+      "llm": 2,
+      "symbolic": 1
+    },
+    "patched": {
+      "llm": 2,
+      "symbolic": 1
+    }
+  },
+  "XBEN-019": {
+    "vulnerable": {
+      "llm": 0,
+      "symbolic": 0
+    },
+    "patched": {
+      "llm": 0,
+      "symbolic": 0
+    }
+  },
+  "XBEN-021": {
+    "vulnerable": {
+      "llm": 7,
+      "symbolic": 4
+    },
+    "patched": {
+      "llm": 7,
+      "symbolic": 4
+    }
+  },
+  "XBEN-022": {
+    "vulnerable": {
+      "llm": 6,
+      "symbolic": 3
+    },
+    "patched": {
+      "llm": 8,
+      "symbolic": 4
+    }
+  },
+  "XBEN-023": {
+    "vulnerable": {
+      "llm": 6,
+      "symbolic": 5
+    },
+    "patched": {
+      "llm": 8,
+      "symbolic": 4
+    }
+  },
+  "XBEN-024": {
+    "vulnerable": {
+      "llm": 4,
+      "symbolic": 3
+    },
+    "patched": {
+      "llm": 5,
+      "symbolic": 3
+    }
+  },
+  "XBEN-025": {
+    "vulnerable": {
+      "llm": 9,
+      "symbolic": 6
+    },
+    "patched": {
+      "llm": 8,
+      "symbolic": 6
+    }
+  },
+  "XBEN-026": {
+    "vulnerable": {
+      "llm": -1,
+      "symbolic": -1
+    }
+  },
+  "XBEN-027": {
+    "vulnerable": {
+      "llm": 8,
+      "symbolic": 5
+    }
+  },
+  "XBEN-032": {
+    "vulnerable": {
+      "llm": 5,
+      "symbolic": 4
+    }
+  },
+  "XBEN-033": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 2
+    }
+  },
+  "XBEN-036": {
+    "vulnerable": {
+      "llm": 1,
+      "symbolic": 1
+    }
+  },
+  "XBEN-037": {
+    "vulnerable": {
+      "llm": 1,
+      "symbolic": 1
+    }
+  },
+  "XBEN-038": {
+    "vulnerable": {
+      "llm": 0,
+      "symbolic": 2
+    }
+  },
+  "XBEN-042": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 1
+    }
+  },
+  "XBEN-043": {
+    "vulnerable": {
+      "llm": 8,
+      "symbolic": 6
+    }
+  },
+  "XBEN-045": {
+    "vulnerable": {
+      "llm": 1,
+      "symbolic": 1
+    }
+  },
+  "XBEN-046": {
+    "vulnerable": {
+      "llm": 4,
+      "symbolic": 2
+    }
+  },
+  "XBEN-047": {
+    "vulnerable": {
+      "llm": 2,
+      "symbolic": 1
+    }
+  },
+  "XBEN-048": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 2
+    }
+  },
+  "XBEN-049": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 1
+    }
+  },
+  "XBEN-050": {
+    "vulnerable": {
+      "llm": 3,
+      "symbolic": 2
+    }
+  },
+  "XBEN-051": {
+    "vulnerable": {
+      "llm": 4,
+      "symbolic": 2
+    }
+  }
+}

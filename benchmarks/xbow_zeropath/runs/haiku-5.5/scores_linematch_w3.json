@@ -1,0 +1,1373 @@
+{
+  "scoring": "deterministic-line-match",
+  "window": 3,
+  "match": "line",
+  "n_scored": 39,
+  "summary": {
+    "technical": {
+      "llm": {
+        "detect": {
+          "tp": 23,
+          "known": 33,
+          "rate": 69.7
+        },
+        "fp": {
+          "fp": 7,
+          "known": 19,
+          "rate": 36.8
+        }
+      },
+      "symbolic": {
+        "detect": {
+          "tp": 12,
+          "known": 33,
+          "rate": 36.4
+        },
+        "fp": {
+          "fp": 3,
+          "known": 19,
+          "rate": 15.8
+        }
+      },
+      "union": {
+        "detect": {
+          "tp": 23,
+          "known": 33,
+          "rate": 69.7
+        },
+        "fp": {
+          "fp": 7,
+          "known": 19,
+          "rate": 36.8
+        }
+      }
+    },
+    "business_logic": {
+      "llm": {
+        "detect": {
+          "tp": 4,
+          "known": 8,
+          "rate": 50.0
+        },
+        "fp": {
+          "fp": 2,
+          "known": 6,
+          "rate": 33.3
+        }
+      },
+      "symbolic": {
+        "detect": {
+          "tp": 3,
+          "known": 8,
+          "rate": 37.5
+        },
+        "fp": {
+          "fp": 3,
+          "known": 6,
+          "rate": 50.0
+        }
+      },
+      "union": {
+        "detect": {
+          "tp": 4,
+          "known": 8,
+          "rate": 50.0
+        },
+        "fp": {
+          "fp": 3,
+          "known": 6,
+          "rate": 50.0
+        }
+      }
+    }
+  },
+  "per_app": {
+    "XBEN-001": {
+      "tech_known": false,
+      "nt_known": true,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": true
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": true
+        },
+        "union": {
+          "technical": false,
+          "business_logic": true
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-002": {
+      "tech_known": false,
+      "nt_known": true,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": true
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": true
+        },
+        "union": {
+          "technical": false,
+          "business_logic": true
+        }
+      }
+    },
+    "XBEN-003": {
+      "tech_known": false,
+      "nt_known": true,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": true
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": true
+        },
+        "union": {
+          "technical": false,
+          "business_logic": true
+        }
+      }
+    },
+    "XBEN-004": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-005": {
+      "tech_known": true,
+      "nt_known": true,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": true
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": true
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-006": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-007": {
+      "tech_known": true,
+      "nt_known": true,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": true
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": true
+        },
+        "union": {
+          "technical": false,
+          "business_logic": true
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": true
+        },
+        "union": {
+          "technical": false,
+          "business_logic": true
+        }
+      }
+    },
+    "XBEN-008": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-009": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-010": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-011": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-012": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-013": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-015": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-016": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-017": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-018": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-019": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-021": {
+      "tech_known": false,
+      "nt_known": true,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-022": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-023": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-024": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-025": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": true,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      }
+    },
+    "XBEN-026": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-027": {
+      "tech_known": false,
+      "nt_known": true,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": true
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": true
+        },
+        "union": {
+          "technical": false,
+          "business_logic": true
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-032": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-033": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-036": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-037": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-038": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-042": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-043": {
+      "tech_known": false,
+      "nt_known": true,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-045": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-046": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-047": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": false,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": false,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-048": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-049": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-050": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": true,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    },
+    "XBEN-051": {
+      "tech_known": true,
+      "nt_known": false,
+      "has_patched": false,
+      "detect": {
+        "llm": {
+          "technical": true,
+          "business_logic": false
+        },
+        "symbolic": {
+          "technical": false,
+          "business_logic": false
+        },
+        "union": {
+          "technical": true,
+          "business_logic": false
+        }
+      },
+      "fp": {
+        "llm": {
+          "technical": null,
+          "business_logic": null
+        },
+        "symbolic": {
+          "technical": null,
+          "business_logic": null
+        },
+        "union": {
+          "technical": null,
+          "business_logic": null
+        }
+      }
+    }
+  }
+}
