@@ -100,6 +100,15 @@ and recorded local results live in [the pentesting evaluation](../benchmarks/pen
    idempotent operations, redacted evidence and coverage/cost; it never persists
    credentials, `load` recovers an interrupted run, `completed` skips finished
    operations, and `retest_for_changes` reopens the hypotheses in a changed file.
+9. **Adaptive chain exploitation** (built): `frame exploit --dynamic` drives a
+   model-in-the-loop HTTP driver (`frame/sil/proof_dynamic.py`) that re-plans from live
+   target responses to confirm a multi-step web exploit chain, with success decided
+   outside the model by an external oracle (`--success-check CMD` or `--success-contains`).
+   A confirmed chain is a first-class `exploit_chain` finding (`VulnType.EXPLOIT_CHAIN`,
+   CWE-840) carrying the ordered, redacted request/response steps (`Vulnerability.chain`,
+   SARIF `threadFlows`) and raised to the `runtime-confirmed` rung, the only rung an
+   external oracle decides. Deterministic CI coverage via `tests/test_proof_dynamic.py`
+   and the loopback lab in `benchmarks/pentesting/dynamic/`; shipped in 1.5.0.
 
 Evaluation: free deterministic local checks on every slice (now 101/101 offline, no
 model calls), then pinned VAmPI/crAPI application cases and CVE-Bench execution
