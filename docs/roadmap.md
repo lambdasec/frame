@@ -23,108 +23,19 @@ Frame is the open-source application security platform: code (SAST), dependencie
 - **Business-logic hunting**: `frame scan --hunt CLASSES` runs the hunt's pipeline for `limits`, `race`, `workflow`, `replay` and `bruteforce`, each corroborated by an engine check (`lower_bound` / `upper_bound` with a Z3 witness, NaN included; `guarded_by`; `atomic_write` over locks, atomic and conditional writes, claims and version fields across ORMs; `attempt_limit` over limiters and stored lockouts). A held-out benchmark of real advisories keyed before tuning is `benchmarks/logicbench`. ([AI layer](ai.md#hunting-business-logic-flaws---hunt))
 - **Invariants as data**: `[[invariant]]` pack entries (a bound on a stored field, a check a write requires) are checked by the engine on every scan with no model, in Python, JavaScript/TypeScript, Java and C#; `--save-invariants` writes the rule behind each engine-backed hunt finding, so what an agent found once is enforced in CI. ([AI layer](ai.md#invariants-as-data---save-invariants))
 - **The engine as a query service**: `frame query` answers the hunt's engine queries (handlers, callers, callees, data flows, the guards on a line, a claim decided over the feasible paths) for any agent, each with its evidence, resolution and limits; `--serve` keeps the project's index warm between edits, and frame-mcp exposes the queries as `engine_*` tools. ([usage](usage.md#frame-query-dir-tool))
+- **Autonomous web pentesting**: authenticated HTTP and browser sessions, multi-account authorization testing, built-in exploit verification and replay, runtime attack-surface inventory, managed execution under an origin allowlist and request budgets, out-of-band verification, stateful workflow and concurrency testing, resumable campaigns, and adaptive chain exploitation (`frame exploit --dynamic`) that re-plans from live target responses to confirm a multi-step web exploit chain and raises it to the `runtime-confirmed` evidence rung, the only rung an external oracle decides. ([pentesting](../benchmarks/pentesting/README.md))
 - **Distribution**: PyPI `frame-security`, the [GitHub Action](https://github.com/marketplace/actions/frame-security-scan) (`lambdasec/frame-action@v1`), a pre-commit hook, and an [MCP server](https://github.com/lambdasec/frame-mcp). On each 1.x release the `v1` tag moves to it.
 
 The engine audit that removed every framework and benchmark heuristic from the core (so all of the above is data, not special cases) is complete; the git history has the stage-by-stage record.
 
 ## What's next
 
-### Autonomous web pentesting
-
-Work through these phases in order. Reuse the engine, hunts and evidence model;
-keep runtime observations distinct from static reachability. The evaluation plan
-and recorded local results live in [the pentesting evaluation](../benchmarks/pentesting/README.md).
-
-1. **Authenticated sessions and browser access** (built).
-   - [x] Isolated HTTP identities, cookie and token sessions, form/JSON login,
-     explicit identity verification, expiry detection and redirect boundaries.
-     Initial Python API and runnable local example built; 17/17 loopback transport
-     regression checks pass, with no model calls. Token extraction/refresh is still
-     caller-managed; this is not yet a live application discovery score.
-   - [x] Browser login and browser-to-HTTP session transfer, CSRF refresh, configured
-     multi-step/TOTP login and authenticated browser actions.
-     Optional Playwright/Chromium API built, with explicit redirect hops, cookie-only
-     transfer, rotating input/meta/JSON CSRF tokens and sanitized errors. The expanded
-     local evaluation passes 43/43 checks (including the real browser example),
-     with zero model calls; dedicated browser CI requires execution rather than skips.
-   - [x] Expose the session tools to the exploit agent with recorded evidence.
-     `frame exploit --sessions FILE` offers named HTTP/browser accounts, configured
-     host-side login/action recipes, one shared request budget and redacted JSON/
-     trace observations. No shell tool is exposed in this mode; success still
-     requires the external oracle. The expanded evaluation passes 63/63 checks,
-     including scripted agents and a local native Messages API fixture, with zero
-     provider model calls. This is integration coverage, not live discovery recall.
-2. **Multi-account authorization testing** (built, less the live application adapters):
-   replay owner/other-user/other-tenant/admin/anonymous requests against explicit
-   access expectations; verify returned objects and state, connect the results to
-   authorization-hunt leads, include correct denials.
-   - [x] `check_access` / `check_write` compare reads and one write across identities
-     against exact private JSON fields, with protected, tenant and admin controls;
-     expired sessions or absent owner evidence stay inconclusive, and `link_case`
-     attaches a configured case to one uniquely identified handler.
-   - [x] `nominate_cases` ranks the handlers worth a case from engine facts only (an
-     unprotected resource-reaching handler, an authorization-soundness lead, or a
-     protected handler to test for IDOR), returning leads that state the fixture
-     evidence the operator must supply; the engine invents no URL or private value.
-   - [x] `AuthorizationHarness` authenticates a set of accounts once under one request
-     budget and runs completed cases; the VAmPI/crAPI suites are configurations of it.
-   This is a deterministic live HTTP check against caller-given policy. It does not
-   use Z3 or infer policy from code; nomination points testing at the handlers, the
-   operator supplies the fixture evidence. Live VAmPI/crAPI target adapters remain.
-3. **Built-in exploit verification and replay** (built): `run_replay` drives a request
-   through an identity and applies an observable oracle (private object fields, a
-   reflected marker, a redirect off origin, a status differential), keeping the
-   request and response as redacted evidence; a confirmed check serialises to a JSON
-   replay that reruns deterministically. `retest_fix` calls a fix `fixed` only when
-   the replay still executes and the signal is gone: a failed login, a transport
-   failure, an unreachable target or a broken replay is `unverified`, never a fix.
-4. **Runtime attack-surface inventory** (built): `build_inventory` unions declared
-   operations (OpenAPI documents, via the engine's reader) with recorded traffic,
-   matches each observed request to a templated operation and each operation to its
-   source handler, and reports discovered/reached/tested/blocked per operation and
-   identity; unmatched traffic is listed, never dropped.
-5. **Managed execution** (built): `ManagedRun` enforces an origin allowlist
-   (`NetworkBoundary`), a shared request budget, bounded concurrency and a wall-clock
-   deadline in code, and records a version manifest. A prompt claiming isolation is
-   not an isolation boundary; this is not an OS/network sandbox, and running an
-   untrusted target still needs a real worker boundary. The executor is local today.
-6. **Out-of-band verification** (built): `CallbackCollector` is a self-hostable HTTP
-   callback listener with unique attempt ids and delayed-event correlation
-   (`wait_for`); a DNS listener feeds the same collector through `record("dns", ...)`.
-   Each callback is kept as replay evidence. An operator runs the DNS authority.
-7. **Stateful workflow and concurrency testing** (built): `WorkflowTest` owns fixture
-   setup and cleanup (cleanup always runs), drives an action sequence, fires one action
-   as a bounded concurrency burst, and checks observable business-state invariants on
-   the read-back value, exercising the races the atomic-write hunt flags.
-8. **Resumable campaigns** (built): `Campaign` is a durable JSON record of hypotheses,
-   idempotent operations, redacted evidence and coverage/cost; it never persists
-   credentials, `load` recovers an interrupted run, `completed` skips finished
-   operations, and `retest_for_changes` reopens the hypotheses in a changed file.
-9. **Adaptive chain exploitation** (built): `frame exploit --dynamic` drives a
-   model-in-the-loop HTTP driver (`frame/sil/proof_dynamic.py`) that re-plans from live
-   target responses to confirm a multi-step web exploit chain, with success decided
-   outside the model by an external oracle (`--success-check CMD` or `--success-contains`).
-   A confirmed chain is a first-class `exploit_chain` finding (`VulnType.EXPLOIT_CHAIN`,
-   CWE-840) carrying the ordered, redacted request/response steps (`Vulnerability.chain`,
-   SARIF `threadFlows`) and raised to the `runtime-confirmed` rung, the only rung an
-   external oracle decides. Deterministic CI coverage via `tests/test_proof_dynamic.py`
-   and the loopback lab in `benchmarks/pentesting/dynamic/`; shipped in 1.5.0.
-
-Evaluation: free deterministic local checks on every slice (now 101/101 offline, no
-model calls), then pinned VAmPI/crAPI application cases and CVE-Bench execution
-oracles. Keep development cases separate from a frozen held-out set; report coverage,
-confirmed recall, negative controls, replay/fix success, time and model cost
-separately. BAC-Bench remains a source-level, positive-only evaluation, not a
-live-pentest precision score. No new live scores are claimed until those adapters and
-targets have actually run.
-
-For paid model testing, use Frame's native Anthropic Messages API with Haiku,
-and record the cases, step and token limits, and actual usage.
-
-### Continuing work
+The planned feature roadmap is built; see **Built** above. What continues is data and
+evaluation, not new engine features:
 
 - **Data**: the advisory database (daily) and vulnerable-function mappings (weekly) are rebuilt by jobs on their own. Vendored C/C++ libraries and curated configuration mitigations grow by hand, each entry added from the advisory text and upstream source.
 - **Recall on held-out benchmarks**: BAC-Bench and `benchmarks/logicbench` (blind first run 3/32) measure the hunts; gaps they expose are fixed in the engine or the packs, never as benchmark-shaped rules.
+- **Live pentest evaluation**: deterministic local checks pass offline today; live VAmPI/crAPI target adapters and CVE-Bench execution oracles remain, and no new live scores are claimed until they have actually run. ([pentesting](../benchmarks/pentesting/README.md))
 
 New work is proposed in [Discussions](https://github.com/lambdasec/frame/discussions) and added here when it is taken up.
 

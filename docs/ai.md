@@ -26,7 +26,7 @@ with host-side credentials, redacted evidence and a shared request budget. This
 mode offers no shell tool. Observable success still requires the external oracle;
 a login or HTTP 200 does not prove exploitation. The normal shell-based exploit
 mode remains available without a session recipe. Managed worker isolation is
-still planned in the [roadmap](roadmap.md#autonomous-web-pentesting). The
+a known limit; the executor is local today (see [approximations](roadmap.md#approximations-kept)). The
 [evaluation plan](../benchmarks/pentesting/README.md) separates transport regression
 checks from future live application scores.
 
