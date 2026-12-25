@@ -280,7 +280,7 @@ def sarif_results(run: IacRun) -> List[dict]:
         "level": level[f.severity],
         "message": {"text": f"{f.resource}: {f.title}" + (f" ({f.field})" if f.field else "")},
         "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.file},
-                                            "region": {"startLine": f.line}}}],
+                                            "region": {"startLine": max(1, int(f.line or 1))}}}],
         "partialFingerprints": {"frame/iac": f.fingerprint},
         "properties": {"category": "iac", "evidence": f.evidence, "cwe": f.cwe, "severity": f.severity,
                        "resource": f.resource, "tags": f.tags},

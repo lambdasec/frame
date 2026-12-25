@@ -85,7 +85,7 @@ frame scan src/ -f sarif -o frame.sarif --fail-on high
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/lambdasec/frame
-    rev: v1.5.4
+    rev: v1.5.5
     hooks:
       - id: frame
         # args: [--baseline, .frame-baseline.json]

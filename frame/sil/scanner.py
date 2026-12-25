@@ -404,11 +404,7 @@ class ScanResult:
                 "locations": [{
                     "physicalLocation": {
                         "artifactLocation": {"uri": self.filename},
-                        "region": {
-                            "startLine": vuln.line,
-                            "endLine": getattr(vuln, "end_line", None) or vuln.line,
-                            "startColumn": vuln.column,
-                        }
+                        "region": _sarif_region(vuln.line, getattr(vuln, "end_line", None), vuln.column)
                     }
                 }],
             }
@@ -532,7 +528,23 @@ class ScanResult:
         if not nums or not parts:
             return None
         return {"artifactLocation": {"uri": ":".join(parts) or self.filename},
-                "region": {"startLine": int(nums[0])}}
+                "region": _sarif_region(int(nums[0]))}
+
+
+def _sarif_region(line, end_line=None, column=None) -> dict:
+    """Build a SARIF ``region`` with 1-based line/column values, each floored at 1.
+
+    SARIF 2.1.0 requires ``startLine`` and ``startColumn`` to be >= 1, and GitHub
+    code scanning rejects the whole report otherwise (it refused Frame's output for
+    a finding on an unindented line). Frame stores lines 1-based already but columns
+    0-based (tree-sitter ``start_point[1]``), with 0 also standing in for
+    "column unknown", so the column becomes ``column + 1`` and is floored at 1;
+    ``endLine`` is never below ``startLine``."""
+    start = max(1, int(line or 1))
+    region = {"startLine": start, "endLine": max(start, int(end_line or 0) or start)}
+    if column is not None:
+        region["startColumn"] = max(1, int(column) + 1)
+    return region
 
 
 # A source line this long does not occur in code people write and review; it is

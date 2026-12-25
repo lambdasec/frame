@@ -2,6 +2,12 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [1.5.5] - 2026-12-26
+
+### Fixed
+
+- **Valid SARIF for findings on an unindented line.** `frame scan --format sarif` wrote `region.startColumn: 0` for a finding whose source column is 0 (a module-level statement at the left margin, such as `client = OpenAI(api_key=...)`), which SARIF 2.1.0 requires to be at least 1; GitHub code scanning rejected the whole report. Frame stores columns 0-based internally and now rebases them to 1-based only at the SARIF boundary (an unindented line reports `startColumn 1`, a four-space-indented line `startColumn 5`); `startLine` is likewise floored at 1 across the code and IaC emitters. The JSON output is unchanged (its `column` stays 0-based).
+
 ## [1.5.4] - 2026-12-19
 
 ### Changed
