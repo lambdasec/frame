@@ -276,6 +276,29 @@ def test_realpath_then_startswith_base_confines_the_path():
     assert "CWE-22" not in cwes(_REALPATH.format(guard=guard))
 
 
+# ---- the `/` operator is a path-join only on a pathlib.Path, never on numbers ----
+
+def test_pathlib_slash_on_a_path_is_path_traversal():
+    # base is a pathlib.Path, so `base / tainted` joins a path: CWE-22.
+    src = ("from pathlib import Path\nfrom flask import Flask, request\n"
+           "app = Flask(__name__)\n"
+           "@app.route('/f')\ndef f():\n    n = request.args.get('n')\n"
+           "    base = Path('/srv/data')\n    p = base / n\n    return open(p).read()\n")
+    assert "CWE-22" in cwes(src)
+
+
+def test_numeric_division_of_tainted_values_is_not_path_traversal():
+    # `(a - b) / b * 100` is arithmetic, not a path operation: a text match on " / "
+    # used to report it as CWE-22 (optillm eval_optillmbench.py improvement/variance lines).
+    src = ("from flask import Flask, request\n"
+           "app = Flask(__name__)\n"
+           "@app.route('/f')\ndef f():\n"
+           "    a = float(request.args.get('a'))\n    b = float(request.args.get('b'))\n"
+           "    ratio = (a - b) / b * 100\n    gap = (a - b) / b\n"
+           "    return f'{ratio:.1f} {gap:.1f}'\n")
+    assert "CWE-22" not in cwes(src)
+
+
 # --- match / case: each case is pruned by an equality with its literal(s), folded over constants ---
 
 _MATCH = '''import os

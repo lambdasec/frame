@@ -2,6 +2,12 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [1.5.6] - 2026-12-26
+
+### Fixed
+
+- **No false `path_traversal` on numeric division.** The engine detected a pathlib path-join (`base_path / name`) with a text match on `" / "` in the expression, so any Python division with tainted operands, such as `(pass5 - avg5) / avg5 * 100` computed from model outputs, was reported as a high-severity path traversal (CWE-22). The `/` operator is now treated as a path-join only when the top-level operator is `/` and the left operand is a real `pathlib.Path` (a `Path(...)` construction, a variable whose value origin is `pathlib.Path`, or a `/` chain rooted in one); plain numeric division is no longer a filesystem sink. A genuine `base_path / tainted` join is still reported.
+
 ## [1.5.5] - 2026-12-26
 
 ### Fixed

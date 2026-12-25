@@ -4579,16 +4579,13 @@ class SILTranslator:
                 state.sanitized[target] = list(set(existing) | set(state.sanitized[src_var]))
 
         # Check for path operations with tainted data
-        # Only detect clear pathlib-style division operations: p = path / tainted_var
-        # String concatenation is handled by existing filesystem sinks
-        # `/` joins paths only for Python's pathlib; in every other language
-        # (and for Python numbers) it is division.
-        exp_str = str(instr.exp)
-        is_path_division = (
-            getattr(self.program, "language", "") == "python" and ' / ' in exp_str
-        )
-
-        if is_path_division:
+        # Only a real pathlib path-join `path_expr / segment` is a filesystem sink:
+        # the top-level operator is `/` and the left operand is a pathlib.Path. `/`
+        # joins paths only for pathlib; for plain numbers it is division, and in every
+        # other language it is never a path operation. A text match on " / " used to
+        # flag numeric division such as `(a - b) / c` as path traversal (a brittle
+        # rule); `_is_pathlib_division` gates on the operand's real type instead.
+        if self._is_pathlib_division(instr.exp):
             for src_var in source_vars:
                 if state.is_tainted(src_var):
                     if not state.is_sanitized_for(src_var, "filesystem"):
@@ -4750,6 +4747,39 @@ class SILTranslator:
                     checks.append(check)
 
         return checks, state
+
+    # pathlib Path types a `/` operand must have for the operator to be a path-join
+    # rather than numeric division.
+    _PATHLIB_PATH_ORIGINS = frozenset({
+        "pathlib.Path", "pathlib.PurePath", "pathlib.PurePosixPath",
+        "pathlib.PureWindowsPath", "pathlib.PosixPath", "pathlib.WindowsPath",
+    })
+    _PATHLIB_PATH_CALLS = frozenset({
+        "Path", "PurePath", "PurePosixPath", "PureWindowsPath", "PosixPath", "WindowsPath",
+    })
+
+    def _is_pathlib_division(self, exp: Exp) -> bool:
+        """True only for a real pathlib path-join `path_expr / segment`: Python, the
+        top-level operator is `/`, and the left operand is a pathlib.Path. Plain numeric
+        division (`(a - b) / c`, whose top-level operator is `*` or `/` over numbers) is
+        not a path operation and must not be reported as a filesystem sink."""
+        if (getattr(self.program, "language", "") or "") != "python":
+            return False
+        return isinstance(exp, ExpBinOp) and exp.op == "/" and self._is_pathlib_path_exp(exp.left)
+
+    def _is_pathlib_path_exp(self, exp: Exp) -> bool:
+        """Whether `exp` evaluates to a pathlib.Path: a `Path(...)` / `pathlib.Path(...)`
+        construction, a variable whose value origin is a pathlib Path, or a `/` chain
+        rooted in one (`base / "a" / b`)."""
+        if isinstance(exp, ExpBinOp):
+            return exp.op == "/" and self._is_pathlib_path_exp(exp.left)
+        if isinstance(exp, ExpCall):
+            return str(exp.func).rsplit(".", 1)[-1] in self._PATHLIB_PATH_CALLS
+        if self._cur_proc is None or not isinstance(exp, (ExpVar, ExpFieldAccess)):
+            return False
+        from .value_origins import origin_in_scope
+        origin = origin_in_scope(self.program, self._cur_proc.name, str(exp))
+        return bool(origin) and origin in self._PATHLIB_PATH_ORIGINS
 
     def _exec_load(
         self,
