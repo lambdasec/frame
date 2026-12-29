@@ -691,7 +691,7 @@ def _check_keys(origin: str, where: str, table: Dict[str, Any], allowed: set) ->
         raise _fail(origin, where, f"unknown key(s) {unknown}; allowed: {sorted(allowed)}")
 
 
-_REQUIRES_OPERATIONS = ("free", "call")
+_REQUIRES_OPERATIONS = ("free", "call", "read")
 _WHEN_OPS = ("lt", "le", "gt", "ge", "eq", "ne")
 _NAME_PATH = r"[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*"
 
@@ -702,10 +702,12 @@ def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[
 
       operation = "free", subject = "<field path>"   a free of that lvalue
       operation = "call", call = ["<glob>", ...]      a call to one of those callees
+      operation = "read", subject = "<array field>"   an element read of that array
 
-    `when` is either a comparison on a sibling value (`{var, op, value}`) or a type
-    check the operation's value must pass (`{holds = "<predicate call>"}`). Rejects the
-    bound / guarded keys so the two families never mix."""
+    `when` is one of: a comparison of a sibling value against a constant
+    (`{var, op, value}`), a type check the value must pass (`{holds = "<call>"}`), or,
+    for a read, a bound on the element index against a sibling field (`{op, bound}`,
+    e.g. `index < length`). Rejects the bound / guarded keys so the families never mix."""
     for key in ("field", "model", "min", "max", "value", "guarded_by"):
         if key in t:
             raise _fail(origin, where, f"{key} is for bound / guarded invariants, not `requires`")
@@ -713,26 +715,37 @@ def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[
     if op not in _REQUIRES_OPERATIONS:
         raise _fail(origin, where, f"operation must be one of {', '.join(_REQUIRES_OPERATIONS)}")
     entry["operation"] = op
-    if op == "free":
+    if op == "call":
+        if "subject" in t:
+            raise _fail(origin, where, "subject is for operation = \"free\" / \"read\"; a call names `call`")
+        entry["call"] = _strings(origin, f"{where}.call", t.get("call", []), allow_empty=False)
+    else:                                    # operation == "free" or "read"
         if "call" in t:
             raise _fail(origin, where, "call is for operation = \"call\"")
         subject = t.get("subject")
         if not isinstance(subject, str) or not re.fullmatch(_NAME_PATH, subject or ""):
-            raise _fail(origin, where, "subject must be a field path as the code writes it (e.g. `pdata` or `c_string.pdata`)")
+            raise _fail(origin, where, "subject must be a field path as the code writes it (e.g. `pdata` or `data`)")
         entry["subject"] = subject
-    else:                                    # operation == "call"
-        if "subject" in t:
-            raise _fail(origin, where, "subject is for operation = \"free\"; a call names `call`")
-        entry["call"] = _strings(origin, f"{where}.call", t.get("call", []), allow_empty=False)
     when = t.get("when")
     if not isinstance(when, dict):
-        raise _fail(origin, where, "a `requires` invariant needs `when = { var, op, value }` or `when = { holds = ... }`")
+        raise _fail(origin, where, "a `requires` invariant needs `when = { var, op, value }`, `{ holds = ... }` or `{ op, bound }`")
     if "holds" in when:
         _check_keys(origin, f"{where}.when", when, {"holds"})
         holds = when.get("holds")
         if not isinstance(holds, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", holds or ""):
             raise _fail(origin, f"{where}.when", "holds must be the name of a predicate call (e.g. `json_object_is_type`)")
         entry["when"] = {"holds": holds}
+        return
+    if "bound" in when:
+        if op != "read":
+            raise _fail(origin, f"{where}.when", "a `bound` condition is for operation = \"read\"")
+        _check_keys(origin, f"{where}.when", when, {"op", "bound"})
+        if when.get("op") not in _WHEN_OPS:
+            raise _fail(origin, f"{where}.when", f"op must be one of {', '.join(_WHEN_OPS)}")
+        bound = when.get("bound")
+        if not isinstance(bound, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", bound or ""):
+            raise _fail(origin, f"{where}.when", "bound must be a sibling field name (e.g. `length`)")
+        entry["when"] = {"op": when["op"], "bound": bound}
         return
     _check_keys(origin, f"{where}.when", when, {"var", "op", "value"})
     var = when.get("var")

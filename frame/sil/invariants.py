@@ -312,22 +312,93 @@ def _pc_vars(pc: List[Any]) -> set:
     return out
 
 
+def _index_text(site: Dict[str, Any]) -> str:
+    iv = site.get("index_var")
+    if iv is not None:
+        return str(iv)
+    ic = site.get("index_const")
+    return str(ic) if ic is not None else "?"
+
+
+def _ground_field(pc_vars: set, base_hint: str, trailing: str) -> Optional[str]:
+    """A path variable whose trailing field name is `trailing`, preferring the one under
+    object `base_hint` (`s->len` for base `s`). None if no such variable is on the path."""
+    for v in pc_vars:
+        b, t = _path_base_trailing(v)
+        if t == trailing and (not base_hint or b == base_hint or not b):
+            return v
+    for v in pc_vars:                         # same trailing name under any object
+        if _path_base_trailing(v)[1] == trailing:
+            return v
+    return None
+
+
+def _solve_requires(pc: List[Any], wf, witness_var: Optional[str], reason: str, subject: str
+            ) -> Optional[Tuple[str, str, List[Any]]]:
+    """safe (None) when the path entails `wf`; refuted (with a model witness) when a
+    feasible path falsifies it; undecided on a solver error."""
+    from frame.core.ast import And, Not
+    try:
+        from frame.checking.checker import EntailmentChecker
+        checker = EntailmentChecker()
+        violating = And(*(list(pc) + [Not(wf)])) if pc else Not(wf)
+        if not checker.is_satisfiable(violating):
+            return None
+        value = None
+        if witness_var:
+            try:
+                model = checker.satisfying_model(violating)
+                if isinstance(model, dict):
+                    value = model.get(witness_var)
+            except Exception:
+                value = None
+    except Exception as exc:
+        return ("unknown", f"engine could not decide: {type(exc).__name__}", [])
+    witness = [{"from": subject, "value": witness_var, "equals": value}] if value is not None \
+        else [{"from": subject}]
+    return ("refuted", reason, witness)
+
+
 def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
                       ) -> Optional[Tuple[str, str, List[Any]]]:
     """Decide one `requires` site against the recorded path condition. The operation is
     safe when the path entails `when`, refuted when a feasible path reaches it with
-    `when` falsifiable. For a comparison (`{var, op, value}`) a path that does not even
-    mention the guard variable is undecided (a warning); for a type check
-    (`{holds = ...}`) a path with no such check is refuted -- the missing check is the
-    flaw. The abstract `when` variable is grounded to the path variable under the same
-    object as the operation's value (`s->len`, `"is_string"(x)`)."""
-    from frame.core.ast import And, Not, Neq, Var, Const
-    subject = (site.get("args_path") or [""])[0]
-    base_hint = (site.get("args_base") or [""])[0]
+    `when` falsifiable. For a comparison against a constant (`{var, op, value}`) a path
+    that does not even mention the guard variable is undecided (a warning); a missing
+    type check (`{holds = ...}`) is itself refuted. For a read bound (`{op, bound}`) a
+    non-constant index with no proof of the bound is refuted, a constant index with the
+    bound absent is undecided. The abstract names are grounded to path variables under
+    the same object as the operation's value (`s->len`, `s->length`, `"is_string"(x)`)."""
+    from frame.core.ast import Neq, Lt, Le, Gt, Ge, Eq, Var, Const
     pc = site.get("pc") or []
     pc_vars = _pc_vars(pc)
 
-    if "holds" in when:
+    if site.get("kind") == "read":            # operation = "read", when = {op, bound}
+        base_hint = site.get("array_base") or ""
+        subject = f"{site.get('array_path')}[{_index_text(site)}]"
+        iv, ic = site.get("index_var"), site.get("index_const")
+        if iv is not None:
+            lhs = Var(str(iv))
+        elif ic is not None:
+            lhs = Const(ic)
+        else:
+            return ("unknown", "the element index is not a simple expression", [])
+        bound = str(when.get("bound") or "")
+        grounded = _ground_field(pc_vars, base_hint, bound)
+        if grounded is None and ic is not None:
+            return ("unknown", f"the path does not constrain {bound!r}", [])
+        rhs_name = grounded or (f"{base_hint}->{bound}" if base_hint else bound)
+        cls = {"lt": Lt, "le": Le, "gt": Gt, "ge": Ge, "eq": Eq, "ne": Neq}.get(str(when.get("op")))
+        if cls is None:
+            return None
+        wf = cls(lhs, Var(rhs_name))
+        return _solve_requires(pc, wf, str(iv) if iv is not None else None,
+                       f"a read reaches {subject} without {_index_text(site)} {when.get('op')} {bound}", subject)
+
+    subject = (site.get("args_path") or [""])[0]
+    base_hint = (site.get("args_base") or [""])[0]
+
+    if "holds" in when:                       # operation = "call", when = {holds}
         holds = str(when.get("holds") or "")
         grounded = None
         for v in pc_vars:
@@ -341,48 +412,19 @@ def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
         if grounded is None:
             return ("refuted", f"the operation runs without checking {holds}({subject})",
                     [{"from": subject}])
-        wf = Neq(Var(grounded), Const(0))
-    else:
-        want = str(when.get("var") or "")
-        grounded = None
-        for v in pc_vars:
-            b, t = _path_base_trailing(v)
-            if t == want and (not base_hint or b == base_hint or not b):
-                grounded = v
-                break
-        if grounded is None:                 # same trailing name under any object
-            for v in pc_vars:
-                if _path_base_trailing(v)[1] == want:
-                    grounded = v
-                    break
-        if grounded is None:
-            return ("unknown", f"the path does not constrain {want!r}", [])
-        wf = _when_formula(when, grounded)
-        if wf is None:
-            return None
+        return _solve_requires(pc, Neq(Var(grounded), Const(0)), None,
+                       f"a path reaches the operation without {holds}({subject})", subject)
 
-    try:
-        from frame.checking.checker import EntailmentChecker
-        checker = EntailmentChecker()
-        violating = And(*(list(pc) + [Not(wf)])) if pc else Not(wf)
-        if not checker.is_satisfiable(violating):
-            return None                      # the path entails `when`: safe
-        value = None
-        try:
-            model = checker.satisfying_model(violating)
-            if isinstance(model, dict):
-                value = model.get(grounded)
-        except Exception:
-            value = None
-    except Exception as exc:
-        return ("unknown", f"engine could not decide: {type(exc).__name__}", [])
-    if "holds" in when:
-        rel = f"{when.get('holds')}({subject})"
-    else:
-        rel = f"{grounded} {when.get('op')} {when.get('value')}"
-    witness = [{"from": subject, "value": grounded, "equals": value}] if value is not None \
-        else [{"from": subject}]
-    return ("refuted", f"a path reaches the operation without {rel}", witness)
+    want = str(when.get("var") or "")         # operation = "free", when = {var, op, value}
+    grounded = _ground_field(pc_vars, base_hint, want)
+    if grounded is None:
+        return ("unknown", f"the path does not constrain {want!r}", [])
+    wf = _when_formula(when, grounded)
+    if wf is None:
+        return None
+    return _solve_requires(pc, wf, grounded,
+                   f"a path reaches the operation without {grounded} {when.get('op')} {when.get('value')}",
+                   subject)
 
 
 def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result], set]:
@@ -405,14 +447,22 @@ def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result]
             if proc is not None and not _in_scope(proc, entry):
                 continue
             for s in recorded:
-                callee = s.get("callee") or ""
-                paths = s.get("args_path") or []
-                if op == "free":
-                    if callee not in releasers or not paths or not _path_endswith(paths[0], subject):
+                if op == "read":
+                    if s.get("kind") != "read" or not _path_endswith(s.get("array_path") or "", subject):
+                        continue
+                    what = f"{s.get('array_path')}[{_index_text(s)}]"
+                elif op == "free":
+                    callee = s.get("callee") or ""
+                    paths = s.get("args_path") or []
+                    if s.get("kind") != "call" or callee not in releasers \
+                            or not paths or not _path_endswith(paths[0], subject):
                         continue
                     what = f"free({paths[0]})"
                 else:                        # operation == "call"
-                    if not any(fnmatchcase(callee, g) or callee.rsplit(".", 1)[-1] == g for g in globs):
+                    callee = s.get("callee") or ""
+                    paths = s.get("args_path") or []
+                    if s.get("kind") != "call" \
+                            or not any(fnmatchcase(callee, g) or callee.rsplit(".", 1)[-1] == g for g in globs):
                         continue
                     what = f"{callee}({paths[0] if paths else ''})"
                 met.add(entry["id"])
@@ -468,12 +518,15 @@ def describe(r: Result) -> str:
     e = r.entry
     if e["kind"] == "requires":
         when = e.get("when") or {}
-        what = f"free({e.get('subject')})" if e.get("operation") == "free" \
-            else f"{', '.join(e.get('call') or [])}(...)"
+        op = e.get("operation")
+        what = {"free": f"free({e.get('subject')})",
+                "read": f"{e.get('subject')}[index]"}.get(op, f"{', '.join(e.get('call') or [])}(...)")
+        sym = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "==", "ne": "!="}.get(str(when.get("op")), when.get("op"))
         if "holds" in when:
             cond = f"{when.get('holds')}(...) was checked"
+        elif "bound" in when:
+            cond = f"index {sym} {when.get('bound')}"
         else:
-            sym = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "==", "ne": "!="}.get(str(when.get("op")), when.get("op"))
             cond = f"{when.get('var')} {sym} {when.get('value')}"
         rule = f"{what} only when {cond}"
     elif e["kind"] == "bound":

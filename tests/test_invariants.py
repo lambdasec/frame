@@ -373,6 +373,53 @@ def test_c_requires_call_validation(tmp_path):
         PackSet.build([_pack(tmp_path, "c", bad3)], builtin=False)
 
 
+INIT_RANGE_RULE = """[[invariant]]
+id = "data-read-within-length"
+kind = "requires"
+operation = "read"
+subject = "data"
+when = { op = "lt", bound = "length" }
+cwe = "CWE-908"
+description = "data[i] is initialized only for i < length"
+"""
+
+_ARR_STRUCT = "struct S { int length; int data[64]; };\n"
+
+
+def test_c_requires_read_flags_an_unbounded_index(tmp_path):
+    src = _ARR_STRUCT + "int get(struct S *s, int i){ return s->data[i]; }\n"
+    found, _ = _scan(tmp_path, "unsafe.c", src, _pack(tmp_path, "c", INIT_RANGE_RULE))
+    assert len(found) == 1
+    assert found[0].cwe_id == "CWE-908"
+    assert found[0].sink_type == "invariant:data-read-within-length"
+
+
+def test_c_requires_read_is_silent_under_a_length_bound(tmp_path):
+    src = _ARR_STRUCT + "int get(struct S *s, int i){ if (i >= 0 && i < s->length) { return s->data[i]; } return -1; }\n"
+    found, _ = _scan(tmp_path, "safe.c", src, _pack(tmp_path, "c", INIT_RANGE_RULE))
+    assert found == []
+
+
+def test_c_requires_read_ignores_a_different_array(tmp_path):
+    src = ("struct S { int length; int other[64]; };\n"
+           "int get(struct S *s, int i){ return s->other[i]; }\n")
+    found, _ = _scan(tmp_path, "x.c", src, _pack(tmp_path, "c", INIT_RANGE_RULE))
+    assert found == []
+
+
+def test_c_requires_read_validation(tmp_path):
+    # a `bound` condition is read-only.
+    bad = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'
+           'subject = "p"\nwhen = { op = "lt", bound = "length" }\n')
+    with pytest.raises(PackError, match="`bound` condition is for operation"):
+        PackSet.build([_pack(tmp_path, "c", bad)], builtin=False)
+    # bound must be a field name.
+    bad2 = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "read"\n'
+            'subject = "data"\nwhen = { op = "lt", bound = "a.b" }\n')
+    with pytest.raises(PackError, match="bound must be a sibling field"):
+        PackSet.build([_pack(tmp_path, "c", bad2)], builtin=False)
+
+
 def test_requires_rejected_in_an_oo_pack(tmp_path):
     body = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'
             'subject = "p"\nwhen = { var = "n", op = "lt", value = 0 }\n')

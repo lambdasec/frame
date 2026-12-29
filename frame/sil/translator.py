@@ -6266,35 +6266,62 @@ class SILTranslator:
             return True
 
     def _note_c_invariant_site(self, proc_name: str, instr, state: SymbolicState) -> None:
-        """Record a C/C++ call site a data invariant may be checked against: the path
-        condition in force (a specific path's `feasibility_constraints`, deduped), the
-        callee name, and each argument's lvalue path and base. Per call, so a guard and
-        the call it guards sharing a line stay distinct. Never raises into the walk."""
-        from frame.sil.instructions import Call
+        """Record a C/C++ site a data invariant may be checked against, with the path
+        condition in force (a specific path's `feasibility_constraints`, deduped). Two
+        kinds: a `call` site (callee name and each argument's lvalue path/base, so a
+        `free` or an accessor can be matched) and a `read` site (an array-element read
+        `arr[i]`, with the array path/base and the index). Per instruction, so a guard
+        and the operation it guards sharing a line stay distinct. Never raises."""
+        from frame.sil.instructions import Call, Store
         try:
-            if not isinstance(instr, Call):
-                return
-            callee = str(getattr(instr, "func", "") or "")
-            callee = callee.strip().strip("'\"")
-            if callee.startswith("ExpConst("):      # `ExpConst('free')` -> free
-                callee = callee[len("ExpConst("):-1].strip().strip("'\"")
-            if not callee:
-                return
-            args_path, args_base = [], []
-            for a, _ in (getattr(instr, "args", None) or []):
-                args_path.append(self._lvalue_field_path(a))
-                args_base.append(self._lvalue_base(a))
             line = getattr(getattr(instr, "loc", None), "line", 0) or 0
             if not line:
                 return
             pc = list(state.feasibility_constraints)
             sites = self._c_invariant_sites.setdefault(proc_name, [])
-            key = (line, callee, tuple(args_path), tuple(id(f) for f in pc))
-            if any(s.get("_key") == key for s in sites):
-                return
-            if len(sites) < 200:
-                sites.append({"_key": key, "line": line, "callee": callee,
-                              "args_path": args_path, "args_base": args_base, "pc": pc})
+
+            def record(site: Dict[str, Any], key) -> None:
+                if any(s.get("_key") == key for s in sites):
+                    return
+                if len(sites) < 200:
+                    site["_key"] = key
+                    sites.append(site)
+
+            if isinstance(instr, Call):
+                callee = str(getattr(instr, "func", "") or "").strip().strip("'\"")
+                if callee.startswith("ExpConst("):      # `ExpConst('free')` -> free
+                    callee = callee[len("ExpConst("):-1].strip().strip("'\"")
+                if callee:
+                    args_path, args_base = [], []
+                    for a, _ in (getattr(instr, "args", None) or []):
+                        args_path.append(self._lvalue_field_path(a))
+                        args_base.append(self._lvalue_base(a))
+                    record({"kind": "call", "line": line, "callee": callee,
+                            "args_path": args_path, "args_base": args_base, "pc": pc},
+                           (line, "call", callee, tuple(args_path), tuple(id(f) for f in pc)))
+
+            # Array-element reads, anywhere in the instruction's expressions. A Store's
+            # address is the write target (an initialisation), not a read: skip it.
+            skip = instr.addr if isinstance(instr, Store) else None
+            seen: set = set()
+            for exp in self._iter_instr_exps(instr):
+                if exp is skip:
+                    continue
+                for sub in self._walk_exp(exp):
+                    if not isinstance(sub, ExpIndex) or id(sub) in seen:
+                        continue
+                    seen.add(id(sub))
+                    arr = self._lvalue_field_path(sub.base)
+                    if not arr:
+                        continue
+                    idx = self._cast_strip(sub.index)
+                    ivar = str(idx.var) if isinstance(idx, ExpVar) else None
+                    iconst = idx.value if isinstance(idx, ExpConst) and isinstance(getattr(idx, "value", None), int) \
+                        and not isinstance(idx.value, bool) else None
+                    record({"kind": "read", "line": line, "array_path": arr,
+                            "array_base": self._lvalue_base(sub.base),
+                            "index_var": ivar, "index_const": iconst, "pc": pc},
+                           (line, "read", arr, ivar, iconst, tuple(id(f) for f in pc)))
         except Exception:
             pass
 

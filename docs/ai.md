@@ -203,6 +203,20 @@ cwe = "CWE-843"
 
 The engine reports a call to one of the `call` callees that the path does not reach past a truthy `holds(...)` check on the same value: unlike a comparison, a missing type check is itself the flaw, so a call with no such check on the path is refuted.
 
+The operation can also be an element read, with the condition a bound on the index against a sibling field (initialized-range):
+
+```toml
+[[invariant]]
+id = "data-read-within-length"
+kind = "requires"
+operation = "read"
+subject = "data"                             # the array field
+when = { op = "lt", bound = "length" }       # the index must be < the sibling `length`
+cwe = "CWE-908"
+```
+
+The engine records each `arr[i]` read of the `subject` array and asks whether the path proves `i < length` (grounded to the same object as the array). A read a bound guards is silent; a read of a non-constant index the path does not bound is refuted; a constant index with the bound absent from the path is undecided.
+
 ## Proof-carrying findings (`--confirm-proofs`)
 
 When the symbolic engine proves a finding reachable it also computes the concrete inputs that reach it. `frame scan --confirm-proofs` turns those inputs into a test, runs it, and raises the finding to the `exploit-confirmed` evidence level only when the fault is actually observed. A finding with a reproduced test is a true positive by construction. This step runs compiled code, so it is opt-in; it uses no model and no network, and never contacts a live target.
