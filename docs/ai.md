@@ -231,6 +231,8 @@ cwe = "CWE-416"
 
 This one is tracked path-sensitively during the walk (not over recorded sites): an establish call records a holder to referent edge, a free call marks every holder of that referent dangling with the path facts, and a read of a dangling holder on a jointly-satisfiable path is the finding. A holder used before the free, or on a branch mutually exclusive with it, is silent.
 
+These rules do not have to be written by hand. `frame learn-invariants DIR` reads the free sites across a codebase and proposes a tag rule for each field whose frees a strong majority guard the same way, writing a reviewable pack. The rule is learned from the majority, never the one buggy site that motivates it: a candidate is kept only when enough frees exist, a threshold fraction follow the guard, and at least one does not, so the frees that break the kept rule are exactly what a scan with it flags. It is the engine finding the shape of a bug from the code's own conventions; the pack is yours to review before you trust it.
+
 ## Proof-carrying findings (`--confirm-proofs`)
 
 When the symbolic engine proves a finding reachable it also computes the concrete inputs that reach it. `frame scan --confirm-proofs` turns those inputs into a test, runs it, and raises the finding to the `exploit-confirmed` evidence level only when the fault is actually observed. A finding with a reproduced test is a true positive by construction. This step runs compiled code, so it is opt-in; it uses no model and no network, and never contacts a live target.

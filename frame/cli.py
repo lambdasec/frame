@@ -21,7 +21,7 @@ import sys
 import json
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 # Import version from main package (single source of truth)
 from frame import __version__
@@ -63,6 +63,28 @@ def create_parser() -> argparse.ArgumentParser:
                             help="Skip reading source files (no framework or AI detection)")
     inv_parser.add_argument("--file-limit", type=int, default=5000,
                             help="Most source files read for frameworks and AI imports (default: 5000)")
+
+    # === LEARN-INVARIANTS command ===
+    learn_parser = subparsers.add_parser(
+        "learn-invariants",
+        help="Propose C/C++ data invariants (`requires` rules) from a codebase's own evidence",
+        description="Read the free sites across C/C++ files and propose a `requires` invariant "
+                    "for each field whose frees a strong majority guard the same way. The rule is "
+                    "learned from the majority, never the one buggy site, so the frees that break it "
+                    "are exactly what the engine flags once the rule is applied. Writes a reviewable "
+                    "pack; it never changes a scan on its own."
+    )
+    learn_parser.add_argument("target", nargs="?", default=".", help="Directory to read (default: .)")
+    learn_parser.add_argument("-o", "--save", metavar="PATH",
+                              help="Write the proposed rules as a pack TOML (else print them)")
+    learn_parser.add_argument("--threshold", type=float, default=0.6,
+                              help="Least fraction of a field's frees that must follow a rule to keep it (default: 0.6)")
+    learn_parser.add_argument("--min-sites", type=int, default=3,
+                              help="Least number of frees of a field before a rule is proposed (default: 3)")
+    learn_parser.add_argument("--file-limit", type=int, default=5000,
+                              help="Most C/C++ files read (default: 5000)")
+    learn_parser.add_argument("-f", "--format", default="text", choices=["text", "json"],
+                              help="Output format when not writing a pack (default: text)")
 
     # === IAC command ===
     iac_parser = subparsers.add_parser(
@@ -766,6 +788,93 @@ def cmd_iac(args) -> int:
     else:
         print(out, end="")
     return 1 if fails(run, args.fail_on or config.fail_on or "high") else 0
+
+
+def cmd_learn_invariants(args) -> int:
+    """Propose C/C++ `requires` data invariants from a codebase's own evidence."""
+    import os
+    import types
+    from frame.sil.scanner import FrameScanner, language_for_file
+    from frame.sil.translator import SILTranslator
+    from frame.sil import invariant_mine
+
+    root = os.path.abspath(args.target)
+    if not os.path.exists(root):
+        print(f"Error: {args.target} not found", file=sys.stderr)
+        return 2
+    skip_dirs = {"node_modules", "build", "dist", ".git", "vendor", "third_party"}
+    files: List[str] = []
+    if os.path.isfile(root):
+        files = [root]
+    else:
+        for dirpath, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in skip_dirs]
+            for n in sorted(names):
+                p = os.path.join(dirpath, n)
+                if language_for_file(p) in ("c", "cpp"):
+                    files.append(p)
+            if len(files) >= args.file_limit:
+                files = files[:args.file_limit]
+                break
+
+    by_lang: Dict[str, Dict[str, Any]] = {"c": {}, "cpp": {}}
+    scanned = 0
+    for p in files:
+        lang = language_for_file(p)
+        try:
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                src = fh.read()
+            prog = FrameScanner(language=lang)._get_frontend(lang).translate(src, p)
+            tr = SILTranslator(prog)
+            tr.record_c_invariant_facts = True
+            tr.translate_program()
+            rel = os.path.relpath(p, root if os.path.isdir(root) else os.path.dirname(root))
+            for proc, ss in (getattr(prog, "c_invariant_sites", None) or {}).items():
+                by_lang[lang][f"{rel}:{proc}"] = ss
+            scanned += 1
+        except Exception:
+            continue
+
+    proposals: Dict[str, List[Dict[str, Any]]] = {}
+    for lang, merged in by_lang.items():
+        if not merged:
+            continue
+        cands = invariant_mine.mine(types.SimpleNamespace(c_invariant_sites=merged),
+                                    threshold=args.threshold, min_sites=args.min_sites)
+        if cands:
+            proposals[lang] = cands
+
+    total = sum(len(v) for v in proposals.values())
+    if args.format == "json" and not args.save:
+        print(json.dumps({"scanned": scanned, "proposals": proposals}, indent=2, default=str))
+        return 0
+    if not total:
+        print(f"Read {scanned} C/C++ file(s); no invariant has enough supporting evidence to propose.")
+        return 0
+
+    if args.save:
+        written = []
+        for lang, cands in proposals.items():
+            path = args.save if len(proposals) == 1 else f"{args.save}.{lang}.toml"
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(invariant_mine.to_pack_toml(lang, cands))
+            written.append(path)
+        print(f"Read {scanned} C/C++ file(s). Wrote {total} proposed invariant(s) to "
+              f"{', '.join(written)}. Review before using: each is a rule the majority of "
+              f"sites already follow; the minority are what a scan with it would flag.")
+        return 0
+
+    print(f"Read {scanned} C/C++ file(s). {total} proposed invariant(s) "
+          f"(review before using -- the minority of sites are what a scan would flag):\n")
+    for lang, cands in proposals.items():
+        for c in cands:
+            ev = c.get("_evidence") or {}
+            w = c["when"]
+            print(f"  [{lang}] {c['id']}")
+            print(f"      free({c['subject']}) only when {w['var']} {w['op']} {w['value']} "
+                  f"({ev.get('followers')}/{ev.get('followers', 0) + ev.get('violations', 0)} frees follow; "
+                  f"{ev.get('violations')} would be flagged)")
+    return 0
 
 
 def cmd_inventory(args) -> int:
@@ -2389,6 +2498,7 @@ def main(argv: List[str] = None) -> int:
     # Dispatch to command handler
     commands = {
         "scan": cmd_scan,
+        "learn-invariants": cmd_learn_invariants,
         "inventory": cmd_inventory,
         "iac": cmd_iac,
         "history": cmd_history,

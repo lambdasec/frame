@@ -692,6 +692,10 @@ $ frame query . check --name admin --line 22 --kind guarded_by --pattern is_admi
 
 Languages, framework packs, manifests and lockfiles, IaC, containers, LLM SDKs and MCP servers, without analysing anything. Dependency files are the ones `frame deps` reads, under the same ecosystem names (OSV's: `PyPI`, `npm`, `Maven`...), each with `read: true`; a declaration `frame deps` does not read on its own (`setup.py`, `Pipfile`, `go.sum`) is listed with `read: false`. Each MCP tool is listed with its capabilities: the kinds of sink its handler and the file's functions it calls reach, whatever the arguments (`ai.mcp_tools` in JSON), so a tool that can run a shell or write files is visible before anyone reads its code: `-f text|json`, `--no-sources` (skip reading source files), `--file-limit N` (default 5000).
 
+### `frame learn-invariants [dir]`
+
+Propose C/C++ data invariants (`requires` rules, see [ai.md](ai.md#c--c-data-invariants-requires)) from a codebase's own evidence. For each field whose frees a strong majority guard the same way, it proposes the rule `free(field) only when <that guard>, required`; the rule is learned from the majority, never the one buggy site, so the frees that break it are exactly what the engine flags once the rule is applied. It writes a reviewable pack and never changes a scan on its own: `-o/--save PATH` (write the pack, else print), `--threshold F` (least fraction of a field's frees that must follow a rule to keep it, default 0.6), `--min-sites N` (least frees of a field before a rule is proposed, default 3), `--file-limit N` (default 5000), `-f text|json`.
+
 ### `frame packs list | check`
 
 `list` shows the packs a scan would load (`--language LANG`, `--project DIR`); `check PATH...` validates pack files.
