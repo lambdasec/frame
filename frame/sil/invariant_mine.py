@@ -505,3 +505,72 @@ def mine(program, *, threshold: float = 0.6, min_sites: int = 3) -> List[Dict[st
     return (_mine_tags(program, threshold, min_sites)
             + _mine_reads(program, threshold, min_sites)
             + _mine_type_checks(program, threshold, min_sites))
+
+
+def learn_from_tree(root: str, *, language: Optional[str] = None, file_limit: int = 5000,
+                    threshold: float = 0.6, min_sites: int = 3, proposer=None
+                    ) -> Tuple[int, Dict[str, List[Dict[str, Any]]]]:
+    """Walk a C/C++ tree, record each file's invariant sites, and mine the candidate
+    `requires` invariants its own evidence supports, per language. Returns
+    ``(files_read, {language: [candidate, ...]})``. Shared by ``frame learn-invariants``
+    and the change check, so both learn a codebase's conventions the same way. A
+    ``proposer`` (from :func:`llm_proposer`) adds model proposals, each held to the same
+    majority guard."""
+    import os
+    import types
+    from frame.sil.scanner import FrameScanner, language_for_file
+    from frame.sil.translator import SILTranslator
+
+    skip_dirs = {"node_modules", "build", "dist", ".git", "vendor", "third_party"}
+    files: List[str] = []
+    if os.path.isfile(root):
+        files = [root]
+    else:
+        for dirpath, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in skip_dirs]
+            for n in sorted(names):
+                p = os.path.join(dirpath, n)
+                if language_for_file(p) in ("c", "cpp"):
+                    files.append(p)
+            if len(files) >= file_limit:
+                files = files[:file_limit]
+                break
+
+    by_lang: Dict[str, Dict[str, Any]] = {"c": {}, "cpp": {}}
+    macros_by_lang: Dict[str, set] = {"c": set(), "cpp": set()}
+    scanned = 0
+    base = root if os.path.isdir(root) else os.path.dirname(root)
+    for p in files:
+        lang = language_for_file(p)
+        try:
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                src = fh.read()
+            prog = FrameScanner(language=lang)._get_frontend(lang).translate(src, p)
+            tr = SILTranslator(prog)
+            tr.record_c_invariant_facts = True
+            tr.translate_program()
+            rel = os.path.relpath(p, base)
+            for proc, ss in (getattr(prog, "c_invariant_sites", None) or {}).items():
+                by_lang[lang][f"{rel}:{proc}"] = ss
+            macros_by_lang[lang] |= set(getattr(prog, "function_macros", None) or set())
+            scanned += 1
+        except Exception:
+            continue
+
+    proposals: Dict[str, List[Dict[str, Any]]] = {}
+    for lang, merged in by_lang.items():
+        if language and lang != language:
+            continue
+        if not merged:
+            continue
+        prog = types.SimpleNamespace(c_invariant_sites=merged,
+                                     function_macros=macros_by_lang[lang])
+        cands = mine(prog, threshold=threshold, min_sites=min_sites)
+        if proposer is not None:
+            have = {c["id"] for c in cands}
+            for c in propose(prog, proposer, threshold=threshold, min_sites=min_sites):
+                if c["id"] not in have:
+                    cands.append(c)
+        if cands:
+            proposals[lang] = cands
+    return scanned, proposals

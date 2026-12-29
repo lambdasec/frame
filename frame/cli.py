@@ -97,6 +97,44 @@ def create_parser() -> argparse.ArgumentParser:
     learn_parser.add_argument("--no-config", action="store_true",
                               help="Ignore any .frame.toml / [tool.frame] configuration")
 
+    # === CHANGE-CHECK command ===
+    change_parser = subparsers.add_parser(
+        "check-change",
+        help="Learn C/C++ data invariants from a change's BEFORE state and report only the "
+             "violations the change newly introduces",
+        description="Learn the `requires` invariants a codebase's own evidence supports from "
+                    "the state before a change, scan both states with them, and report a "
+                    "finding on the after state only when no matching finding existed before. "
+                    "A site that already broke a rule (an internal helper that has always "
+                    "indexed without a local bound check) is in both scans and drops out; a "
+                    "guard the change removes has no match before it and is reported. Give two "
+                    "trees with --before/--after, or a git repository with --base (and "
+                    "optionally --head, defaulting to the working tree). No rule is written to "
+                    "the project and no ordinary scan is changed."
+    )
+    change_parser.add_argument("target", nargs="?", default=".",
+                               help="Git repository to check (default: .); ignored when "
+                                    "--before/--after are given")
+    change_parser.add_argument("--base", metavar="REF",
+                               help="Git ref for the BEFORE state (the change's starting point)")
+    change_parser.add_argument("--head", metavar="REF",
+                               help="Git ref for the AFTER state (default: the working tree)")
+    change_parser.add_argument("--before", metavar="DIR",
+                               help="BEFORE tree as a directory (instead of a git ref)")
+    change_parser.add_argument("--after", metavar="DIR",
+                               help="AFTER tree as a directory (instead of a git ref)")
+    change_parser.add_argument("-l", "--language", default="c", choices=["c", "cpp"],
+                               help="Language to learn and check (default: c)")
+    change_parser.add_argument("--threshold", type=float, default=0.6,
+                               help="Least fraction of a field's sites that must follow a rule "
+                                    "to learn it (default: 0.6)")
+    change_parser.add_argument("--min-sites", type=int, default=3,
+                               help="Least number of sites before a rule is learned (default: 3)")
+    change_parser.add_argument("--no-builtin-packs", action="store_true",
+                               help="Do not apply the built-in packs while scanning")
+    change_parser.add_argument("-f", "--format", default="text", choices=["text", "json"],
+                               help="Output format (default: text)")
+
     # === IAC command ===
     iac_parser = subparsers.add_parser(
         "iac",
@@ -801,52 +839,78 @@ def cmd_iac(args) -> int:
     return 1 if fails(run, args.fail_on or config.fail_on or "high") else 0
 
 
+def cmd_check_change(args) -> int:
+    """Report the data-invariant violations a change newly introduces."""
+    import os
+    from frame.sil import change_check
+
+    try:
+        if args.before or args.after:
+            if not (args.before and args.after):
+                print("Error: --before and --after must be given together", file=sys.stderr)
+                return 2
+            for d in (args.before, args.after):
+                if not os.path.isdir(d):
+                    print(f"Error: {d} is not a directory", file=sys.stderr)
+                    return 2
+            cc = change_check.run(args.before, args.after, language=args.language,
+                                  min_sites=args.min_sites, threshold=args.threshold,
+                                  use_builtin_packs=not args.no_builtin_packs)
+        else:
+            if not args.base:
+                print("Error: give --base REF (and optionally --head), or --before/--after DIR",
+                      file=sys.stderr)
+                return 2
+            cc = change_check.run_git(os.path.abspath(args.target), args.base, args.head,
+                                      language=args.language, min_sites=args.min_sites,
+                                      threshold=args.threshold,
+                                      use_builtin_packs=not args.no_builtin_packs)
+    except change_check.GitError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 2
+
+    if args.format == "json":
+        print(json.dumps({
+            "language": cc.language,
+            "learned": cc.learned,
+            "rules": cc.rules,
+            "scanned_before": cc.scanned_before,
+            "before_findings": cc.before_findings,
+            "after_findings": cc.after_findings,
+            "fixed": cc.fixed,
+            "new_findings": [v.to_dict() for v in cc.new_findings],
+        }, indent=2, default=str))
+        return 1 if cc.new_findings else 0
+
+    if not cc.learned:
+        print(f"Read {cc.scanned_before} C/C++ file(s) in the before state; no invariant has "
+              f"enough supporting evidence to learn, so the change check has nothing to apply.")
+        return 0
+    print(f"Learned {cc.learned} invariant(s) from the before state "
+          f"({cc.scanned_before} file(s) read).")
+    if cc.fixed:
+        print(f"{cc.fixed} invariant finding(s) present before the change are gone after it "
+              f"(a guard the change added).")
+    if not cc.new_findings:
+        print("No new invariant violation is introduced by the change.")
+        return 0
+    print(f"\n{len(cc.new_findings)} violation(s) the change newly introduces:\n")
+    for v in cc.new_findings:
+        print(f"  {v.location}:{v.line}  {v.cwe_id}  {v.sink_type}")
+        if v.description:
+            print(f"      {v.description}")
+    return 1
+
+
 def cmd_learn_invariants(args) -> int:
     """Propose C/C++ `requires` data invariants from a codebase's own evidence."""
     import os
-    import types
-    from frame.sil.scanner import FrameScanner, language_for_file
-    from frame.sil.translator import SILTranslator
     from frame.sil import invariant_mine
 
     root = os.path.abspath(args.target)
     if not os.path.exists(root):
         print(f"Error: {args.target} not found", file=sys.stderr)
         return 2
-    skip_dirs = {"node_modules", "build", "dist", ".git", "vendor", "third_party"}
-    files: List[str] = []
-    if os.path.isfile(root):
-        files = [root]
-    else:
-        for dirpath, dirs, names in os.walk(root):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in skip_dirs]
-            for n in sorted(names):
-                p = os.path.join(dirpath, n)
-                if language_for_file(p) in ("c", "cpp"):
-                    files.append(p)
-            if len(files) >= args.file_limit:
-                files = files[:args.file_limit]
-                break
-
-    by_lang: Dict[str, Dict[str, Any]] = {"c": {}, "cpp": {}}
-    macros_by_lang: Dict[str, set] = {"c": set(), "cpp": set()}
-    scanned = 0
-    for p in files:
-        lang = language_for_file(p)
-        try:
-            with open(p, encoding="utf-8", errors="replace") as fh:
-                src = fh.read()
-            prog = FrameScanner(language=lang)._get_frontend(lang).translate(src, p)
-            tr = SILTranslator(prog)
-            tr.record_c_invariant_facts = True
-            tr.translate_program()
-            rel = os.path.relpath(p, root if os.path.isdir(root) else os.path.dirname(root))
-            for proc, ss in (getattr(prog, "c_invariant_sites", None) or {}).items():
-                by_lang[lang][f"{rel}:{proc}"] = ss
-            macros_by_lang[lang] |= set(getattr(prog, "function_macros", None) or set())
-            scanned += 1
-        except Exception:
-            continue
 
     proposer = None
     if args.llm:
@@ -858,21 +922,9 @@ def cmd_learn_invariants(args) -> int:
             return 2
         proposer = invariant_mine.llm_proposer(LLMClient(cfg))
 
-    proposals: Dict[str, List[Dict[str, Any]]] = {}
-    for lang, merged in by_lang.items():
-        if not merged:
-            continue
-        prog = types.SimpleNamespace(c_invariant_sites=merged,
-                                     function_macros=macros_by_lang[lang])
-        cands = invariant_mine.mine(prog, threshold=args.threshold, min_sites=args.min_sites)
-        if proposer is not None:
-            have = {c["id"] for c in cands}
-            for c in invariant_mine.propose(prog, proposer, threshold=args.threshold,
-                                            min_sites=args.min_sites):
-                if c["id"] not in have:
-                    cands.append(c)
-        if cands:
-            proposals[lang] = cands
+    scanned, proposals = invariant_mine.learn_from_tree(
+        root, file_limit=args.file_limit, threshold=args.threshold,
+        min_sites=args.min_sites, proposer=proposer)
 
     total = sum(len(v) for v in proposals.values())
     if args.format == "json" and not args.save:
@@ -2536,6 +2588,7 @@ def main(argv: List[str] = None) -> int:
     commands = {
         "scan": cmd_scan,
         "learn-invariants": cmd_learn_invariants,
+        "check-change": cmd_check_change,
         "inventory": cmd_inventory,
         "iac": cmd_iac,
         "history": cmd_history,

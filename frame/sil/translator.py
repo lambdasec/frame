@@ -8973,7 +8973,7 @@ class SILTranslator:
         if not m:
             return None
         inner = m.group("inner").strip()
-        tok = re.split(r"->|\.|\[|\(|,|\s", inner, 1)[0].strip()
+        tok = re.split(r"->|\.|\[|\(|,|\s", inner, maxsplit=1)[0].strip()
         return tok or None
 
     def _call_arg_bases(self, instr: Instr) -> Set[str]:
