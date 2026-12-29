@@ -1448,6 +1448,16 @@ class FrameScanner:
                 if self.verbose:
                     print(f"[Scanner] After LLM detect: {len(result.vulnerabilities)} vulnerabilities")
 
+            # Step 7b (optional): reproduce any remaining suspected C memory finding --
+            # structural or LLM-detected, with no solver witness -- by driving a seeded
+            # agent to write a program that makes AddressSanitizer / UndefinedBehavior-
+            # Sanitizer report the fault. Runs AFTER detect (so model findings are
+            # included) and BEFORE triage (so a reproduced finding is ground truth that
+            # triage must not drop). The sanitizer is the sole oracle (frame/sil/
+            # proof_reproduce.py).
+            if self.reproduce_proofs:
+                self._reproduce_suspected(result, source_code, filename, program)
+
             # Step 8 (optional): neuro-symbolic LLM triage -- drops confident false
             # positives from ALL findings (symbolic + detection), raising precision.
             if self.llm_triage:
@@ -1504,9 +1514,13 @@ class FrameScanner:
             return vulns
         if self._llm_client is None:
             self._llm_client = LLMTriageClient(config)
+        # A sanitizer-reproduced finding is ground truth (a fault was observed at
+        # runtime); the model never overrides it. Triage only the rest.
+        confirmed = [v for v in vulns if v.evidence == "exploit-confirmed"]
+        to_triage = [v for v in vulns if v.evidence != "exploit-confirmed"]
         kept, self._llm_client = triage_vulnerabilities(
-            vulns, source_code, self.language, filename, config, self._llm_client)
-        return kept
+            to_triage, source_code, self.language, filename, config, self._llm_client)
+        return confirmed + kept
 
     def _apply_llm_detect(self, vulns, source_code: str, filename: str, program=None):
         """LLM detection pass: add findings the symbolic layer missed, on
@@ -2211,11 +2225,14 @@ class FrameScanner:
             elif self.reproduce_proofs:
                 self._reproduce_proof(vuln, source_code, filename)
 
-    def _reproduce_proof(self, vuln: "Vulnerability", source_code: str, filename: str) -> None:
+    def _reproduce_proof(self, vuln: "Vulnerability", source_code: str, filename: str,
+                         must_call: Optional[str] = None) -> None:
         """Non-constructible finding: drive a seeded agent to write a reproduction
         program (frame/sil/proof_reproduce.py). On an observed sanitizer fault the
         finding is raised to `exploit-confirmed` and its test recorded/written. Uses
-        the [llm] endpoint; any failure leaves the finding untouched."""
+        the [llm] endpoint; any failure leaves the finding untouched. `must_call` (the
+        finding's own function) makes the agent drive it rather than replicate the fault
+        in `main`; when None it is derived from the finding's procedure."""
         proof = vuln.proof or {}
         if self._llm_config is None:
             try:
@@ -2228,7 +2245,10 @@ class FrameScanner:
             return
         try:
             from frame.sil.proof_reproduce import reproduce_c_finding
-            rep = reproduce_c_finding(source_code, proof, self._llm_config)
+            if must_call is None:
+                proc = vuln.procedure or ""
+                must_call = proc if proc.isidentifier() and proc not in ("main", "<module>") else None
+            rep = reproduce_c_finding(source_code, proof, self._llm_config, must_call=must_call)
         except Exception as exc:                           # never let reproduction break a scan
             proof["run"] = {"status": "error", "detail": str(exc)}
             return
@@ -2248,6 +2268,52 @@ class FrameScanner:
                 proof["test_path"] = str(path)
             except OSError as exc:
                 proof["run"]["detail"] = f"reproduced; could not write test: {exc}"
+
+    @staticmethod
+    def _enclosing_function(program, line: Optional[int]) -> Optional[str]:
+        """The project function whose lowered instructions cover `line`, resolved from the
+        IR (not by parsing text). Used as the `must_call` anti-forgery guard so a witness-
+        less reproduction must drive the finding's own function."""
+        if program is None or not isinstance(line, int):
+            return None
+        for name, proc in getattr(program, "procedures", {}).items():
+            if not name.isidentifier() or name in ("main", "<module>"):
+                continue
+            try:
+                if any(getattr(i, "line", None) == line for i in proc.get_all_instrs()):
+                    return name
+            except Exception:
+                continue
+        return None
+
+    def _reproduce_suspected(self, result: "ScanResult", source_code: str,
+                             filename: str, program=None) -> None:
+        """Attempt a sanitizer reproduction of every suspected C memory finding that the
+        solver-proof pass did not already handle -- structural tier-2 findings and LLM-
+        detected ones, which carry no witness. A finding whose CWE a sanitizer can observe
+        is driven by a seeded agent; an observed fault raises it to `exploit-confirmed`
+        and attaches a proof recording the run. Never lowers a finding, never runs code
+        the solver-proof pass already ran, and fails safe on any error."""
+        if self.language not in ("c", "cpp", "c++"):
+            return
+        from frame.sil.proof_reproduce import SANITIZER_OBSERVABLE_CWES, finding_proof_spec
+        lines = source_code.splitlines()
+        for vuln in result.vulnerabilities:
+            if vuln.evidence == "exploit-confirmed":
+                continue                                   # already confirmed (step 6b)
+            if vuln.proof and (vuln.proof.get("run") or {}).get("status"):
+                continue                                   # the solver-proof pass tried this one
+            cwe = getattr(vuln, "cwe_id", None)
+            if not cwe or cwe not in SANITIZER_OBSERVABLE_CWES:
+                continue
+            sink_line = ""
+            if isinstance(vuln.line, int) and 1 <= vuln.line <= len(lines):
+                sink_line = lines[vuln.line - 1].strip()
+            spec = finding_proof_spec(cwe, vuln.procedure, vuln.line,
+                                      vuln.description or vuln.type, sink_line)
+            vuln.proof = spec
+            self._reproduce_proof(vuln, source_code, filename,
+                                  must_call=self._enclosing_function(program, vuln.line))
 
     def _write_proof_test(self, vuln: "Vulnerability", source_code: str,
                           filename: str, c_integer_test) -> None:

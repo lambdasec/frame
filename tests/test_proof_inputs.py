@@ -416,3 +416,92 @@ def test_reproduce_must_call_guard_rejects_inlined_overflow():
     r = reproduce_c_finding(source, proof, config=None,
                             client=_StubClient(inline), max_steps=3, must_call="scale")
     assert r.reproduced is False
+
+
+# --- Ask #1: reproduce ANY suspected C memory finding (no solver witness), sanitizer the
+# sole oracle, after detect and before triage. ---
+
+def test_witnessless_finding_reproduces_under_the_sanitizer():
+    # A structural buffer-overflow finding carries no solver witness; the agent must FIND
+    # an input that makes ASan fault, driving the finding's own function.
+    _need_cc()
+    from frame.sil.proof_reproduce import reproduce_c_finding, finding_proof_spec
+    source = "void copy(char *in){ char buf[8]; strcpy(buf, in); }\n"
+    spec = finding_proof_spec("CWE-120", "copy", 1, "buffer overflow", "strcpy(buf, in);")
+    assert spec["witness"] == {} and spec["constructible"] is False
+    genuine = ("#include <string.h>\nvoid copy(char *in){ char buf[8]; strcpy(buf, in); }\n"
+               "int main(void){ copy(\"AAAAAAAAAAAAAAAAAAAA\"); return 0; }\n")
+    r = reproduce_c_finding(source, spec, config=None,
+                            client=_StubClient(genuine), max_steps=3, must_call="copy")
+    assert r.reproduced is True and r.test_source
+
+
+def test_sanitizer_observable_cwe_set_is_the_gate():
+    from frame.sil.proof_reproduce import SANITIZER_OBSERVABLE_CWES
+    assert "CWE-120" in SANITIZER_OBSERVABLE_CWES and "CWE-416" in SANITIZER_OBSERVABLE_CWES
+    assert "CWE-190" in SANITIZER_OBSERVABLE_CWES and "CWE-476" in SANITIZER_OBSERVABLE_CWES
+    assert "CWE-89" not in SANITIZER_OBSERVABLE_CWES    # SQLi: not a runtime sanitizer fault
+    assert "CWE-79" not in SANITIZER_OBSERVABLE_CWES    # XSS: ditto
+
+
+def test_reproduce_suspected_raises_evidence_and_skips_non_memory(monkeypatch):
+    # The scanner's step-7b pass: a witness-less C memory finding is driven to the agent and,
+    # on an observed fault, raised to exploit-confirmed with a proof; a non-memory finding
+    # (and an already-confirmed one) is left untouched. Stub the agent (no endpoint needed).
+    import pytest
+    pytest.importorskip("tree_sitter_c")
+    from frame.sil.scanner import FrameScanner, ScanResult, Vulnerability, Severity
+    from frame.sil.translator import VulnType
+    import frame.sil.proof_reproduce as pr
+    from frame.sil.proof_reproduce import ReproduceResult
+
+    seen = []
+
+    def fake(source, proof, config, client=None, **kw):
+        seen.append((proof.get("cwe"), kw.get("must_call")))
+        return ReproduceResult(True, test_source="int main(){return 0;}", detail="stub")
+    monkeypatch.setattr(pr, "reproduce_c_finding", fake)
+
+    s = FrameScanner(language="c", verify=False, reproduce_proofs=True)
+    s._llm_config = type("C", (), {"base_url": "http://x", "model": "m"})()
+    result = ScanResult(filename="t.c")
+    mem = Vulnerability(type=VulnType.BUFFER_OVERFLOW, severity=Severity.HIGH, location="t.c",
+                        line=1, column=0, description="overflow", procedure="copy",
+                        cwe_id="CWE-120", evidence="matched")
+    sqli = Vulnerability(type=VulnType.SQL_INJECTION, severity=Severity.HIGH, location="t.c",
+                         line=2, column=0, description="sqli", procedure="q",
+                         cwe_id="CWE-89", evidence="data-flow")
+    done = Vulnerability(type=VulnType.USE_AFTER_FREE, severity=Severity.HIGH, location="t.c",
+                         line=3, column=0, description="uaf", procedure="g",
+                         cwe_id="CWE-416", evidence="exploit-confirmed")
+    result.vulnerabilities = [mem, sqli, done]
+    s._reproduce_suspected(result, "void copy(char *in){ char buf[8]; strcpy(buf,in); }\n", "t.c")
+
+    assert [c for c, _ in seen] == ["CWE-120"]             # only the memory, un-confirmed one
+    assert mem.evidence == "exploit-confirmed"
+    assert mem.proof and mem.proof["family"] == "sanitizer-reproduction"
+    assert sqli.evidence == "data-flow" and done.evidence == "exploit-confirmed"
+
+
+def test_triage_never_drops_an_exploit_confirmed_finding(monkeypatch):
+    # A sanitizer-reproduced finding is ground truth; triage must not cull it even if the
+    # model would drop everything.
+    from frame.sil.scanner import FrameScanner, Vulnerability, Severity
+    from frame.sil.translator import VulnType
+    import frame.sil.llm_triage as lt
+
+    monkeypatch.setattr(lt, "triage_vulnerabilities",
+                        lambda vulns, *a, **k: ([], object()))   # drops all it is given
+    monkeypatch.setattr(lt.TriageConfig, "from_env",
+                        classmethod(lambda cls: type("C", (), {"base_url": "http://x", "model": "m"})()))
+    monkeypatch.setattr(lt, "LLMTriageClient", lambda cfg: object())
+
+    confirmed = Vulnerability(type=VulnType.BUFFER_OVERFLOW, severity=Severity.HIGH,
+                              location="t.c", line=1, column=0, description="x", procedure="copy",
+                              cwe_id="CWE-120", evidence="exploit-confirmed")
+    other = Vulnerability(type=VulnType.SQL_INJECTION, severity=Severity.HIGH, location="t.c",
+                          line=2, column=0, description="y", procedure="q",
+                          cwe_id="CWE-89", evidence="data-flow")
+    s = FrameScanner(language="c", verify=False, llm_triage=True)
+    kept = s._apply_llm_triage([confirmed, other], "src", "t.c")
+    assert confirmed in kept and other not in kept

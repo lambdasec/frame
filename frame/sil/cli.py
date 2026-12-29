@@ -124,10 +124,11 @@ def add_pack_args(scan_parser) -> None:
              "file) to DIR as a regression guard.")
     scan_parser.add_argument(
         "--reproduce-proofs", action="store_true",
-        help="Implies --confirm-proofs. For a C finding whose triggering value is not a bare parameter "
-             "(read from stdin/argv), drive a seeded agent to write a reproduction program that makes the "
-             "fault manifest under the sanitizers; a reproduced finding is raised to exploit-confirmed. "
-             "Uses the [llm] endpoint (runs a model, opt-in). See docs/ai.md.")
+        help="Implies --confirm-proofs. Drive a seeded agent to write a program that makes a suspected C "
+             "memory finding fault under the sanitizers -- for a solver finding whose value is not a bare "
+             "parameter (read from stdin/argv), and for any structural or LLM-detected C finding whose CWE "
+             "a sanitizer can observe. The sanitizer is the sole oracle; a reproduced finding is raised to "
+             "exploit-confirmed and survives triage. Uses the [llm] endpoint (runs a model, opt-in). See docs/ai.md.")
     scan_parser.add_argument(
         "--vex", choices=["openvex", "cyclonedx"],
         help="With --sca: also write a VEX document for the dependency findings to --vex-out (attacker data "

@@ -58,6 +58,32 @@ _STALL = ("Do not stop. Call `try_program` with your current best complete C pro
           "and iterate on the sanitizer output.")
 
 
+# CWEs a reproduction under AddressSanitizer + UndefinedBehaviorSanitizer can OBSERVE at
+# runtime (a spatial memory error, a lifetime error, or defined-but-undefined integer
+# arithmetic). This is a property of the two sanitizers, not of any benchmark: a finding
+# whose fault neither sanitizer instruments (a logic flaw, a leak, a tainted-data sink)
+# cannot be confirmed this way and is left to the other evidence tiers.
+SANITIZER_OBSERVABLE_CWES = frozenset({
+    "CWE-119", "CWE-120", "CWE-121", "CWE-122", "CWE-123", "CWE-124", "CWE-125",
+    "CWE-126", "CWE-127", "CWE-787", "CWE-788",          # spatial (ASan)
+    "CWE-416", "CWE-415", "CWE-590", "CWE-761",          # lifetime (ASan)
+    "CWE-476",                                            # null deref (ASan SEGV report)
+    "CWE-190", "CWE-191", "CWE-194", "CWE-195", "CWE-196", "CWE-197",  # integer (UBSan)
+    "CWE-369", "CWE-468",                                 # div-by-zero, bad pointer arith (UBSan)
+})
+
+
+def finding_proof_spec(cwe: Optional[str], procedure: str, line: Optional[int],
+                       trigger: str, sink_line: str = "") -> Dict[str, Any]:
+    """A proof-shaped seed for a finding that carries no solver witness (a structural or
+    model-detected finding). `reproduce_c_finding` reads the same keys either way; the
+    empty `witness` tells the agent to search for a triggering input, with the sanitizer
+    as the sole oracle."""
+    return {"cwe": cwe or "", "trigger": trigger or "", "witness": {},
+            "line": line, "sink_line": sink_line, "family": "sanitizer-reproduction",
+            "constructible": False}
+
+
 @dataclass
 class ReproduceResult:
     reproduced: bool
@@ -99,8 +125,18 @@ def _seed(source: str, proof: Dict) -> str:
     channels = _detect_channels(source)
     hint = ("\nThe input appears to enter through:\n" + "\n".join(channels) +
             "\n") if channels else ""
+    where = proof.get("sink_line")
+    at = f"\nThe suspected faulty line (around line {proof.get('line')}):\n```c\n{where}\n```\n" if where else ""
+    if witness:
+        value_line = f"The solver's triggering values: {vals}\n"
+    else:
+        # No solver witness (a structural or model-detected finding): the agent must
+        # FIND an input that makes the sanitizer fault. The sanitizer is the sole oracle.
+        value_line = ("The analyzer computed no concrete triggering value; find an input "
+                      "that makes the sanitizer report a fault at the line above.\n")
     return (f"Finding: {proof.get('cwe', '')} -- {proof.get('trigger', '')}\n"
-            f"The solver's triggering values: {vals or '(none recorded)'}\n"
+            f"{value_line}"
+            f"{at}"
             f"{hint}\n"
             f"Source under test:\n```c\n{source.rstrip()}\n```\n\n"
             "Write a complete C program (the given source plus your own `main`) that drives "
