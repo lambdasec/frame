@@ -889,9 +889,16 @@ def cmd_learn_invariants(args) -> int:
         for c in cands:
             ev = c.get("_evidence") or {}
             w = c["when"]
+            op = c.get("operation", "free")
+            if op == "call":
+                rule = f"{c['call'][0]}() only after {w['holds']}()"
+            elif op == "read":
+                rule = f"{c['subject']} indexed only when index {w['op']} {w['bound']}"
+            else:
+                rule = f"free({c['subject']}) only when {w['var']} {w['op']} {w['value']}"
+            decided = ev.get("followers", 0) + ev.get("violations", 0)
             print(f"  [{lang}] {c['id']}")
-            print(f"      free({c['subject']}) only when {w['var']} {w['op']} {w['value']} "
-                  f"({ev.get('followers')}/{ev.get('followers', 0) + ev.get('violations', 0)} frees follow; "
+            print(f"      {rule} ({ev.get('followers')}/{decided} sites follow; "
                   f"{ev.get('violations')} would be flagged)")
     return 0
 

@@ -74,6 +74,63 @@ def test_proposed_pack_loads_and_is_a_requires_rule(tmp_path):
     PackSet.build([str(path)], builtin=False)             # loads cleanly through the schema
 
 
+_ARR = "struct A { int len; int *data; };\n"
+
+
+def test_mines_an_initialized_range_read_rule():
+    src = _ARR + "".join(
+        f"int g{i}(struct A *s, int i){{ if (i < s->len) return s->data[i]; return 0; }}\n"
+        for i in range(3)
+    ) + "int bug(struct A *s, int i){ return s->data[i]; }\n"
+    _, cands = _mine(src, min_sites=3)
+    reads = [c for c in cands if c["operation"] == "read"]
+    assert len(reads) == 1
+    assert reads[0]["subject"] == "data"
+    assert reads[0]["when"] == {"op": "lt", "bound": "len"}
+    assert reads[0]["cwe"] == "CWE-125"
+    assert reads[0]["_evidence"]["violations"] == 1
+
+
+_TC = ("struct O { int t; };\nint is_ok(struct O *o);\nvoid use(struct O *o);\n")
+
+
+def test_mines_a_type_check_before_use_rule():
+    src = _TC + "".join(
+        f"void g{i}(struct O *o){{ if (is_ok(o)) use(o); }}\n" for i in range(3)
+    ) + "void bug(struct O *o){ use(o); }\n"
+    _, cands = _mine(src, min_sites=3)
+    calls = [c for c in cands if c["operation"] == "call"]
+    assert len(calls) == 1
+    assert calls[0]["call"] == ["use"]
+    assert calls[0]["when"] == {"holds": "is_ok"}
+    assert calls[0]["cwe"] == "CWE-843"
+    assert calls[0]["_evidence"]["violations"] == 1
+
+
+def test_read_and_call_rules_need_a_majority_too():
+    # Most reads unbounded, most calls unchecked -> below threshold, nothing proposed.
+    read_src = _ARR + "int a(struct A *s, int i){ if (i < s->len) return s->data[i]; return 0; }\n" \
+        + "".join(f"int b{i}(struct A *s, int i){{ return s->data[i]; }}\n" for i in range(3))
+    _, rc = _mine(read_src, threshold=0.6, min_sites=3)
+    assert [c for c in rc if c["operation"] == "read"] == []
+    call_src = _TC + "void a(struct O *o){ if (is_ok(o)) use(o); }\n" \
+        + "".join(f"void b{i}(struct O *o){{ use(o); }}\n" for i in range(3))
+    _, cc = _mine(call_src, threshold=0.6, min_sites=3)
+    assert [c for c in cc if c["operation"] == "call"] == []
+
+
+def test_all_three_forms_round_trip_through_the_pack_schema(tmp_path):
+    src = (_ARR + "".join(f"int g{i}(struct A *s, int i){{ if (i < s->len) return s->data[i]; return 0; }}\n"
+                          for i in range(3))
+           + "int bug(struct A *s, int i){ return s->data[i]; }\n")
+    _, cands = _mine(src, min_sites=3)
+    toml = mine.to_pack_toml("c", cands)
+    assert 'operation = "read"' in toml and "bound =" in toml
+    path = tmp_path / "learned.toml"
+    path.write_text(toml)
+    PackSet.build([str(path)], builtin=False)
+
+
 def test_llm_proposal_passes_the_same_majority_guard():
     src = _STRUCT + "".join(
         f"void g{i}(struct S *s){{ if (s->len < 0) {{ free(s->pdata); }} }}\n" for i in range(3)

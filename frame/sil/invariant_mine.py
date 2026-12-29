@@ -94,6 +94,74 @@ def _candidate_id(field: str, atom: Atom) -> str:
     return f"free-{field}-only-when-{atom[0]}-{atom[1]}-{atom[2]}".replace("_", "-")
 
 
+def _index_bound_atoms(pc: List[Any], index_var: str, array_base: str) -> List[tuple]:
+    """(op, bound-field) for each `<cmp>(Var(index_var), Var("array_base->field"))` in the
+    path condition: the sibling field the element index is compared against, the shape the
+    engine's read verdict grounds (`index < length`)."""
+    from frame.core import ast as _ast
+    out = []
+    for f in pc:
+        for atom in _flatten_and(f):
+            op = _OP_NAME.get(type(atom).__name__)
+            if op is None:
+                continue
+            left, right = getattr(atom, "left", None), getattr(atom, "right", None)
+            if not (isinstance(left, _ast.Var) and isinstance(right, _ast.Var)):
+                continue
+            if str(left.name) != index_var:
+                continue
+            b, fld = _inv._path_base_trailing(str(right.name))
+            if fld and (not array_base or b == array_base):
+                out.append((op, fld))
+    return out
+
+
+def _holds_predicates(pc: List[Any], arg_base: str, arg_path: str) -> List[str]:
+    """Predicate function names `P` for each `"P"(inner)` call-result guard in the path
+    condition whose checked value is the call's own argument -- the type-check shape the
+    engine's `holds` verdict grounds (`json_object_is_type(obj, ...)` before an accessor
+    on `obj`)."""
+    out = []
+    for v in _inv._pc_vars(pc):
+        m = _inv._HOLDS_VAR.match(str(v))
+        if not m:
+            continue
+        inner = m.group("inner")
+        if not arg_base or _inv._path_base_trailing(inner)[0] == arg_base or arg_base in inner \
+                or (arg_path and arg_path in inner):
+            out.append(m.group("fn"))
+    return out
+
+
+def _read_groups(program) -> Dict[str, List[Dict[str, Any]]]:
+    """Recorded element-read sites grouped by the trailing field name of the read array."""
+    groups: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for sites in (getattr(program, "c_invariant_sites", None) or {}).values():
+        for s in sites:
+            if s.get("kind") != "read":
+                continue
+            field = _inv._path_base_trailing(s.get("array_path") or "")[1]
+            if field:
+                groups[field].append(s)
+    return groups
+
+
+def _call_groups(program) -> Dict[str, List[Dict[str, Any]]]:
+    """Recorded call sites that take an argument and are not releases (those are the tag
+    domain), grouped by callee -- the candidates for a type-check-before-use rule."""
+    releasers = _inv._c_releasers()
+    groups: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for sites in (getattr(program, "c_invariant_sites", None) or {}).values():
+        for s in sites:
+            callee = s.get("callee") or ""
+            if s.get("kind") != "call" or not callee or callee in releasers:
+                continue
+            if not (s.get("args_path") or []):
+                continue
+            groups[callee].append(s)
+    return groups
+
+
 def _passes(stats: Dict[str, int], threshold: float, min_sites: int) -> bool:
     """The majority guard: enough sites, a strong majority follow the rule, and at least
     one does not (so the rule both holds widely and catches something)."""
@@ -234,8 +302,8 @@ def to_pack_toml(language: str, candidates: List[Dict[str, Any]]) -> str:
     loads through the normal pack schema."""
     lines = [
         "# Proposed C/C++ data invariants, learned from this codebase's own evidence.",
-        "# Each rule is one a strong majority of a field's frees already follow; the",
-        "# frees that break it are what a scan with this pack would flag. Review each",
+        "# Each rule is one a strong majority of an operation's sites already follow; the",
+        "# sites that break it are what a scan with this pack would flag. Review each",
         "# before use -- a rule is only as good as the evidence and the field's intent.",
         "",
         "[pack]",
@@ -245,32 +313,47 @@ def to_pack_toml(language: str, candidates: List[Dict[str, Any]]) -> str:
     ]
     for c in candidates:
         w = c["when"]
-        lines += [
-            "[[invariant]]",
-            f"id = {_toml_str(c['id'])}",
-            'kind = "requires"',
-            'operation = "free"',
-            f"subject = {_toml_str(c['subject'])}",
-            (f"when = {{ var = {_toml_str(w['var'])}, op = {_toml_str(w['op'])}, "
-             f"value = {int(w['value'])}, required = true }}"),
-            f"cwe = {_toml_str(c.get('cwe') or 'CWE-415')}",
-            f"description = {_toml_str(c.get('description') or '')}",
-            "",
-        ]
+        op = c.get("operation", "free")
+        lines += ["[[invariant]]", f"id = {_toml_str(c['id'])}", 'kind = "requires"',
+                  f"operation = {_toml_str(op)}"]
+        if op == "call":
+            lines.append(f"call = [{_toml_str(c['call'][0])}]")
+            lines.append(f"when = {{ holds = {_toml_str(w['holds'])} }}")
+        elif op == "read":
+            lines.append(f"subject = {_toml_str(c['subject'])}")
+            lines.append(f"when = {{ op = {_toml_str(w['op'])}, bound = {_toml_str(w['bound'])} }}")
+        else:                                           # free (tag / reference-count)
+            lines.append(f"subject = {_toml_str(c['subject'])}")
+            lines.append(f"when = {{ var = {_toml_str(w['var'])}, op = {_toml_str(w['op'])}, "
+                         f"value = {int(w['value'])}, required = true }}")
+        lines += [f"cwe = {_toml_str(c.get('cwe') or 'CWE-672')}",
+                  f"description = {_toml_str(c.get('description') or '')}", ""]
     return "\n".join(lines)
 
 
-def mine(program, *, threshold: float = 0.6, min_sites: int = 3) -> List[Dict[str, Any]]:
-    """Candidate tag (`operation = "free"`) invariants a program's evidence supports. For
-    each freed field, the most common sibling-comparison guard across its frees is the
-    candidate condition; the rule is kept only when at least `min_sites` frees exist, a
-    fraction `threshold` of them follow the condition, and at least one does not (the rule
-    both holds widely and has teeth). The minority are what the engine flags once the kept
-    rule is applied with `required = true`."""
+def _count_sites(program, sites: List[Dict[str, Any]], when: Dict[str, Any]) -> tuple:
+    """(followers, violations) for a candidate `when` across its sites, decided by the real
+    engine verdict (a None verdict follows the rule, a refuted one breaks it)."""
+    followers = non = 0
+    for s in sites:
+        try:
+            v = _inv._requires_verdict(program, s, when)
+        except Exception:
+            v = ("unknown", "", [])
+        if v is None:
+            followers += 1
+        elif v[0] == "refuted":
+            non += 1
+    return followers, non
+
+
+def _mine_tags(program, threshold: float, min_sites: int) -> List[Dict[str, Any]]:
+    """Tag rules (`operation = "free"`): for each freed field, the most common sibling-
+    comparison guard across its frees, kept under the majority guard and applied with
+    `required = true` so the unguarded frees are flagged."""
     out: List[Dict[str, Any]] = []
     for field, sites in sorted(_free_groups(program).items()):
-        total = len(sites)
-        if total < min_sites:
+        if len(sites) < min_sites:
             continue
         counts: Dict[Atom, int] = defaultdict(int)
         for s in sites:
@@ -280,22 +363,94 @@ def mine(program, *, threshold: float = 0.6, min_sites: int = 3) -> List[Dict[st
             continue
         atom = max(counts, key=lambda a: (counts[a], -abs(a[2])))   # most common, ties -> nearer 0
         when = {"var": atom[0], "op": atom[1], "value": atom[2], "required": True}
-        followers = non = 0
-        for s in sites:
-            v = _inv._requires_verdict(program, s, when)
-            if v is None:
-                followers += 1
-            elif v[0] == "refuted":
-                non += 1
-        decided = followers + non
-        if decided < min_sites or non == 0 or followers / decided < threshold:
+        followers, non = _count_sites(program, sites, when)
+        if not _passes({"followers": followers, "violations": non}, threshold, min_sites):
             continue
         out.append({
             "id": _candidate_id(field, atom),
             "kind": "requires", "operation": "free", "subject": field,
             "when": when, "cwe": "CWE-415",
             "description": (f"{field} is freed only when {atom[0]} {atom[1]} {atom[2]} "
-                            f"({followers}/{decided} sites follow this)"),
-            "_evidence": {"sites": total, "followers": followers, "violations": non},
+                            f"({followers}/{followers + non} sites follow this)"),
+            "_evidence": {"sites": len(sites), "followers": followers, "violations": non},
         })
     return out
+
+
+def _mine_reads(program, threshold: float, min_sites: int) -> List[Dict[str, Any]]:
+    """Initialized-range rules (`operation = "read"`): for each read array, the most common
+    bound its index is compared against a sibling field, kept under the majority guard so an
+    unbounded read of that array is flagged."""
+    out: List[Dict[str, Any]] = []
+    for field, sites in sorted(_read_groups(program).items()):
+        if len(sites) < min_sites:
+            continue
+        counts: Dict[tuple, int] = defaultdict(int)
+        for s in sites:
+            iv = s.get("index_var")
+            if iv is None:
+                continue
+            for atom in set(_index_bound_atoms(s["pc"], str(iv), s.get("array_base") or "")):
+                counts[atom] += 1
+        if not counts:
+            continue
+        op, bound = max(counts, key=lambda a: counts[a])
+        when = {"op": op, "bound": bound}
+        followers, non = _count_sites(program, sites, when)
+        if not _passes({"followers": followers, "violations": non}, threshold, min_sites):
+            continue
+        out.append({
+            "id": f"read-{field}-only-when-index-{op}-{bound}".replace("_", "-"),
+            "kind": "requires", "operation": "read", "subject": field,
+            "when": when, "cwe": "CWE-125",
+            "description": (f"{field} is indexed only when the index {op} {bound} "
+                            f"({followers}/{followers + non} sites follow this)"),
+            "_evidence": {"sites": len(sites), "followers": followers, "violations": non},
+        })
+    return out
+
+
+def _mine_type_checks(program, threshold: float, min_sites: int) -> List[Dict[str, Any]]:
+    """Type-check-before-use rules (`operation = "call"`, `when = {holds}`): for each
+    callee taking an argument, the most common predicate checked on that argument before
+    the call, kept under the majority guard so an unchecked call is flagged."""
+    out: List[Dict[str, Any]] = []
+    for callee, sites in sorted(_call_groups(program).items()):
+        if len(sites) < min_sites:
+            continue
+        counts: Dict[str, int] = defaultdict(int)
+        for s in sites:
+            base = (s.get("args_base") or [""])[0]
+            path = (s.get("args_path") or [""])[0]
+            for p in set(_holds_predicates(s["pc"], base, path)):
+                if p != callee:                       # a call is not its own type check
+                    counts[p] += 1
+        if not counts:
+            continue
+        holds = max(counts, key=lambda p: counts[p])
+        when = {"holds": holds}
+        followers, non = _count_sites(program, sites, when)
+        if not _passes({"followers": followers, "violations": non}, threshold, min_sites):
+            continue
+        out.append({
+            "id": f"call-{callee}-only-after-{holds}".replace("_", "-"),
+            "kind": "requires", "operation": "call", "call": [callee],
+            "when": when, "cwe": "CWE-843",
+            "description": (f"{callee} is called only after {holds} "
+                            f"({followers}/{followers + non} sites follow this)"),
+            "_evidence": {"sites": len(sites), "followers": followers, "violations": non},
+        })
+    return out
+
+
+def mine(program, *, threshold: float = 0.6, min_sites: int = 3) -> List[Dict[str, Any]]:
+    """Candidate `requires` invariants a program's own evidence supports, across the three
+    minable forms -- tag (`free`), initialized-range (`read`) and type-check-before-use
+    (`call`). Each candidate's condition is the most common guard seen across the sites of
+    that operation, and it is kept only when at least `min_sites` sites exist, a fraction
+    `threshold` of them follow the condition, and at least one does not (the rule both
+    holds widely and catches the minority that break it). The lifetime form is not mined:
+    it is a sequence rule, not a per-site guard a majority can vouch for."""
+    return (_mine_tags(program, threshold, min_sites)
+            + _mine_reads(program, threshold, min_sites)
+            + _mine_type_checks(program, threshold, min_sites))
