@@ -477,6 +477,24 @@ def test_c_requires_follows_a_local_copy_of_the_guard_field(tmp_path):
     assert len(found) == 1 and found[0].sink_type == "invariant:pdata-heap-only-when-len-negative"
 
 
+def test_c_requires_follows_a_copy_through_a_macro_cast_of_a_reassigned_local(tmp_path):
+    """A field reached through a macro cast and saved in a local that is reassigned later in
+    the same function (the save-old-length idiom: `old = HDR(p)->len; if (old<0)
+    free(HDR(p)->buf); HDR(p)->len = 0;`) is grounded back to the field flow-sensitively:
+    the copy is live at the guarded free before the field is overwritten, so the free is
+    safe, while an unguarded free of the same field is still flagged. Generic: it matches
+    any field whose base is a complex expression, not a named macro."""
+    rule = REQ_PDATA_RULE.replace('subject = "pdata"', 'subject = "buf"').replace(
+        "pdata-heap-only-when-len-negative", "buf-heap-only-when-len-negative")
+    decls = "#define HDR(p) ((struct H*)(p))\nstruct H { int len; char *buf; };\n"
+    safe = decls + ("void r(void *p){ int old = HDR(p)->len; if (old < 0) {"
+                    " free(HDR(p)->buf); } HDR(p)->len = 0; }\n")
+    assert _scan(tmp_path, "mcopy_ok.c", safe, _pack(tmp_path, "c", rule, "a.toml"))[0] == []
+    bug = decls + "void r(void *p){ free(HDR(p)->buf); HDR(p)->len = 0; }\n"
+    found, _ = _scan(tmp_path, "mcopy_bug.c", bug, _pack(tmp_path, "c", rule, "b.toml"))
+    assert len(found) == 1 and found[0].sink_type == "invariant:buf-heap-only-when-len-negative"
+
+
 _MACRO_DECLS = "#define IS_STR(x) ((x)->type == 1)\nstruct J { int type; char *s; };\nconst char* json_get_string(struct J *x){ return x->s; }\n"
 MACRO_RULE = GET_STRING_RULE.replace('when = { holds = "json_is_string" }',
                                      'when = { holds = "IS_STR" }')

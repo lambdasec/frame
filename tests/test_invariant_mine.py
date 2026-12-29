@@ -67,13 +67,17 @@ def test_will_not_learn_from_a_minority():
     assert cands == []
 
 
-def test_no_rule_without_a_violation():
-    # Every free follows the guard: a true rule, but it has no teeth here, so not proposed.
+def test_rule_without_a_local_violation_is_still_learned():
+    # Every free follows the guard and the tree has no counterexample. Learning is decoupled
+    # from the target: a convention a strong majority already follow is a real rule even with
+    # no local violation (the bug it catches may be in code scanned later), so it is proposed.
+    # The old coupling (require a local violation) made a rule learnable only on a tree that
+    # already contained a bug, and silent on the clean twin only by learning nothing.
     src = _STRUCT + "".join(
         f"void g{i}(struct S *s){{ if (s->len < 0) {{ free(s->pdata); }} }}\n" for i in range(3)
     )
     _, cands = _mine(src, min_sites=3)
-    assert cands == []
+    assert [c["id"] for c in cands] and all(c.get("operation") == "free" for c in cands)
 
 
 def test_respects_min_sites():

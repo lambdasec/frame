@@ -333,6 +333,21 @@ def _ground_field(pc_vars: set, base_hint: str, trailing: str) -> Optional[str]:
     return None
 
 
+def _ground_all(pc_vars: set, base_hint: str, trailing: str) -> List[str]:
+    """Every path variable whose trailing field name is `trailing`, those under object
+    `base_hint` first. The same field reached directly (`s->len`) and through a local copy
+    (`curlen` with `curlen == s->len` on the path) both trail `len`, so a guard proved
+    under ANY of them means the operation is guarded. Preferring no false alarms over
+    catching more, the site is a follower if the rule holds under any grounding."""
+    pref, rest = [], []
+    for v in pc_vars:
+        b, t = _path_base_trailing(v)
+        if t != trailing:
+            continue
+        (pref if (not base_hint or b == base_hint or not b) else rest).append(v)
+    return pref + rest
+
+
 def _solve_requires(pc: List[Any], wf, witness_var: Optional[str], reason: str, subject: str
             ) -> Optional[Tuple[str, str, List[Any]]]:
     """safe (None) when the path entails `wf`; refuted (with a model witness) when a
@@ -390,16 +405,25 @@ def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
         else:
             return ("unknown", "the element index is not a simple expression", [])
         bound = str(when.get("bound") or "")
-        grounded = _ground_field(pc_vars, base_hint, bound)
-        if grounded is None and ic is not None:
-            return ("unknown", f"the path does not constrain {bound!r}", [])
-        rhs_name = grounded or (f"{base_hint}->{bound}" if base_hint else bound)
         cls = {"lt": Lt, "le": Le, "gt": Gt, "ge": Ge, "eq": Eq, "ne": Neq}.get(str(when.get("op")))
         if cls is None:
             return None
-        wf = cls(lhs, Var(rhs_name))
-        return _solve_requires(pc, wf, str(iv) if iv is not None else None,
+        candidates = _ground_all(pc_vars, base_hint, bound)
+        if not candidates:
+            if ic is not None:
+                return ("unknown", f"the path does not constrain {bound!r}", [])
+            candidates = [f"{base_hint}->{bound}" if base_hint else bound]
+        # Safe if the bound holds under ANY grounding of the length field (direct or a
+        # copy); refuted only when every grounding is falsifiable (see the free branch).
+        refuted: Optional[Tuple[str, str, List[Any]]] = None
+        for rhs_name in candidates:
+            r = _solve_requires(pc, cls(lhs, Var(rhs_name)), str(iv) if iv is not None else None,
                        f"a read reaches {subject} without {_index_text(site)} {when.get('op')} {bound}", subject)
+            if r is None:
+                return None
+            if refuted is None or r[0] == "refuted":
+                refuted = r
+        return refuted
 
     subject = (site.get("args_path") or [""])[0]
     base_hint = (site.get("args_base") or [""])[0]
@@ -434,17 +458,28 @@ def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
                        f"a path reaches the operation without {holds}({subject})", subject)
 
     want = str(when.get("var") or "")         # operation = "free", when = {var, op, value}
-    grounded = _ground_field(pc_vars, base_hint, want)
-    if grounded is None:
+    candidates = _ground_all(pc_vars, base_hint, want)
+    if not candidates:
         if not when.get("required"):
             return ("unknown", f"the path does not constrain {want!r}", [])
-        grounded = f"{base_hint}->{want}" if base_hint else want   # a free var: the check is simply missing
-    wf = _when_formula(when, grounded)
-    if wf is None:
-        return None
-    return _solve_requires(pc, wf, grounded,
-                   f"a path reaches the operation without {grounded} {when.get('op')} {when.get('value')}",
-                   subject)
+        candidates = [f"{base_hint}->{want}" if base_hint else want]  # free var: the check is simply missing
+    # Safe if the guard holds under ANY grounding of the field (the field itself, or a
+    # local copy of it); refuted only when every grounding is falsifiable on a feasible
+    # path. An equality that relates a copy to the field can only make a guard provable,
+    # so this never invents a violation.
+    refuted: Optional[Tuple[str, str, List[Any]]] = None
+    for grounded in candidates:
+        wf = _when_formula(when, grounded)
+        if wf is None:
+            return None
+        r = _solve_requires(pc, wf, grounded,
+                       f"a path reaches the operation without {grounded} {when.get('op')} {when.get('value')}",
+                       subject)
+        if r is None:
+            return None                       # proved under this grounding -> follower
+        if refuted is None or r[0] == "refuted":
+            refuted = r
+    return refuted
 
 
 def lifetime_specs(table: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

@@ -6402,7 +6402,18 @@ class SILTranslator:
                 rhs = self._cast_strip(instr.exp)
                 if isinstance(rhs, (ExpFieldAccess, ExpIndex)):
                     fp = self._lvalue_field_path(rhs)    # already includes the base: `s.len`
-                    rhs_of.setdefault(tgt, set()).add(fp if "." in fp else None)
+                    if "." in fp:
+                        rhs_of.setdefault(tgt, set()).add(fp)
+                    elif isinstance(rhs, ExpFieldAccess):
+                        # A field reached through a complex base (a macro cast, as in
+                        # json-c's `curlen = JC_STRING(jso)->len`): `_lvalue_field_path`
+                        # drops the base, so name the copied field exactly as the guard
+                        # renderer does (`Var(str(exp))`, `"JC_STRING"(jso)->len`), which
+                        # trails the field name and so grounds a guard on the copy back to
+                        # the field, distinct from a same-named local.
+                        rhs_of.setdefault(tgt, set()).add(("expr", str(rhs)))
+                    else:
+                        rhs_of.setdefault(tgt, set()).add(None)
                 else:
                     rhs_of.setdefault(tgt, set()).add(None)
         except Exception:
@@ -6414,6 +6425,17 @@ class SILTranslator:
                 continue
             name = next(iter(names))
             if not name:
+                continue
+            if isinstance(name, tuple):          # a macro-cast field copy (see above)
+                # Adding `local == field` is monotonic: an equality can only let a guard on
+                # the copy be proved, never create a violation, so a stale copy (the field
+                # is reassigned later in the function, as set_string_len does) at worst
+                # misses a bug, never invents one. So only the copy's own stability is
+                # required (assigned once, not itself rewritten), not that the field is
+                # never written -- which would block the legitimate save-old-length idiom.
+                if local in written:
+                    continue
+                out[local] = Eq(Var(local), Var(name[1]))
                 continue
             base, field = name.split(".", 1)[0], name.split(".")[-1]
             if local in written or base in written or field in written or name in written:
@@ -8883,6 +8905,32 @@ class SILTranslator:
             return None
         return Eq(Var(target), term)
 
+    def _field_copy_fact(self, instr: Instr) -> List[Formula]:
+        """`[local == obj->field]` for an assignment of a struct field to a simple local
+        (`curlen = JC_STRING(jso)->len`, `old = s->len`). Recorded ONLY while gathering C
+        invariant facts (`record_c_invariant_facts`), so a plain scan and every other C
+        analysis are unchanged. Flow-sensitive: the path machinery drops it when the local
+        or the field is overwritten, so a local reassigned later in the function (the
+        save-old-length idiom, where a flow-insensitive copy map would refuse it) is still
+        related to the field at the guarded free before the reassignment. An equality can
+        only let a guard on the copy be proved, never create a violation, so it never
+        invents a finding -- a stale copy at worst misses one. Named as the guard renderer
+        names the field (`Var(str(exp))`), so a guard on the copy grounds back to it."""
+        if not getattr(self, "record_c_invariant_facts", False) or not self._is_c_lang:
+            return []
+        if not isinstance(instr, Assign) or getattr(instr, "is_uninit_decl", False):
+            return []
+        target = self._get_var_name(instr.id)
+        if "." in target:
+            return []
+        rhs = self._cast_strip(instr.exp)
+        if not isinstance(rhs, ExpFieldAccess):
+            return []
+        name = str(rhs)
+        if not name or name == target or "." not in name and "->" not in name:
+            return []
+        return [Eq(Var(target), Var(name))]
+
     def _havoc_vars(self, instr: Instr, pc: List[Formula]) -> Set[str]:
         """Variables an instruction may change without naming them. A store
         through a pointer may write any local whose address was taken; a call may
@@ -8927,6 +8975,7 @@ class SILTranslator:
         fact = self._assignment_fact(instr)
         if fact is not None:
             pc = list(pc) + [fact]
+        pc = list(pc) + self._field_copy_fact(instr)
         pc = list(pc) + self._length_bound_facts(instr)
         if ghosts:
             pc = self._advance_definedness(pc, instr)

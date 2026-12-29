@@ -165,11 +165,16 @@ def _call_groups(program) -> Dict[str, List[Dict[str, Any]]]:
 
 
 def _passes(stats: Dict[str, int], threshold: float, min_sites: int) -> bool:
-    """The majority guard: enough sites, a strong majority follow the rule, and at least
-    one does not (so the rule both holds widely and catches something)."""
+    """Keep a rule when enough sites decide it and a strong majority follow it. Learning is
+    decoupled from the target: a convention a strong majority already follow is a real rule
+    even when the tree it is learned from has no counterexample (the violation it catches may
+    be in the code scanned later), so a local violation is NOT required -- that coupling made
+    a rule learnable only on a tree that already contained a bug, and silent on the clean
+    twin only by learning nothing. The threshold is the abstain gate: when support is not a
+    strong majority (valid variants the guard does not yet capture surface here as
+    violations) the rule is not proposed, preferring no false alarms over catching more."""
     decided = stats["followers"] + stats["violations"]
-    return (decided >= min_sites and stats["violations"] >= 1
-            and stats["followers"] / decided >= threshold)
+    return decided >= min_sites and stats["followers"] / decided >= threshold
 
 
 def proposal_evidence(program) -> Dict[str, List[Dict[str, Any]]]:
