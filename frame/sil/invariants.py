@@ -485,24 +485,9 @@ def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result]
             if proc is not None and not _in_scope(proc, entry):
                 continue
             for s in recorded:
-                if op == "read":
-                    if s.get("kind") != "read" or not _path_endswith(s.get("array_path") or "", subject):
-                        continue
-                    what = f"{s.get('array_path')}[{_index_text(s)}]"
-                elif op == "free":
-                    callee = s.get("callee") or ""
-                    paths = s.get("args_path") or []
-                    if s.get("kind") != "call" or callee not in releasers \
-                            or not paths or not _path_endswith(paths[0], subject):
-                        continue
-                    what = f"free({paths[0]})"
-                else:                        # operation == "call"
-                    callee = s.get("callee") or ""
-                    paths = s.get("args_path") or []
-                    if s.get("kind") != "call" \
-                            or not any(fnmatchcase(callee, g) or callee.rsplit(".", 1)[-1] == g for g in globs):
-                        continue
-                    what = f"{callee}({paths[0] if paths else ''})"
+                what = _requires_site_label(op, subject, globs, releasers, s)
+                if what is None:
+                    continue
                 met.add(entry["id"])
                 try:
                     v = _requires_verdict(program, s, when)
@@ -511,6 +496,57 @@ def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result]
                 if v is not None:
                     out.append(Result(entry, proc_name, s["line"], v[0], f"{what}: {v[1]}", v[2]))
     return out, met
+
+
+def _requires_site_label(op: str, subject: str, globs: List[str], releasers: set,
+                         s: Dict[str, Any]) -> Optional[str]:
+    """A label for a recorded site this `requires` operation matches, else None. The one
+    place the free / call / read site matching lives, shared by `requires_results` and the
+    miner's candidate evaluation."""
+    if op == "read":
+        if s.get("kind") != "read" or not _path_endswith(s.get("array_path") or "", subject):
+            return None
+        return f"{s.get('array_path')}[{_index_text(s)}]"
+    if s.get("kind") != "call":
+        return None
+    callee = s.get("callee") or ""
+    paths = s.get("args_path") or []
+    if op == "free":
+        if callee not in releasers or not paths or not _path_endswith(paths[0], subject):
+            return None
+        return f"free({paths[0]})"
+    if not any(fnmatchcase(callee, g) or callee.rsplit(".", 1)[-1] == g for g in globs):   # op == "call"
+        return None
+    return f"{callee}({paths[0] if paths else ''})"
+
+
+def evaluate_candidate(program, entry: Dict[str, Any]) -> Dict[str, int]:
+    """How a candidate `requires` entry fares across the program's recorded sites:
+    `followers` (the engine proves the condition), `violations` (a feasible path breaks
+    it), `undecided`, and `total`. The majority guard reads this: keep a rule only when a
+    strong majority follow it and at least one does not."""
+    op = entry.get("operation")
+    subject = entry.get("subject") or ""
+    globs = entry.get("call") or []
+    when = entry.get("when") or {}
+    releasers = _c_releasers()
+    followers = violations = undecided = 0
+    for recorded in (getattr(program, "c_invariant_sites", None) or {}).values():
+        for s in recorded:
+            if _requires_site_label(op, subject, globs, releasers, s) is None:
+                continue
+            try:
+                v = _requires_verdict(program, s, when)
+            except Exception:
+                v = ("unknown", "", [])
+            if v is None:
+                followers += 1
+            elif v[0] == "refuted":
+                violations += 1
+            else:
+                undecided += 1
+    return {"followers": followers, "violations": violations,
+            "undecided": undecided, "total": followers + violations + undecided}
 
 
 def check_program(program, table: Optional[List[Dict[str, Any]]] = None

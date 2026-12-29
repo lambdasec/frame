@@ -81,6 +81,9 @@ def create_parser() -> argparse.ArgumentParser:
                               help="Least fraction of a field's frees that must follow a rule to keep it (default: 0.6)")
     learn_parser.add_argument("--min-sites", type=int, default=3,
                               help="Least number of frees of a field before a rule is proposed (default: 3)")
+    learn_parser.add_argument("--llm", action="store_true",
+                              help="Also ask the configured model to propose rules; each is held to the same "
+                                   "majority-sites guard before it is kept (needs FRAME_LLM_* / [llm])")
     learn_parser.add_argument("--file-limit", type=int, default=5000,
                               help="Most C/C++ files read (default: 5000)")
     learn_parser.add_argument("-f", "--format", default="text", choices=["text", "json"],
@@ -835,12 +838,28 @@ def cmd_learn_invariants(args) -> int:
         except Exception:
             continue
 
+    proposer = None
+    if args.llm:
+        from frame.sil.llm_client import LLMClient, LLMConfig
+        cfg = LLMConfig.from_env()
+        if not (cfg.base_url and cfg.model):
+            print("Error: --llm needs a model endpoint (FRAME_LLM_BASE_URL / FRAME_LLM_MODEL "
+                  "or [llm] in the config).", file=sys.stderr)
+            return 2
+        proposer = invariant_mine.llm_proposer(LLMClient(cfg))
+
     proposals: Dict[str, List[Dict[str, Any]]] = {}
     for lang, merged in by_lang.items():
         if not merged:
             continue
-        cands = invariant_mine.mine(types.SimpleNamespace(c_invariant_sites=merged),
-                                    threshold=args.threshold, min_sites=args.min_sites)
+        prog = types.SimpleNamespace(c_invariant_sites=merged)
+        cands = invariant_mine.mine(prog, threshold=args.threshold, min_sites=args.min_sites)
+        if proposer is not None:
+            have = {c["id"] for c in cands}
+            for c in invariant_mine.propose(prog, proposer, threshold=args.threshold,
+                                            min_sites=args.min_sites):
+                if c["id"] not in have:
+                    cands.append(c)
         if cands:
             proposals[lang] = cands
 

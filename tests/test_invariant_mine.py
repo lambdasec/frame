@@ -74,6 +74,45 @@ def test_proposed_pack_loads_and_is_a_requires_rule(tmp_path):
     PackSet.build([str(path)], builtin=False)             # loads cleanly through the schema
 
 
+def test_llm_proposal_passes_the_same_majority_guard():
+    src = _STRUCT + "".join(
+        f"void g{i}(struct S *s){{ if (s->len < 0) {{ free(s->pdata); }} }}\n" for i in range(3)
+    ) + "void bug(struct S *s){ free(s->pdata); }\n"
+    prog, _ = _mine(src, min_sites=3)
+
+    def proposer(evidence):
+        assert evidence and evidence[0]["field"] == "pdata"    # the model sees the evidence
+        return [
+            {"id": "good", "operation": "free", "subject": "pdata",
+             "when": {"var": "len", "op": "lt", "value": 0}, "cwe": "CWE-415", "description": "tag"},
+            {"id": "hallucinated", "operation": "free", "subject": "pdata",
+             "when": {"var": "len", "op": "gt", "value": 99, "required": True}},
+            {"operation": "free"},          # malformed: dropped by the schema
+            "not a dict",                   # dropped
+        ]
+
+    kept = mine.propose(prog, proposer, min_sites=3)
+    assert [c["id"] for c in kept] == ["good"]
+    assert kept[0]["when"]["required"] is True                 # tag rules default to required
+    assert kept[0]["_evidence"]["violations"] == 1
+
+
+def test_llm_candidate_array_parsing():
+    reply = ('Here is my analysis. ```json\n[{"id": "r", "operation": "free", '
+             '"subject": "p", "when": {"var": "n", "op": "lt", "value": 0}}]\n``` done')
+    cands = mine._parse_candidate_array(reply)
+    assert len(cands) == 1 and cands[0]["subject"] == "p"
+    assert mine._parse_candidate_array("no json here") == []
+    assert mine._parse_candidate_array('[{"a": "with ] bracket"}]')[0]["a"] == "with ] bracket"
+
+
+def test_llm_proposer_tolerates_a_dead_endpoint():
+    class _Dead:
+        def detect_complete(self, messages):
+            raise RuntimeError("endpoint unreachable")
+    assert mine.llm_proposer(_Dead())([{"field": "p", "frees": 3, "guards": []}]) == []
+
+
 def test_cli_learn_invariants_writes_a_loadable_pack(tmp_path):
     (tmp_path / "a.c").write_text(_STRUCT + "".join(
         f"void g{i}(struct S *s){{ if (s->len < 0) {{ free(s->pdata); }} }}\n" for i in range(3)

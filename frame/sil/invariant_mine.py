@@ -94,6 +94,136 @@ def _candidate_id(field: str, atom: Atom) -> str:
     return f"free-{field}-only-when-{atom[0]}-{atom[1]}-{atom[2]}".replace("_", "-")
 
 
+def _passes(stats: Dict[str, int], threshold: float, min_sites: int) -> bool:
+    """The majority guard: enough sites, a strong majority follow the rule, and at least
+    one does not (so the rule both holds widely and catches something)."""
+    decided = stats["followers"] + stats["violations"]
+    return (decided >= min_sites and stats["violations"] >= 1
+            and stats["followers"] / decided >= threshold)
+
+
+def proposal_evidence(program) -> List[Dict[str, Any]]:
+    """A compact summary of the free sites a proposer can reason over: per freed field,
+    how many frees there are and the sibling-comparison guards seen, most common first."""
+    out = []
+    for field, sites in sorted(_free_groups(program).items()):
+        counts: Dict[Atom, int] = defaultdict(int)
+        for s in sites:
+            for atom in set(_guard_atoms(s["pc"], s["args_base"][0])):
+                counts[atom] += 1
+        out.append({"field": field, "frees": len(sites),
+                    "guards": [{"var": a[0], "op": a[1], "value": a[2], "count": n}
+                               for a, n in sorted(counts.items(), key=lambda kv: -kv[1])]})
+    return out
+
+
+def propose(program, proposer, *, threshold: float = 0.6, min_sites: int = 3
+            ) -> List[Dict[str, Any]]:
+    """Candidate `requires` invariants a model proposes, each held to the SAME majority
+    guard as the structural miner. `proposer(evidence) -> [candidate dict, ...]` returns
+    raw candidates (in the pack-entry shape); a candidate is validated through the pack
+    schema (a malformed one is dropped) and kept only when `evaluate_candidate` shows a
+    strong majority of its sites follow it and at least one does not -- so a hallucinated
+    rule, which few real sites follow, is rejected by the evidence. Injectable, so the
+    validation is tested with no model."""
+    from frame.sil.packs.schema import _invariant_requires
+    from frame.sil.packs import PackError
+    kept: List[Dict[str, Any]] = []
+    seen: set = set()
+    for cand in (proposer(proposal_evidence(program)) or []):
+        if not isinstance(cand, dict):
+            continue
+        # A free guarded by a sibling comparison is a tag rule: the unguarded frees are
+        # the bug, so default it to `required` (as the structural miner does) unless the
+        # proposal says otherwise.
+        if (cand.get("operation") == "free" and isinstance(cand.get("when"), dict)
+                and "var" in cand["when"] and "required" not in cand["when"]):
+            cand = {**cand, "when": {**cand["when"], "required": True}}
+        entry: Dict[str, Any] = {"id": str(cand.get("id") or ""), "kind": "requires"}
+        try:
+            _invariant_requires("model proposal", "candidate", cand, entry)
+        except PackError:
+            continue
+        except Exception:
+            continue
+        stats = _inv.evaluate_candidate(program, entry)
+        if not _passes(stats, threshold, min_sites):
+            continue
+        if not entry["id"] or entry["id"] in seen:
+            entry["id"] = entry["id"] or f"proposed-{len(kept) + 1}"
+        seen.add(entry["id"])
+        entry["cwe"] = cand.get("cwe") if isinstance(cand.get("cwe"), str) and cand.get("cwe", "").startswith("CWE-") else "CWE-415"
+        if isinstance(cand.get("description"), str) and cand["description"].strip():
+            entry["description"] = cand["description"].strip()
+        entry["_evidence"] = stats
+        kept.append(entry)
+    return kept
+
+
+_LLM_SYSTEM = (
+    "You review C/C++ memory code and propose data invariants of the form \"a field is freed "
+    "only when a sibling value satisfies a comparison\" (a tag/union discriminant, a "
+    "reference count, a length sign). You are given, per freed field, how many times it is "
+    "freed and the sibling comparisons seen guarding those frees. Propose only rules the "
+    "evidence supports; each will be re-checked against every site and dropped unless a strong "
+    "majority already follow it, so a guessed rule is wasted. Reply with ONLY a JSON array of "
+    "objects, each {\"id\", \"operation\": \"free\", \"subject\": \"<field>\", "
+    "\"when\": {\"var\": \"<sibling field>\", \"op\": \"lt|le|gt|ge|eq|ne\", \"value\": <int>}, "
+    "\"cwe\": \"CWE-415\", \"description\": \"<why>\"}. Empty array if nothing is well supported."
+)
+
+
+def _parse_candidate_array(text: str) -> List[Dict[str, Any]]:
+    """The first JSON array of objects in the model's reply, else an empty list."""
+    import json
+    start = text.find("[")
+    while start != -1:
+        depth, i, instr, esc = 0, start, False, False
+        while i < len(text):
+            ch = text[i]
+            if instr:
+                esc = (ch == "\\" and not esc)
+                if ch == '"' and not esc:
+                    instr = False
+            elif ch == '"':
+                instr = True
+            elif ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        val = json.loads(text[start:i + 1])
+                        return [c for c in val if isinstance(c, dict)] if isinstance(val, list) else []
+                    except Exception:
+                        break
+            i += 1
+        start = text.find("[", start + 1)
+    return []
+
+
+def llm_proposer(client):
+    """A `propose` proposer backed by an LLM client: it sends the evidence summary and the
+    system brief, and parses the model's JSON array of candidates. The majority guard in
+    `propose` still decides what is kept, so a hallucinated rule is rejected by the code."""
+    import json
+
+    def _propose(evidence: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        if not evidence:
+            return []
+        user = ("Freed fields and the sibling comparisons guarding their frees:\n"
+                + json.dumps(evidence, indent=2)
+                + "\n\nPropose the data invariants this evidence supports.")
+        try:
+            reply = client.detect_complete([{"role": "system", "content": _LLM_SYSTEM},
+                                            {"role": "user", "content": user}])
+        except Exception:
+            return []
+        return _parse_candidate_array(reply or "")
+
+    return _propose
+
+
 def _toml_str(s: str) -> str:
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
