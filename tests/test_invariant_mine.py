@@ -138,7 +138,8 @@ def test_llm_proposal_passes_the_same_majority_guard():
     prog, _ = _mine(src, min_sites=3)
 
     def proposer(evidence):
-        assert evidence and evidence[0]["field"] == "pdata"    # the model sees the evidence
+        assert evidence["frees"][0]["field"] == "pdata"        # the model sees the evidence
+        assert "reads" in evidence and "calls" in evidence     # all three forms are offered
         return [
             {"id": "good", "operation": "free", "subject": "pdata",
              "when": {"var": "len", "op": "lt", "value": 0}, "cwe": "CWE-415", "description": "tag"},
@@ -154,6 +155,24 @@ def test_llm_proposal_passes_the_same_majority_guard():
     assert kept[0]["_evidence"]["violations"] == 1
 
 
+def test_llm_can_propose_a_read_rule_held_to_the_guard():
+    # The model proposes a read bound; the majority guard (the engine over real sites) keeps
+    # it because most reads follow it and one does not.
+    src = _ARR + "".join(
+        f"int g{i}(struct A *s, int i){{ if (i < s->len) return s->data[i]; return 0; }}\n"
+        for i in range(3)
+    ) + "int bug(struct A *s, int i){ return s->data[i]; }\n"
+    prog, _ = _mine(src, min_sites=3)
+
+    def proposer(evidence):
+        assert evidence["reads"][0]["array"] == "data"
+        return [{"id": "r", "operation": "read", "subject": "data",
+                 "when": {"op": "lt", "bound": "len"}, "cwe": "CWE-125"}]
+
+    kept = mine.propose(prog, proposer, min_sites=3)
+    assert [c["id"] for c in kept] == ["r"] and kept[0]["operation"] == "read"
+
+
 def test_llm_candidate_array_parsing():
     reply = ('Here is my analysis. ```json\n[{"id": "r", "operation": "free", '
              '"subject": "p", "when": {"var": "n", "op": "lt", "value": 0}}]\n``` done')
@@ -167,7 +186,8 @@ def test_llm_proposer_tolerates_a_dead_endpoint():
     class _Dead:
         def detect_complete(self, messages):
             raise RuntimeError("endpoint unreachable")
-    assert mine.llm_proposer(_Dead())([{"field": "p", "frees": 3, "guards": []}]) == []
+    assert mine.llm_proposer(_Dead())({"frees": [{"field": "p", "frees": 3, "guards": []}],
+                                        "reads": [], "calls": []}) == []
 
 
 def test_cli_learn_invariants_writes_a_loadable_pack(tmp_path):

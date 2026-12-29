@@ -170,19 +170,44 @@ def _passes(stats: Dict[str, int], threshold: float, min_sites: int) -> bool:
             and stats["followers"] / decided >= threshold)
 
 
-def proposal_evidence(program) -> List[Dict[str, Any]]:
-    """A compact summary of the free sites a proposer can reason over: per freed field,
-    how many frees there are and the sibling-comparison guards seen, most common first."""
-    out = []
+def proposal_evidence(program) -> Dict[str, List[Dict[str, Any]]]:
+    """A compact summary of the sites a proposer can reason over, one section per minable
+    form: per freed field the sibling-comparison guards seen, per read array the index
+    bounds seen, per called function the predicate checks seen on its argument -- each
+    most common first, so the model proposes rules the evidence already shows."""
+    frees = []
     for field, sites in sorted(_free_groups(program).items()):
         counts: Dict[Atom, int] = defaultdict(int)
         for s in sites:
             for atom in set(_guard_atoms(s["pc"], s["args_base"][0])):
                 counts[atom] += 1
-        out.append({"field": field, "frees": len(sites),
-                    "guards": [{"var": a[0], "op": a[1], "value": a[2], "count": n}
-                               for a, n in sorted(counts.items(), key=lambda kv: -kv[1])]})
-    return out
+        frees.append({"field": field, "frees": len(sites),
+                      "guards": [{"var": a[0], "op": a[1], "value": a[2], "count": n}
+                                 for a, n in sorted(counts.items(), key=lambda kv: -kv[1])]})
+    reads = []
+    for field, sites in sorted(_read_groups(program).items()):
+        counts2: Dict[tuple, int] = defaultdict(int)
+        for s in sites:
+            iv = s.get("index_var")
+            if iv is not None:
+                for atom in set(_index_bound_atoms(s["pc"], str(iv), s.get("array_base") or "")):
+                    counts2[atom] += 1
+        reads.append({"array": field, "reads": len(sites),
+                      "bounds": [{"op": a[0], "bound": a[1], "count": n}
+                                 for a, n in sorted(counts2.items(), key=lambda kv: -kv[1])]})
+    calls = []
+    for callee, sites in sorted(_call_groups(program).items()):
+        counts3: Dict[str, int] = defaultdict(int)
+        for s in sites:
+            base = (s.get("args_base") or [""])[0]
+            path = (s.get("args_path") or [""])[0]
+            for p in set(_holds_predicates(s["pc"], base, path)):
+                if p != callee:
+                    counts3[p] += 1
+        calls.append({"callee": callee, "calls": len(sites),
+                      "checks": [{"holds": p, "count": n}
+                                 for p, n in sorted(counts3.items(), key=lambda kv: -kv[1])]})
+    return {"frees": frees, "reads": reads, "calls": calls}
 
 
 def propose(program, proposer, *, threshold: float = 0.6, min_sites: int = 3
@@ -229,15 +254,23 @@ def propose(program, proposer, *, threshold: float = 0.6, min_sites: int = 3
 
 
 _LLM_SYSTEM = (
-    "You review C/C++ memory code and propose data invariants of the form \"a field is freed "
-    "only when a sibling value satisfies a comparison\" (a tag/union discriminant, a "
-    "reference count, a length sign). You are given, per freed field, how many times it is "
-    "freed and the sibling comparisons seen guarding those frees. Propose only rules the "
-    "evidence supports; each will be re-checked against every site and dropped unless a strong "
-    "majority already follow it, so a guessed rule is wasted. Reply with ONLY a JSON array of "
-    "objects, each {\"id\", \"operation\": \"free\", \"subject\": \"<field>\", "
-    "\"when\": {\"var\": \"<sibling field>\", \"op\": \"lt|le|gt|ge|eq|ne\", \"value\": <int>}, "
-    "\"cwe\": \"CWE-415\", \"description\": \"<why>\"}. Empty array if nothing is well supported."
+    "You review C/C++ memory code and propose data invariants in three forms, each a rule a "
+    "value's uses should obey:\n"
+    "- a TAG rule: a field is freed only when a sibling value satisfies a comparison (a union "
+    "discriminant, a reference count, a length sign) -- "
+    "{\"operation\": \"free\", \"subject\": \"<field>\", "
+    "\"when\": {\"var\": \"<sibling field>\", \"op\": \"lt|le|gt|ge|eq|ne\", \"value\": <int>}, \"cwe\": \"CWE-415\"}\n"
+    "- an INITIALIZED-RANGE rule: an array is indexed only when the index is bounded against a "
+    "sibling field -- {\"operation\": \"read\", \"subject\": \"<array field>\", "
+    "\"when\": {\"op\": \"lt|le|gt|ge\", \"bound\": \"<sibling field>\"}, \"cwe\": \"CWE-125\"}\n"
+    "- a TYPE-CHECK rule: an accessor is called only past a predicate check on its argument -- "
+    "{\"operation\": \"call\", \"call\": [\"<callee>\"], "
+    "\"when\": {\"holds\": \"<predicate function>\"}, \"cwe\": \"CWE-843\"}\n"
+    "You are given, per freed field / read array / called function, how many sites there are and "
+    "the guards, bounds and checks already seen. Propose only rules the evidence supports; each "
+    "will be re-checked against every site and dropped unless a strong majority already follow "
+    "it, so a guessed rule is wasted. Reply with ONLY a JSON array of such objects, each also "
+    "with \"id\" and \"description\". Empty array if nothing is well supported."
 )
 
 
@@ -276,10 +309,11 @@ def llm_proposer(client):
     `propose` still decides what is kept, so a hallucinated rule is rejected by the code."""
     import json
 
-    def _propose(evidence: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        if not evidence:
+    def _propose(evidence: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+        if not any((evidence or {}).get(k) for k in ("frees", "reads", "calls")):
             return []
-        user = ("Freed fields and the sibling comparisons guarding their frees:\n"
+        user = ("Freed fields, read arrays and called functions, with the guards, bounds and "
+                "checks already seen at their sites:\n"
                 + json.dumps(evidence, indent=2)
                 + "\n\nPropose the data invariants this evidence supports.")
         try:
