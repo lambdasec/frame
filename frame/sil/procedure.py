@@ -598,6 +598,12 @@ class Procedure:
     # name denotes storage, never an uninitialized scalar.
     array_locals: Set[str] = field(default_factory=set)
 
+    # Locals declared with the `static` storage-class specifier (`static json_t x`).
+    # They have static storage duration, not automatic: the address of one does not
+    # dangle when the function returns, so `return &x` is not a return of a stack
+    # address (CWE-562) and freeing one is not a non-heap free.
+    static_locals: Set[str] = field(default_factory=set)
+
     # The function's source did not parse cleanly (typically unexpanded statement
     # macros such as `Py_BEGIN_ALLOW_THREADS` with no semicolon). tree-sitter
     # error-recovers, so the CFG can drop whole statements and loops; dataflow

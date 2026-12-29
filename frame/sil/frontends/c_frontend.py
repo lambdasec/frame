@@ -886,15 +886,24 @@ class CFrontend:
         if name and self._current_proc is not None:
             self._current_proc.locals.setdefault(name, Typ.unknown_type())
 
+    def _record_static_local(self, is_static: bool, name: Optional[str]) -> None:
+        """Note a `static`-storage local (`static json_t x`). Its address does not
+        dangle after the function returns, so it is not a stack address."""
+        if is_static and name and self._current_proc is not None:
+            self._current_proc.static_locals.add(name)
+
     def _translate_declaration(self, node: TSNode) -> None:
         """Translate variable declaration"""
         type_node = node.child_by_field_name("type")
+        is_static = any(c.type == "storage_class_specifier" and self._get_text(c) == "static"
+                        for c in node.children)
         for child in node.children:
             if child.type == "init_declarator":
                 decl = child.child_by_field_name("declarator")
                 self._record_fixed_array_bound(decl)
                 self._record_array_from_string_init(decl, child.child_by_field_name("value"))
                 self._record_local(self._extract_identifier(decl))
+                self._record_static_local(is_static, self._extract_identifier(decl))
                 self._note_var_type(self._extract_identifier(decl), type_node)
                 self._note_scalar_type(decl, type_node)
                 self._note_element_type(decl, type_node)
@@ -909,6 +918,7 @@ class CFrontend:
                 self._record_fixed_array_bound(child)
                 var_name = self._extract_identifier(child)
                 self._record_local(var_name)
+                self._record_static_local(is_static, var_name)
                 self._note_var_type(var_name, type_node)
                 self._note_scalar_type(child, type_node)
                 self._note_element_type(child, type_node)

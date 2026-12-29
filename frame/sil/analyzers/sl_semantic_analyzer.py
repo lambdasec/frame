@@ -369,9 +369,21 @@ class SLSemanticAnalyzer:
                         break
                 break
 
-        # Analyze branches with NULL check context
+        # Analyze branches with NULL check context. Each branch is a separate path:
+        # it forks from the common pre-if heap, so a free in the `then` branch is not
+        # seen again in a mutually exclusive `else` branch, and an allocation one
+        # branch makes does not leak into the other. The branches' heaps are merged
+        # for the code after the if (_merge_if_heaps): a region is freed past the join
+        # only if every path that reaches the join freed it, so a free guarded by one
+        # condition is not read as a double free by a free guarded by another.
+        pre_if_heap = copy.deepcopy(self.heap)
         then_has_early_exit = False
+        reaching_heaps = []      # heaps of the paths that continue after the if
+        has_else = False
         for branch_type, branch in branches:
+            if branch_type == 'else':
+                has_else = True
+            self.heap = copy.deepcopy(pre_if_heap)
             if is_null_check and branch_type == 'then':
                 # Inside if (ptr == NULL) { ... } - ptr is known to be NULL here
                 old_null_check = self.in_null_check.copy()
@@ -397,6 +409,12 @@ class SLSemanticAnalyzer:
                 self.proven_non_null = old_proven
             else:
                 self._analyze_branch(branch, source, filename)
+            if not self._branch_always_exits(branch):
+                reaching_heaps.append(self.heap)
+        # The condition-false path reaches the code after the if when there is no else.
+        if not has_else:
+            reaching_heaps.append(copy.deepcopy(pre_if_heap))
+        self.heap = self._merge_if_heaps(pre_if_heap, reaching_heaps)
 
         # Early exit guard pattern: if (ptr == NULL) { exit(-1); }
         # After this if statement, ptr is proven non-NULL for the rest of the function
@@ -475,6 +493,41 @@ class SLSemanticAnalyzer:
             return self._branch_always_exits(node.child_by_field_name('consequence')) \
                 and self._branch_always_exits(body)
         return False
+
+    def _merge_if_heaps(
+        self,
+        pre: Dict[str, 'MemoryRegion'],
+        reaching: List[Dict[str, 'MemoryRegion']],
+    ) -> Dict[str, 'MemoryRegion']:
+        """Merge the heaps of the paths that reach the code after an if into the one
+        state that code runs in. A region is FREED past the join only when every
+        reaching path freed it (otherwise a free guarded by one branch's condition
+        is not seen as a double free by a free guarded by a different, mutually
+        exclusive condition). A region freed on only some paths falls back to its
+        pre-if state, so its later use on a path that did not free it is not a
+        spurious use-after-free either. A region introduced inside a branch is kept
+        only when every reaching path agrees on it. Merging over the reaching paths
+        (must-freed) favours precision: a double free that happens on only one of
+        several branches is left to the path-sensitive translator pass."""
+        if not reaching:
+            # Every path left the function; the code after the if is unreachable.
+            return pre
+        names = set(pre)
+        for h in reaching:
+            names |= set(h)
+        merged: Dict[str, MemoryRegion] = {}
+        for name in names:
+            regions = [h.get(name) for h in reaching]
+            if all(r is not None and r.state == HeapState.FREED for r in regions):
+                merged[name] = copy.deepcopy(next(r for r in regions if r is not None))
+            elif name in pre:
+                merged[name] = copy.deepcopy(pre[name])
+            else:
+                first = next((r for r in regions if r is not None), None)
+                if first is not None and all(
+                        r is not None and r.state == first.state for r in regions):
+                    merged[name] = copy.deepcopy(first)
+        return merged
 
     def _check_deref_in_expr(self, node: Any, loc: Location):
         """Check for pointer dereference of NULL or freed pointers."""

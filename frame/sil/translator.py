@@ -346,6 +346,13 @@ class SymbolicState:
     # Freed pointers
     freed: Set[str] = field(default_factory=set)
 
+    # Per freed name, the path facts (feasibility_constraints) in force at the free.
+    # A later free of the same name is a real double free only if some single path
+    # executes both, i.e. the two frees' facts are jointly satisfiable; the check
+    # consults the solver instead of firing on the union-joined `freed` flag alone
+    # (a free on one branch otherwise flags a free on a mutually exclusive branch).
+    freed_pc: Dict[str, List[Formula]] = field(default_factory=dict)
+
     # Origin of a pointer's storage: "heap" (malloc/new), "stack" (a fixed local
     # array or the address of a local). Used to decide CWE-590: freeing a var
     # whose origin is "stack" frees memory that was never on the heap. A var with
@@ -442,6 +449,7 @@ class SymbolicState:
             ) for k, v in self.tainted.items()},
             sanitized={k: list(v) for k, v in self.sanitized.items()},
             freed=set(self.freed),
+            freed_pc={k: list(v) for k, v in self.freed_pc.items()},
             heap_origin=dict(self.heap_origin),
             alloc_kind=dict(self.alloc_kind),
             owned_allocs=dict(self.owned_allocs),
@@ -4930,12 +4938,16 @@ class SILTranslator:
         checks = []
         addr = self._exp_to_str(instr.exp)
 
-        # Check for double-free
-        if state.is_freed(addr):
+        # Check for double-free. `freed` is union-joined across branches, so a free
+        # on one branch marks the name freed on a merged path; only report when some
+        # single path runs both frees (their path facts are jointly satisfiable).
+        if state.is_freed(addr) and self._double_free_on_feasible_path(
+                state.freed_pc.get(addr), state):
             check = self._create_double_free_check(instr, state, proc_name, addr)
             checks.append(check)
 
         state.mark_freed(addr)
+        state.freed_pc[addr] = list(state.feasibility_constraints)
 
         return checks, state
 
@@ -6037,8 +6049,12 @@ class SILTranslator:
                             print(f"[Translator] MISMATCHED-FREE: {routine}({freed_var}) "
                                   f"but allocated with {kind}")
 
-                # Check for double-free: freeing already freed memory
-                if state.is_freed(freed_var):
+                # Check for double-free: freeing already freed memory. The `freed`
+                # flag is union-joined, so a free on one branch marks the name freed
+                # on a merged path; only report when some single path runs both frees
+                # (their path facts are jointly satisfiable), not on the flag alone.
+                if state.is_freed(freed_var) and self._double_free_on_feasible_path(
+                        state.freed_pc.get(freed_var), state):
                     check = self._create_double_free_check(instr, state, proc_name, freed_var)
                     checks.append(check)
                     if self.verbose:
@@ -6050,8 +6066,10 @@ class SILTranslator:
                     if aid is not None:
                         self._release_alloc(state, aid)
 
-                # Mark as freed for use-after-free detection
+                # Mark as freed for use-after-free detection, recording the path facts
+                # in force so a later free can be tested for joint feasibility.
                 state.mark_freed(freed_var)
+                state.freed_pc[freed_var] = list(state.feasibility_constraints)
                 if self.verbose:
                     print(f"[Translator] Deallocation: {func_name}({freed_var})")
 
@@ -6236,6 +6254,20 @@ class SILTranslator:
             return bool(checker.is_satisfiable(formula))
         except Exception:
             return True
+
+    def _double_free_on_feasible_path(self, prior_pc, state: SymbolicState) -> bool:
+        """A repeat free of an already-freed name is a real double free only if some
+        single path executes both frees: the earlier free (its path facts `prior_pc`)
+        and this one (the current path facts). Report unless the solver proves the two
+        jointly unsatisfiable. Suppress-only: with no recorded facts, or on any solver
+        error, it returns True so a genuine double free is never dropped."""
+        if not prior_pc:
+            return True
+        facts = list(prior_pc) + list(state.feasibility_constraints)
+        if not facts:
+            return True
+        conj = facts[0] if len(facts) == 1 else self._build_conjunction(facts)
+        return self._feasibility_sat(conj)
 
     def _filter_infeasible_checks(self, checks):
         """Drop findings whose accumulated branch conditions are unsatisfiable: the
@@ -9239,13 +9271,18 @@ class SILTranslator:
         state.heap_origin.pop(target, None)
         state.freed.discard(target)
 
-        if target in fixed_arrays:
+        static_locals = getattr(self._cur_proc, "static_locals", None) or set()
+        if target in fixed_arrays and target not in static_locals:
             # A fixed local array is stack storage no matter what placeholder
-            # value the frontend binds at its declaration.
+            # value the frontend binds at its declaration (a `static` one is not).
             state.heap_origin[target] = "stack"
             return
         if isinstance(exp, ExpUnOp) and exp.op == "&":
-            state.heap_origin[target] = "stack"
+            # `p = &<lvalue>` is stack storage only when the lvalue lives in an
+            # automatic local's own storage; `&obj->f` / `&static_var` do not.
+            base = self._in_local_automatic_storage(exp.operand)
+            if base is not None and self._is_stack_local(base):
+                state.heap_origin[target] = "stack"
             return
         if self._is_null_literal(exp):
             # Null-ness is a path fact (`p == nil`), recorded by
@@ -10663,17 +10700,56 @@ class SILTranslator:
         state.alloc_kind.clear()
         return checks
 
+    def _in_local_automatic_storage(self, exp: Exp) -> Optional[str]:
+        """If `exp` is an lvalue that lives inside a declared local's OWN storage --
+        the local itself, or a field / array element reached from it by value
+        (`s.f`, `a[i]`, `s.arr[i]`, `m[i][j]`) -- return that local's name, else None.
+
+        Crossing a pointer leaves the local's storage, so the address of the result
+        is not the local's stack slot: an arrow field access (`p->f`), a dereference
+        (`*p`), or indexing a pointer local (`p[i]`, which is `*(p + i)`) all yield
+        None. `&object->json` with `object = malloc(...)` is a heap address, not a
+        stack one -- the false positive this guards against."""
+        exp = self._cast_strip(exp)
+        if isinstance(exp, ExpVar):
+            return str(exp.var)
+        if isinstance(exp, ExpFieldAccess):
+            if exp.is_arrow:
+                return None
+            return self._in_local_automatic_storage(exp.base)
+        if isinstance(exp, ExpIndex):
+            base = self._cast_strip(exp.base)
+            if isinstance(base, ExpVar):
+                # Indexing a bare local: within storage only for an array local;
+                # a pointer local dereferences through to its (heap/other) pointee.
+                name = str(base.var)
+                proc = self._cur_proc
+                if proc is not None and name in (getattr(proc, "array_locals", None) or set()):
+                    return name
+                return None
+            return self._in_local_automatic_storage(base)
+        return None
+
+    def _is_stack_local(self, name: str) -> bool:
+        """`name` is a declared local or parameter with AUTOMATIC storage: the
+        address of one dangles after the function returns. A `static` local has
+        static storage duration and is excluded."""
+        proc = self._cur_proc
+        if proc is not None and name in (getattr(proc, "static_locals", None) or set()):
+            return False
+        return self._is_declared_local(name)
+
     def _returns_stack_address(self, val: Exp, state: SymbolicState) -> bool:
-        """Does a return value hand back the address of a local? Either `&x` for a
-        declared local `x` (or `&x[i]`, `&s.f` on one), or a pointer variable
-        whose tracked storage origin is the stack -- a fixed local array that
-        decayed, or a pointer earlier set to the address of a local."""
+        """Does a return value hand back the address of a local? Either `&<lvalue>`
+        for an lvalue inside an automatic local's own storage (`&x`, `&s.f`, `&a[i]`),
+        or a pointer variable whose tracked storage origin is the stack -- a fixed
+        local array that decayed, or a pointer earlier set to the address of a local.
+        `&p->f` / `&p[i]` through a pointer, and the address of a `static` local, are
+        not stack addresses."""
         inner = self._cast_strip(val)
         if isinstance(inner, ExpUnOp) and inner.op == "&":
-            base = self._sole_var(self._cast_strip(inner.operand))
-            if base is None:
-                base = self._deref_base(inner.operand)
-            return base is not None and self._is_declared_local(base)
+            base = self._in_local_automatic_storage(inner.operand)
+            return base is not None and self._is_stack_local(base)
         v = self._sole_var(inner)
         return v is not None and state.heap_origin.get(v) == "stack"
 
@@ -11503,6 +11579,18 @@ class SILTranslator:
 
         # Freed: union (freed in either path)
         merged.freed = s1.freed | s2.freed
+        # The path facts under which each name was freed. Freed on both incoming
+        # paths -> the disjunctive join (never stronger than either, so a double
+        # free is never wrongly suppressed); freed on one -> that path's facts.
+        for name in merged.freed:
+            in1, in2 = name in s1.freed_pc, name in s2.freed_pc
+            if in1 and in2:
+                merged.freed_pc[name] = self._join_path_conditions(
+                    s1.freed_pc[name], s2.freed_pc[name])
+            elif in1:
+                merged.freed_pc[name] = list(s1.freed_pc[name])
+            elif in2:
+                merged.freed_pc[name] = list(s2.freed_pc[name])
 
         # Heap origin: keep only origins the two paths agree on. A var reaching a
         # free with different origins on different paths has no single provable

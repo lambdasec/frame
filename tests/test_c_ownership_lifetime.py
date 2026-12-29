@@ -227,3 +227,77 @@ def test_return_null_is_not_a_stack_address():
 def test_return_of_heap_pointer_through_alias_is_not_a_stack_address():
     src = "char* f(){char*p=malloc(8);char*q=p;return q;}"
     assert "CWE-562" not in _cwes(src)
+
+
+def test_return_of_address_of_heap_object_field_is_not_a_stack_address():
+    # &p->a is inside the pointee's storage, not the local p's own stack slot; a
+    # heap-returning constructor that hands back &obj->field is the common C idiom
+    # (jansson/json-c value constructors) and must not be flagged.
+    src = ("struct S{int a;};"
+           "int* f(){struct S*p=malloc(sizeof(struct S)); return &p->a;}")
+    assert "CWE-562" not in _cwes(src)
+
+
+def test_return_of_address_of_static_local_is_not_a_stack_address():
+    # A `static` local has static storage duration, not automatic; its address
+    # stays valid after the function returns.
+    src = "int* f(){static int x; return &x;}"
+    assert "CWE-562" not in _cwes(src)
+
+
+def test_return_of_address_of_pointer_element_is_not_a_stack_address():
+    # &p[2] dereferences a pointer parameter; it addresses whatever p points to,
+    # never the local p's own slot.
+    src = "int* f(int*p){return &p[2];}"
+    assert "CWE-562" not in _cwes(src)
+
+
+def test_return_of_address_of_local_struct_field_is_reported():
+    # &s.a for a local struct s is still a dangling stack address.
+    src = "struct S{int a;}; int* f(){struct S s; return &s.a;}"
+    assert "CWE-562" in _cwes(src)
+
+
+def test_return_of_address_of_local_array_element_is_reported():
+    src = "int* f(){int a[4]; return &a[1];}"
+    assert "CWE-562" in _cwes(src)
+
+
+# =============================================================================
+# CWE-415: Double-free is per path -- a free guarded by one condition is not a
+# double free of a free guarded by a different, mutually exclusive condition.
+# =============================================================================
+
+def test_sequential_double_free_is_reported():
+    src = "void f(){char*p=malloc(8);free(p);free(p);}"
+    assert "CWE-415" in _cwes(src)
+
+
+def test_frees_on_mutually_exclusive_branches_are_not_a_double_free():
+    # Each branch frees p once; the two frees never run on the same path.
+    src = "void f(int c){char*p=malloc(8); if(c){free(p);} else {free(p);}}"
+    assert "CWE-415" not in _cwes(src)
+
+
+def test_free_guarded_by_one_condition_then_free_guarded_by_another_is_not_a_double_free():
+    # The free under `if(a)` sets a state that makes `if(b)` unreachable on the
+    # same path (the json-c _json_object_set_string_len shape): the engine must
+    # read the guards, not fire on a union-joined freed flag.
+    src = ("void f(int n){char*p=malloc(8); int len=n;"
+           " if(len<0){free(p);len=0;}"
+           " if(len>0){free(p);}}")
+    assert "CWE-415" not in _cwes(src)
+
+
+def test_free_then_return_before_second_free_is_not_a_double_free():
+    # The guarded free returns, so the unconditional free runs only when the first
+    # did not.
+    src = "void f(int c){char*p=malloc(8); if(c){free(p);return;} free(p);}"
+    assert "CWE-415" not in _cwes(src)
+
+
+def test_conditional_free_then_unconditional_free_is_reported():
+    # free(p) under `if(c)` then free(p) unconditionally IS a double free on the
+    # c-true path; the path-sensitive pass must still catch it.
+    src = "void f(int c){char*p=malloc(8); if(c){free(p);} free(p);}"
+    assert "CWE-415" in _cwes(src)
