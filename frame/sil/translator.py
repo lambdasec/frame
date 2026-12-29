@@ -8945,14 +8945,51 @@ class SILTranslator:
         if has_call:
             proc = self._cur_proc
             params = {str(p) for p, _ in (proc.params if proc is not None else [])}
+            arg_bases = self._call_arg_bases(instr)
             for fact in pc:
                 for v in fact.free_vars():
                     if v.endswith(self._UNINIT_GHOST):
                         continue   # definedness is not memory a callee can reach
+                    # A pure type-predicate fact from a guard (`"json_is_array"(x) != 0`)
+                    # is not memory a call changes unless the call receives the object:
+                    # an accessor on one value (`array = json_to_array(json)`) does not
+                    # change whether a different value (`other_json`) is an array. Keeping
+                    # it only ever lets a later guard be proved, so it adds no false alarm.
+                    pred_base = self._predicate_fact_base(v)
+                    if pred_base is not None and pred_base not in arg_bases \
+                            and pred_base not in out:
+                        continue
                     if not (self._is_temp_name(v) or v in params
                             or self._is_declared_local(v)):
                         out.add(v)
         return out
+
+    _PRED_FACT = re.compile(r'^"[^"]+"\((?P<inner>.*)\)$')
+
+    def _predicate_fact_base(self, name: str) -> Optional[str]:
+        """The object a pure-predicate fact variable (`"fn"(obj->f)`) is about -- the
+        leading identifier of its argument -- else None for a non-predicate variable."""
+        m = self._PRED_FACT.match(str(name))
+        if not m:
+            return None
+        inner = m.group("inner").strip()
+        tok = re.split(r"->|\.|\[|\(|,|\s", inner, 1)[0].strip()
+        return tok or None
+
+    def _call_arg_bases(self, instr: Instr) -> Set[str]:
+        """The leading identifiers of a call's argument expressions (the objects it
+        receives and so may change), for both `Call` and expression-nested `ExpCall`s."""
+        bases: Set[str] = set()
+        calls = [instr] if isinstance(instr, Call) else []
+        for e in self._iter_instr_exps(instr):
+            calls += [sub for sub in self._walk_exp(e) if isinstance(sub, ExpCall)]
+        for c in calls:
+            for a in (getattr(c, "args", None) or []):
+                exp = a[0] if isinstance(a, tuple) else a
+                b = self._lvalue_base(self._cast_strip(exp)) if exp is not None else ""
+                if b:
+                    bases.add(b)
+        return bases
 
     def _advance_path_facts(self, pc: List[Formula], instr: Instr,
                             ghosts: bool = False) -> List[Formula]:

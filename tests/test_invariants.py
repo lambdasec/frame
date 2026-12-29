@@ -511,6 +511,22 @@ def test_c_requires_recognises_a_function_like_macro_predicate(tmp_path):
     assert len(found) == 1 and found[0].cwe_id == "CWE-843"
 
 
+def test_c_requires_type_guard_survives_an_unrelated_accessor_call(tmp_path):
+    """A type guard in a compound condition (`if (!json_is_string(a) || !json_is_string(b))
+    return;`) must still protect the accessor on `b` even though an accessor call on `a`
+    runs in between: that call does not change whether `b` has the checked type, so its pure
+    predicate fact must not be havoced. Generic: it holds for any predicate over an object
+    the intervening call does not receive."""
+    decls = ("int json_is_string(void *x);\nconst char* json_get_string(void *x);\n")
+    safe = decls + ("const char* f(void *a, void *b){ if (!json_is_string(a) || "
+                    "!json_is_string(b)) return 0; const char *x = json_get_string(a);"
+                    " return json_get_string(b); }\n")
+    assert _scan(tmp_path, "g_ok.c", safe, _pack(tmp_path, "c", GET_STRING_RULE, "a.toml"))[0] == []
+    bug = decls + "const char* f(void *a, void *b){ return json_get_string(b); }\n"
+    found, _ = _scan(tmp_path, "g_bug.c", bug, _pack(tmp_path, "c", GET_STRING_RULE, "b.toml"))
+    assert len(found) == 1 and found[0].cwe_id == "CWE-843"
+
+
 def test_c_requires_read_validation(tmp_path):
     # a `bound` condition is read-only.
     bad = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'
