@@ -63,13 +63,19 @@ def test_change_check_suppresses_a_stable_pre_existing_violation(tmp_path):
     before.mkdir()
     after.mkdir()
     # The unguarded helper is present in both states: a single scan flags it, the change
-    # check must not, because it is not what this change introduced.
+    # check must not, because it is not what this change introduced. The after file also
+    # gains leading lines, so the stable helper's finding shifts line number -- the diff
+    # must still match it by its line-independent key, not report it as new.
     _write(before, "vec.c", _GUARDED + _HELPER)
-    _write(after, "vec.c", _GUARDED + _HELPER + _BUG)
+    _write(after, "vec.c", "/* a new leading comment line */\n\n" + _GUARDED + _HELPER + _BUG)
     cc = change_check.run(str(before), str(after), language="c", min_sites=3)
     # Only the newly added unguarded read is reported, never the stable helper.
     procs = {v.procedure for v in cc.new_findings}
     assert procs == {"vget_bug"}
+    # A finding's path must be relative to the scanned tree; an absolute path would make
+    # every finding look new across the before/after diff (the macOS /var vs /private/var
+    # trap).
+    assert all(not v.path.startswith("/") for v in cc.new_findings)
 
 
 def test_change_check_reports_a_fix_as_findings_gone(tmp_path):

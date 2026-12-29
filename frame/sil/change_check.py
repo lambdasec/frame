@@ -57,11 +57,18 @@ def _scan_with_rules(tree: str, pack_paths: List[str], language: str,
     from frame.sil.scanner import FrameScanner, language_extensions
     from frame.sil.fingerprints import assign_fingerprints
 
-    scanner = FrameScanner(language=language, verify=True,
+    # The change check consumes only invariant findings, which `_check_invariants`
+    # decides with its own solver calls; the incorrectness-checker verify pass does
+    # not touch them, so skipping it is a large speedup with no effect here.
+    scanner = FrameScanner(language=language, verify=False,
                            packs=pack_paths, use_builtin_packs=use_builtin_packs)
-    root = Path(os.path.abspath(tree))
+    # Resolve the tree so a finding's location (which the scanner resolves) and the
+    # fingerprint root agree: on macOS a temp dir is `/var/...` but resolves to
+    # `/private/var/...`, and an unresolved root would leave every `path` absolute and
+    # make a stable finding look new in the before/after diff.
+    root = Path(os.path.realpath(tree))
     results = scanner.scan_directory(
-        str(tree), pattern=None, extensions=language_extensions(language),
+        str(root), pattern=None, extensions=language_extensions(language),
         project_root=root)
     assign_fingerprints(results, root)
     return results
