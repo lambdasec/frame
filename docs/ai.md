@@ -165,7 +165,43 @@ guarded_by = "paid"         # a condition every path to the write passes (as `ch
 
 A field is written by an assignment (`order.quantity = q`), a keyword or named argument (`Order.objects.create(quantity=q)`), a setter (`order.setQuantity(q)`, `set_quantity`), or a JavaScript object literal that holds only that key (`Order.create({ quantity: q })`). With several keys the lowering keeps no value per key. `model` holds when the object is of that class by evidence: a declared type, the class of `self` / `this`, the call that produced it, or the call's own name. A `guarded` entry can name `call` globs (`*.refund`) instead of a field.
 
-The verdicts are the hunt's own checks. A client-chosen value outside the bound, or a feasible path to the write that skips the guard, is a `business_logic_flaw` with the entry's CWE (default CWE-1284 for a bound, CWE-841 for a guard), at `solver-verified`. A write the engine cannot decide, such as a value computed or read from storage, is a warning. A full scan in which an entry meets no write warns that it checks nothing (a renamed function or field) and lists it under `invariants.stale` in the JSON. Invariants are checked for Python, JavaScript/TypeScript, Java and C#. [examples/business-logic](../examples/business-logic) has a pack and its output.
+The verdicts are the hunt's own checks. A client-chosen value outside the bound, or a feasible path to the write that skips the guard, is a `business_logic_flaw` with the entry's CWE (default CWE-1284 for a bound, CWE-841 for a guard), at `solver-verified`. A write the engine cannot decide, such as a value computed or read from storage, is a warning. A full scan in which an entry meets no write warns that it checks nothing (a renamed function or field) and lists it under `invariants.stale` in the JSON. The `bound` and `guarded` kinds are checked for Python, JavaScript/TypeScript, Java and C#. [examples/business-logic](../examples/business-logic) has a pack and its output.
+
+#### C / C++ data invariants (`requires`)
+
+A C or C++ pack states a data rule the engine checks over the path condition at a call, with no model. The `requires` kind says an operation on a value is allowed only on paths where a condition holds:
+
+```toml
+[pack]
+name = "jsonc-tags"
+language = "c"
+
+[[invariant]]
+id = "pdata-heap-only-when-len-negative"
+kind = "requires"
+operation = "free"          # the operation being guarded
+subject = "pdata"           # the freed lvalue's trailing field path (`pdata`, or `c_string.pdata`)
+when = { var = "len", op = "lt", value = 0 }   # the condition every such path must establish
+cwe = "CWE-415"
+function = ["json_object_set_string_len"]      # optional: only in these functions
+description = "pdata is owned heap memory only when len is negative"
+```
+
+On every scan the engine records the path condition at each `free` of a value whose trailing field path matches `subject`, grounds the abstract `when` variable (`len`) to the guard variable under the same object as the freed lvalue (`s->len`), and asks the solver whether the path establishes the condition. A path that provably establishes it is silent; a feasible path that reaches the free with the condition falsifiable is a `business_logic_flaw` with the entry's CWE at `solver-verified`, with the violating value as its witness; a free whose path says nothing about the guard variable is a warning, never a hard finding. `op` is one of `lt`, `le`, `gt`, `ge`, `eq`, `ne`; `value` is an integer. Correct guard and union tracking in C is what makes this sound: the free guarded by one condition is never read against a free guarded by a mutually exclusive one.
+
+The operation can instead be a call, and the condition a type check the value must pass before it (type-check-before-cast):
+
+```toml
+[[invariant]]
+id = "get-string-requires-is-string"
+kind = "requires"
+operation = "call"
+call = ["json_object_get_string"]            # the accessor the type check guards
+when = { holds = "json_object_is_type" }     # a predicate call on the same value must be truthy on the path
+cwe = "CWE-843"
+```
+
+The engine reports a call to one of the `call` callees that the path does not reach past a truthy `holds(...)` check on the same value: unlike a comparison, a missing type check is itself the flaw, so a call with no such check on the path is refuted.
 
 ## Proof-carrying findings (`--confirm-proofs`)
 

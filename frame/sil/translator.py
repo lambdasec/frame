@@ -1509,6 +1509,13 @@ class SILTranslator:
         # can a client-chosen number be outside a bound at a line). Same rules: reporting pass only,
         # never read by the analysis.
         self._value_facts: Dict[str, Dict[str, Any]] = {}
+        # Per procedure, the call sites a C/C++ data invariant is checked against
+        # (frame/sil/invariants.py `requires`): the path condition in force at each
+        # call, with the call's callee and argument lvalues, recorded per call (not
+        # bucketed by line, since a C guard and the call it guards can share a line).
+        # Reporting pass only, gated by `record_c_invariant_facts`; never read by the
+        # analysis, so no finding depends on it.
+        self._c_invariant_sites: Dict[str, List[Dict[str, Any]]] = {}
         self._prepare()
 
         # Inter-procedural summaries first, to a fixpoint (`run_ipa_fixpoint`).
@@ -1543,6 +1550,7 @@ class SILTranslator:
             setattr(self.program, "resource_proc_callees", set(self._resource_proc_callees))
             setattr(self.program, "path_guards", dict(self._path_guards))
             setattr(self.program, "value_facts", dict(self._value_facts))
+            setattr(self.program, "c_invariant_sites", dict(self._c_invariant_sites))
         except (AttributeError, TypeError):
             pass
 
@@ -1684,6 +1692,8 @@ class SILTranslator:
                 if vf is not None:
                     from .logic_facts import note as _note_values
                     _note_values(vf, instr, current_state, self._CLIENT_KINDS)
+                if self._is_c_lang and getattr(self, "record_c_invariant_facts", False):
+                    self._note_c_invariant_site(proc.name, instr, current_state)
                 node_checks, current_state = self._execute_instr(
                     instr, current_state, proc.name
                 )
@@ -6254,6 +6264,60 @@ class SILTranslator:
             return bool(checker.is_satisfiable(formula))
         except Exception:
             return True
+
+    def _note_c_invariant_site(self, proc_name: str, instr, state: SymbolicState) -> None:
+        """Record a C/C++ call site a data invariant may be checked against: the path
+        condition in force (a specific path's `feasibility_constraints`, deduped), the
+        callee name, and each argument's lvalue path and base. Per call, so a guard and
+        the call it guards sharing a line stay distinct. Never raises into the walk."""
+        from frame.sil.instructions import Call
+        try:
+            if not isinstance(instr, Call):
+                return
+            callee = str(getattr(instr, "func", "") or "")
+            callee = callee.strip().strip("'\"")
+            if callee.startswith("ExpConst("):      # `ExpConst('free')` -> free
+                callee = callee[len("ExpConst("):-1].strip().strip("'\"")
+            if not callee:
+                return
+            args_path, args_base = [], []
+            for a, _ in (getattr(instr, "args", None) or []):
+                args_path.append(self._lvalue_field_path(a))
+                args_base.append(self._lvalue_base(a))
+            line = getattr(getattr(instr, "loc", None), "line", 0) or 0
+            if not line:
+                return
+            pc = list(state.feasibility_constraints)
+            sites = self._c_invariant_sites.setdefault(proc_name, [])
+            key = (line, callee, tuple(args_path), tuple(id(f) for f in pc))
+            if any(s.get("_key") == key for s in sites):
+                return
+            if len(sites) < 200:
+                sites.append({"_key": key, "line": line, "callee": callee,
+                              "args_path": args_path, "args_base": args_base, "pc": pc})
+        except Exception:
+            pass
+
+    def _lvalue_field_path(self, exp) -> str:
+        """The trailing dotted field path of an lvalue: `pdata` for `s->pdata`,
+        `c_string.pdata` for `x->c_string.pdata`, the name for a plain variable."""
+        exp = self._cast_strip(exp)
+        if isinstance(exp, ExpVar):
+            return str(exp.var)
+        if isinstance(exp, ExpFieldAccess):
+            base = self._lvalue_field_path(exp.base)
+            fld = str(getattr(exp, "field_name", "") or "")
+            return f"{base}.{fld}" if base and fld else (fld or base)
+        return ""
+
+    def _lvalue_base(self, exp) -> str:
+        """The root object of an lvalue: `s` for `s->pdata` / `s->a.b`, the name for a var."""
+        exp = self._cast_strip(exp)
+        if isinstance(exp, ExpVar):
+            return str(exp.var)
+        if isinstance(exp, ExpFieldAccess):
+            return self._lvalue_base(exp.base)
+        return ""
 
     def _double_free_on_feasible_path(self, prior_pc, state: SymbolicState) -> bool:
         """A repeat free of an already-freed name is a real double free only if some

@@ -237,7 +237,7 @@ def test_no_invariant_pack_no_value_facts(tmp_path, monkeypatch):
     ('id = "a"\nkind = "guarded"\nguarded_by = "p"\n', "`field` or `call`"),
     ('id = "a"\nkind = "guarded"\ncall = ["x.y"]\nvalue = "v"\nguarded_by = "p"\n', "value goes with field"),
     ('id = "a"\nkind = "guarded"\nfield = "s"\nguarded_by = "("\n', "not a valid pattern"),
-    ('id = "a"\nkind = "limit"\nfield = "q"\n', "bound or guarded"),
+    ('id = "a"\nkind = "limit"\nfield = "q"\n', "kind must be one of"),
     ('id = "a b"\nkind = "bound"\nfield = "q"\nmin = 1\n', "id must be a name"),
     ('id = "a"\nkind = "bound"\nfield = "q.r"\nmin = 1\n', "field must be a name"),
     ('id = "a"\nkind = "bound"\nfield = "q"\nmin = 1\ncwe = "1284"\n', "cwe must look like"),
@@ -249,10 +249,135 @@ def test_invariants_are_validated(tmp_path, body, error):
 
 
 def test_invariants_are_code_packs_only(tmp_path):
+    # Not for IaC / policy packs.
     with pytest.raises(PackError, match="invariants are checked for"):
+        PackSet.build([_pack(tmp_path, "terraform", QTY)], builtin=False)
+    # bound / guarded belong to the OO languages; a C pack's invariant must be `requires`.
+    with pytest.raises(PackError, match="must be a `requires` rule"):
         PackSet.build([_pack(tmp_path, "c", QTY)], builtin=False)
     with pytest.raises(PackError, match="used twice"):
         PackSet.build([_pack(tmp_path, "python", QTY + "\n" + QTY)], builtin=False)
+
+
+# ---- C / C++ `requires` data invariants -------------------------------------------------
+
+PDATA_RULE = """[[invariant]]
+id = "pdata-heap-only-when-len-negative"
+kind = "requires"
+operation = "free"
+subject = "pdata"
+when = { var = "len", op = "lt", value = 0 }
+cwe = "CWE-415"
+description = "pdata is owned heap memory only when len is negative"
+"""
+
+_STRUCT = "struct S { int len; char *pdata; };\n"
+
+
+def test_c_requires_flags_a_free_outside_the_tag_condition(tmp_path):
+    src = _STRUCT + "void bad(struct S *s){ if (s->len >= 0) { free(s->pdata); } }\n"
+    found, _ = _scan(tmp_path, "bad.c", src, _pack(tmp_path, "c", PDATA_RULE))
+    assert len(found) == 1
+    assert found[0].cwe_id == "CWE-415"
+    assert found[0].sink_type == "invariant:pdata-heap-only-when-len-negative"
+    assert found[0].evidence == "solver-verified"
+
+
+def test_c_requires_is_silent_when_the_tag_condition_holds(tmp_path):
+    src = _STRUCT + "void good(struct S *s){ if (s->len < 0) { free(s->pdata); } }\n"
+    found, _ = _scan(tmp_path, "good.c", src, _pack(tmp_path, "c", PDATA_RULE))
+    assert found == []
+
+
+def test_c_requires_ignores_a_free_of_a_different_field(tmp_path):
+    src = ("struct S { int len; char *pdata; char *other; };\n"
+           "void f(struct S *s){ if (s->len >= 0) { free(s->other); } }\n")
+    found, _ = _scan(tmp_path, "other.c", src, _pack(tmp_path, "c", PDATA_RULE))
+    assert found == []
+
+
+def test_c_requires_is_undecided_when_the_guard_variable_is_absent(tmp_path):
+    # A free with no condition on `len` cannot be judged against the tag; a warning,
+    # never a hard finding.
+    src = _STRUCT + "void f(struct S *s){ free(s->pdata); }\n"
+    found, notes = _scan(tmp_path, "plain.c", src, _pack(tmp_path, "c", PDATA_RULE))
+    assert found == []
+    assert any("pdata-heap-only-when-len-negative" in n for n in notes)
+
+
+def test_c_requires_scopes_to_named_functions(tmp_path):
+    rule = PDATA_RULE + 'function = ["release"]\n'
+    src = (_STRUCT
+           + "void release(struct S *s){ if (s->len >= 0) { free(s->pdata); } }\n"
+           + "void other(struct S *s){ if (s->len >= 0) { free(s->pdata); } }\n")
+    found, _ = _scan(tmp_path, "scoped.c", src, _pack(tmp_path, "c", rule))
+    assert len(found) == 1
+    assert found[0].procedure.split("#")[0].endswith("release")
+
+
+@pytest.mark.parametrize("body, error", [
+    ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\n', "invariant needs `when"),
+    ('id = "a"\nkind = "requires"\nsubject = "p"\nwhen = { var = "n", op = "lt", value = 0 }\n', "operation must be"),
+    ('id = "a"\nkind = "requires"\noperation = "free"\nwhen = { var = "n", op = "lt", value = 0 }\n', "subject must be"),
+    ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nwhen = { var = "n", op = "between", value = 0 }\n', "op must be one of"),
+    ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nwhen = { var = "n", op = "lt", value = "x" }\n', "value must be an integer"),
+    ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nfield = "q"\nwhen = { var = "n", op = "lt", value = 0 }\n', "for bound / guarded"),
+])
+def test_c_requires_validation(tmp_path, body, error):
+    with pytest.raises(PackError, match=error):
+        PackSet.build([_pack(tmp_path, "c", "[[invariant]]\n" + body)], builtin=False)
+
+
+GET_STRING_RULE = """[[invariant]]
+id = "get-string-requires-is-string"
+kind = "requires"
+operation = "call"
+call = ["json_get_string"]
+when = { holds = "json_is_string" }
+cwe = "CWE-843"
+description = "json_get_string requires a json_is_string type check"
+"""
+
+_DECLS = "int json_is_string(void *x);\nconst char* json_get_string(void *x);\n"
+
+
+def test_c_requires_call_flags_a_cast_without_its_type_check(tmp_path):
+    src = _DECLS + "const char* f(void *x){ return json_get_string(x); }\n"
+    found, _ = _scan(tmp_path, "unsafe.c", src, _pack(tmp_path, "c", GET_STRING_RULE))
+    assert len(found) == 1
+    assert found[0].cwe_id == "CWE-843"
+    assert found[0].sink_type == "invariant:get-string-requires-is-string"
+
+
+def test_c_requires_call_is_silent_after_the_type_check(tmp_path):
+    src = _DECLS + "const char* f(void *x){ if (json_is_string(x)) { return json_get_string(x); } return 0; }\n"
+    found, _ = _scan(tmp_path, "safe.c", src, _pack(tmp_path, "c", GET_STRING_RULE))
+    assert found == []
+
+
+def test_c_requires_call_validation(tmp_path):
+    # operation = "call" needs `call`, not `subject`.
+    bad = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "call"\n'
+           'subject = "x"\nwhen = { holds = "chk" }\n')
+    with pytest.raises(PackError, match="subject is for operation"):
+        PackSet.build([_pack(tmp_path, "c", bad)], builtin=False)
+    # operation = "free" may not use `call`.
+    bad2 = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'
+            'subject = "p"\ncall = ["x"]\nwhen = { var = "n", op = "lt", value = 0 }\n')
+    with pytest.raises(PackError, match="call is for operation"):
+        PackSet.build([_pack(tmp_path, "c", bad2)], builtin=False)
+    # holds must be a predicate name.
+    bad3 = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "call"\n'
+            'call = ["f"]\nwhen = { holds = "a b" }\n')
+    with pytest.raises(PackError, match="holds must be the name"):
+        PackSet.build([_pack(tmp_path, "c", bad3)], builtin=False)
+
+
+def test_requires_rejected_in_an_oo_pack(tmp_path):
+    body = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'
+            'subject = "p"\nwhen = { var = "n", op = "lt", value = 0 }\n')
+    with pytest.raises(PackError, match="for c / cpp packs"):
+        PackSet.build([_pack(tmp_path, "python", body)], builtin=False)
 
 
 def test_a_hunt_check_becomes_an_entry_the_engine_refutes(tmp_path):

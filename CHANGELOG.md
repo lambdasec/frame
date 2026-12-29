@@ -2,6 +2,20 @@
 
 All notable changes to Frame are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Frame uses [semantic versioning](https://semver.org/). Each release's full notes are on the [releases page](https://github.com/lambdasec/frame/releases).
 
+## [Unreleased]
+
+### Added
+
+- **C / C++ data invariants (`requires`).** A C or C++ pack can state a data rule the engine checks over the path condition at a call, with no model, in two forms:
+  - A **tag** rule: an operation on a value (`operation = "free"`, `subject = "pdata"`) is allowed only on paths that establish a comparison (`when = { var = "len", op = "lt", value = 0 }`). The engine records the path condition at each matching `free`, grounds the abstract `when` variable to the guard variable under the same object as the freed lvalue, and asks the solver whether the path establishes the condition.
+  - A **type-check-before-cast** rule: a call to an accessor (`operation = "call"`, `call = ["json_object_get_string"]`) is allowed only past a truthy predicate check on the same value (`when = { holds = "json_object_is_type" }`); a call the path never reaches past such a check is itself the flaw.
+  A path that proves the condition is silent, a feasible path that reaches the operation with the condition falsifiable is a `business_logic_flaw` with the entry's CWE at `solver-verified` (with the violating value as the witness), and a comparison whose guard variable the path never mentions is a warning. The recording is gated so a plain C scan never pays for it. This extends the invariants feature (previously `bound` / `guarded`, OO languages only) to C/C++ memory, lifetime, and type-safety rules. See [docs/ai.md](docs/ai.md#c--c-data-invariants-requires).
+
+### Fixed
+
+- **No false `double_free` (CWE-415) for frees on mutually exclusive branches.** The engine treated the `freed` flag as unconditional across branches, so a free guarded by one condition was reported as a double free of a free guarded by a different, mutually exclusive condition (e.g. json-c `_json_object_set_string_len`, where the free under `len < 0` sets `len = 0` and so cannot reach the free under a later `len > curlen`). Both the path-sensitive translator detector and the separation-logic semantic analyzer are now guard-aware: the translator records each free's path facts and reports a repeat free only when the solver cannot prove the two jointly unsatisfiable (suppress-only), and the semantic analyzer forks each `if` branch from the common pre-branch heap and merges reaching paths so a region is freed past the join only when every reaching path freed it. Genuine sequential and conditional-then-unconditional double frees are still reported.
+- **No false `return_stack_address` (CWE-562) for heap, static, or pointer lvalues.** Heap-returning constructors handing back `&obj->field`, the address of a `static` local, and `&ptr[i]` through a pointer were reported as dangling stack addresses. The address of an lvalue is now flagged only when the lvalue lives in an automatic local's own storage (a bare local, or by-value field/array-element chains reached from one); an arrow field (`&p->f`), a pointer dereference, indexing a pointer local (`&p[i]`), and a `static` local are no longer flagged, while `&local`, `&s.field`, `&arr[i]` and a returned local array still are.
+
 ## [1.5.6] - 2026-12-26
 
 ### Fixed

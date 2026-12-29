@@ -1358,6 +1358,11 @@ class FrameScanner:
             translator.record_value_facts = bool(
                 (self.hunt_authz or self.collect_programs) and self._collecting_hunt_programs) \
                 or invariants_here
+            # C/C++ invariants need the per-line path conditions recorded too; this is
+            # the only thing that turns that recording on for C, so a plain C scan is
+            # unchanged.
+            translator.record_c_invariant_facts = bool(
+                invariants_here and self.language in ("c", "cpp"))
             checks = translator.translate_program()
             # Retain the translated program (it carries the per-handler authorization
             # facts) for a repo-scale authorization hunt. Works in every mode -- project

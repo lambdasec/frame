@@ -691,6 +691,61 @@ def _check_keys(origin: str, where: str, table: Dict[str, Any], allowed: set) ->
         raise _fail(origin, where, f"unknown key(s) {unknown}; allowed: {sorted(allowed)}")
 
 
+_REQUIRES_OPERATIONS = ("free", "call")
+_WHEN_OPS = ("lt", "le", "gt", "ge", "eq", "ne")
+_NAME_PATH = r"[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*"
+
+
+def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[str, Any]) -> None:
+    """Validate a C/C++ `requires` invariant. An `operation` is allowed only on paths
+    that establish `when`:
+
+      operation = "free", subject = "<field path>"   a free of that lvalue
+      operation = "call", call = ["<glob>", ...]      a call to one of those callees
+
+    `when` is either a comparison on a sibling value (`{var, op, value}`) or a type
+    check the operation's value must pass (`{holds = "<predicate call>"}`). Rejects the
+    bound / guarded keys so the two families never mix."""
+    for key in ("field", "model", "min", "max", "value", "guarded_by"):
+        if key in t:
+            raise _fail(origin, where, f"{key} is for bound / guarded invariants, not `requires`")
+    op = t.get("operation")
+    if op not in _REQUIRES_OPERATIONS:
+        raise _fail(origin, where, f"operation must be one of {', '.join(_REQUIRES_OPERATIONS)}")
+    entry["operation"] = op
+    if op == "free":
+        if "call" in t:
+            raise _fail(origin, where, "call is for operation = \"call\"")
+        subject = t.get("subject")
+        if not isinstance(subject, str) or not re.fullmatch(_NAME_PATH, subject or ""):
+            raise _fail(origin, where, "subject must be a field path as the code writes it (e.g. `pdata` or `c_string.pdata`)")
+        entry["subject"] = subject
+    else:                                    # operation == "call"
+        if "subject" in t:
+            raise _fail(origin, where, "subject is for operation = \"free\"; a call names `call`")
+        entry["call"] = _strings(origin, f"{where}.call", t.get("call", []), allow_empty=False)
+    when = t.get("when")
+    if not isinstance(when, dict):
+        raise _fail(origin, where, "a `requires` invariant needs `when = { var, op, value }` or `when = { holds = ... }`")
+    if "holds" in when:
+        _check_keys(origin, f"{where}.when", when, {"holds"})
+        holds = when.get("holds")
+        if not isinstance(holds, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", holds or ""):
+            raise _fail(origin, f"{where}.when", "holds must be the name of a predicate call (e.g. `json_object_is_type`)")
+        entry["when"] = {"holds": holds}
+        return
+    _check_keys(origin, f"{where}.when", when, {"var", "op", "value"})
+    var = when.get("var")
+    if not isinstance(var, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", var or ""):
+        raise _fail(origin, f"{where}.when", "var must be a name (the guard variable, e.g. `len`)")
+    if when.get("op") not in _WHEN_OPS:
+        raise _fail(origin, f"{where}.when", f"op must be one of {', '.join(_WHEN_OPS)}")
+    val = when.get("value")
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise _fail(origin, f"{where}.when", "value must be an integer")
+    entry["when"] = {"var": var, "op": when["op"], "value": val}
+
+
 def _taint_kind_value(kind: str) -> str:
     """A pack's source kind as the TaintKind value (`file_input` is `file`)."""
     return {"user_input": "user", "network_input": "network", "file_input": "file"}.get(kind, kind)
@@ -1317,8 +1372,9 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
         where = f"[[invariant]] #{i + 1}"
         _check_keys(origin, where, t, {"id", "kind", "field", "model", "min", "max", "value", "call",
                                        "guarded_by", "function", "cwe", "severity", "description",
-                                       "references"})
-        from frame.sil.invariants import DEFAULT_CWE, KINDS, LANGUAGES as INVARIANT_LANGUAGES
+                                       "references", "operation", "subject", "when"})
+        from frame.sil.invariants import (DEFAULT_CWE, KINDS, C_LANGUAGES,
+                                          LANGUAGES as INVARIANT_LANGUAGES)
         if language not in INVARIANT_LANGUAGES:
             raise _fail(origin, where, f"invariants are checked for {', '.join(INVARIANT_LANGUAGES)} packs")
         iid = t.get("id")
@@ -1329,8 +1385,34 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
         seen_invariants.add(iid)
         kind = t.get("kind")
         if kind not in KINDS:
-            raise _fail(origin, where, "kind must be bound or guarded")
+            raise _fail(origin, where, f"kind must be one of {', '.join(KINDS)}")
+        # `requires` is the C/C++ data invariant; `bound` / `guarded` are the value-fact
+        # checks for the OO languages. Keep them to their own languages.
+        if language in C_LANGUAGES and kind != "requires":
+            raise _fail(origin, where, "a c / cpp invariant must be a `requires` rule")
+        if language not in C_LANGUAGES and kind == "requires":
+            raise _fail(origin, where, "`requires` invariants are for c / cpp packs")
         entry: Dict[str, Any] = {"id": iid, "kind": kind}
+        if kind == "requires":
+            _invariant_requires(origin, where, t, entry)
+            cwe = t.get("cwe", DEFAULT_CWE[kind])
+            if not isinstance(cwe, str) or not re.fullmatch(r"CWE-\d+", cwe):
+                raise _fail(origin, where, "cwe must look like CWE-415")
+            entry["cwe"] = cwe
+            entry["function"] = _strings(origin, f"{where}.function", t.get("function", []), allow_empty=True)
+            if "description" in t:
+                if not isinstance(t["description"], str) or not t["description"].strip():
+                    raise _fail(origin, where, "description must be a non-empty string")
+                entry["description"] = t["description"].strip()
+            sev = t.get("severity", "medium")
+            if sev not in POLICY_SEVERITIES:
+                raise _fail(origin, where, f"severity must be one of {', '.join(POLICY_SEVERITIES)}")
+            entry["severity"] = sev
+            pack.invariants.append(entry)
+            continue
+        for key in ("operation", "subject", "when"):
+            if key in t:
+                raise _fail(origin, where, f"{key} is for `requires` invariants")
         for key in ("field", "model", "guarded_by", "description"):
             if key in t:
                 if not isinstance(t[key], str) or not t[key].strip():

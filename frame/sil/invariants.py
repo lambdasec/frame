@@ -40,10 +40,40 @@ import re
 from fnmatch import fnmatchcase
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
-KINDS = ("bound", "guarded")
-DEFAULT_CWE = {"bound": "CWE-1284", "guarded": "CWE-841"}
-# Languages whose translator records the value facts the checks read (not C / C++).
-LANGUAGES = ("python", "javascript", "typescript", "java", "csharp")
+KINDS = ("bound", "guarded", "requires")
+DEFAULT_CWE = {"bound": "CWE-1284", "guarded": "CWE-841", "requires": "CWE-672"}
+# `bound` / `guarded` are value-fact checks for the OO languages; `requires` is a
+# C / C++ data invariant checked over the path condition at a call (see `requires_results`).
+LANGUAGES = ("python", "javascript", "typescript", "java", "csharp", "c", "cpp")
+C_LANGUAGES = ("c", "cpp")
+# A `requires` operation and the callees it matches ("free" -> the heap releasers).
+_WHEN_OPS = {"lt": "Lt", "le": "Le", "gt": "Gt", "ge": "Ge", "eq": "Eq", "ne": "Neq"}
+
+
+def _c_releasers() -> frozenset:
+    try:
+        from frame.sil import c_facts
+        return frozenset(c_facts.releasers("heap")) | {"free"}
+    except Exception:
+        return frozenset({"free"})
+
+
+def _path_base_trailing(name: str) -> Tuple[str, str]:
+    """A path-condition variable's root object and trailing field: `s->len` and
+    `s.len` both split to (`s`, `len`); a plain name to (name, name)."""
+    parts = re.split(r"->|\.", str(name or ""))
+    parts = [p for p in parts if p]
+    if not parts:
+        return "", ""
+    return parts[0], parts[-1]
+
+
+def _path_endswith(field_path: str, subject: str) -> bool:
+    """Does the freed lvalue's field path end with the invariant's subject? `pdata`
+    matches `s.pdata` and `x.c_string.pdata`; `c_string.pdata` matches only the latter."""
+    fp = [p for p in re.split(r"->|\.", str(field_path or "")) if p]
+    sub = [p for p in re.split(r"->|\.", str(subject or "")) if p]
+    return bool(sub) and fp[-len(sub):] == sub
 
 
 class Site(NamedTuple):
@@ -255,6 +285,146 @@ def _decide(program, proc_name: str, entry: Dict[str, Any], site: Site) -> Optio
     return None
 
 
+def _when_formula(when: Dict[str, Any], var_name: str):
+    """The `when` condition as a pure formula over `var_name`: `{op, value}` ->
+    e.g. `Lt(Var(var_name), Const(value))`. None if the op or value is unusable."""
+    from frame.core import ast as _ast
+    op = _WHEN_OPS.get(str(when.get("op") or ""))
+    value = when.get("value")
+    if op is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    cls = getattr(_ast, op, None)
+    if cls is None:
+        return None
+    return cls(_ast.Var(var_name), _ast.Const(value))
+
+
+_HOLDS_VAR = re.compile(r'^"(?P<fn>[^"]+)"\((?P<inner>.*)\)$')
+
+
+def _pc_vars(pc: List[Any]) -> set:
+    out: set = set()
+    for f in pc:
+        try:
+            out |= set(f.free_vars())
+        except Exception:
+            pass
+    return out
+
+
+def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
+                      ) -> Optional[Tuple[str, str, List[Any]]]:
+    """Decide one `requires` site against the recorded path condition. The operation is
+    safe when the path entails `when`, refuted when a feasible path reaches it with
+    `when` falsifiable. For a comparison (`{var, op, value}`) a path that does not even
+    mention the guard variable is undecided (a warning); for a type check
+    (`{holds = ...}`) a path with no such check is refuted -- the missing check is the
+    flaw. The abstract `when` variable is grounded to the path variable under the same
+    object as the operation's value (`s->len`, `"is_string"(x)`)."""
+    from frame.core.ast import And, Not, Neq, Var, Const
+    subject = (site.get("args_path") or [""])[0]
+    base_hint = (site.get("args_base") or [""])[0]
+    pc = site.get("pc") or []
+    pc_vars = _pc_vars(pc)
+
+    if "holds" in when:
+        holds = str(when.get("holds") or "")
+        grounded = None
+        for v in pc_vars:
+            m = _HOLDS_VAR.match(str(v))
+            if not m or m.group("fn") != holds:
+                continue
+            inner = m.group("inner")
+            if not base_hint or _path_base_trailing(inner)[0] == base_hint or base_hint in inner:
+                grounded = v
+                break
+        if grounded is None:
+            return ("refuted", f"the operation runs without checking {holds}({subject})",
+                    [{"from": subject}])
+        wf = Neq(Var(grounded), Const(0))
+    else:
+        want = str(when.get("var") or "")
+        grounded = None
+        for v in pc_vars:
+            b, t = _path_base_trailing(v)
+            if t == want and (not base_hint or b == base_hint or not b):
+                grounded = v
+                break
+        if grounded is None:                 # same trailing name under any object
+            for v in pc_vars:
+                if _path_base_trailing(v)[1] == want:
+                    grounded = v
+                    break
+        if grounded is None:
+            return ("unknown", f"the path does not constrain {want!r}", [])
+        wf = _when_formula(when, grounded)
+        if wf is None:
+            return None
+
+    try:
+        from frame.checking.checker import EntailmentChecker
+        checker = EntailmentChecker()
+        violating = And(*(list(pc) + [Not(wf)])) if pc else Not(wf)
+        if not checker.is_satisfiable(violating):
+            return None                      # the path entails `when`: safe
+        value = None
+        try:
+            model = checker.satisfying_model(violating)
+            if isinstance(model, dict):
+                value = model.get(grounded)
+        except Exception:
+            value = None
+    except Exception as exc:
+        return ("unknown", f"engine could not decide: {type(exc).__name__}", [])
+    if "holds" in when:
+        rel = f"{when.get('holds')}({subject})"
+    else:
+        rel = f"{grounded} {when.get('op')} {when.get('value')}"
+    witness = [{"from": subject, "value": grounded, "equals": value}] if value is not None \
+        else [{"from": subject}]
+    return ("refuted", f"a path reaches the operation without {rel}", witness)
+
+
+def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result], set]:
+    """The `requires` (C/C++) invariants against the call sites recorded for this
+    program (`program.c_invariant_sites`). A refuted or undecided site is a result."""
+    sites_by_proc = getattr(program, "c_invariant_sites", None) or {}
+    releasers = _c_releasers()
+    procs = getattr(program, "procedures", None) or {}
+    out: List[Result] = []
+    met: set = set()
+    for entry in table:
+        if entry.get("kind") != "requires":
+            continue
+        op = entry.get("operation")
+        subject = entry.get("subject") or ""
+        globs = entry.get("call") or []
+        when = entry.get("when") or {}
+        for proc_name, recorded in sites_by_proc.items():
+            proc = procs.get(proc_name)
+            if proc is not None and not _in_scope(proc, entry):
+                continue
+            for s in recorded:
+                callee = s.get("callee") or ""
+                paths = s.get("args_path") or []
+                if op == "free":
+                    if callee not in releasers or not paths or not _path_endswith(paths[0], subject):
+                        continue
+                    what = f"free({paths[0]})"
+                else:                        # operation == "call"
+                    if not any(fnmatchcase(callee, g) or callee.rsplit(".", 1)[-1] == g for g in globs):
+                        continue
+                    what = f"{callee}({paths[0] if paths else ''})"
+                met.add(entry["id"])
+                try:
+                    v = _requires_verdict(program, s, when)
+                except Exception as exc:
+                    v = ("unknown", f"engine could not decide: {type(exc).__name__}", [])
+                if v is not None:
+                    out.append(Result(entry, proc_name, s["line"], v[0], f"{what}: {v[1]}", v[2]))
+    return out, met
+
+
 def check_program(program, table: Optional[List[Dict[str, Any]]] = None
                   ) -> Tuple[List[Result], set]:
     """Every invariant against every write it is about in `program`: the refuted and undecided
@@ -262,13 +432,19 @@ def check_program(program, table: Optional[List[Dict[str, Any]]] = None
     table = entries(program) if table is None else table
     if not table:
         return [], set()
-    vf = getattr(program, "value_facts", None) or {}
+    # `requires` (C/C++) invariants run over the recorded call sites, not the writes.
+    requires_table = [e for e in table if e.get("kind") == "requires"]
     out: List[Result] = []
     met: set = set()
+    if requires_table:
+        r_out, r_met = requires_results(program, requires_table)
+        out += r_out
+        met |= r_met
+    vf = getattr(program, "value_facts", None) or {}
     for proc in list((getattr(program, "procedures", None) or {}).values()):
         rec = vf.get(proc.name) or {}
         for entry in table:
-            if not _in_scope(proc, entry):
+            if entry.get("kind") == "requires" or not _in_scope(proc, entry):
                 continue
             try:
                 found = sites(program, proc, entry, rec.get("defs") or {})
@@ -290,7 +466,17 @@ def check_program(program, table: Optional[List[Dict[str, Any]]] = None
 
 def describe(r: Result) -> str:
     e = r.entry
-    if e["kind"] == "bound":
+    if e["kind"] == "requires":
+        when = e.get("when") or {}
+        what = f"free({e.get('subject')})" if e.get("operation") == "free" \
+            else f"{', '.join(e.get('call') or [])}(...)"
+        if "holds" in when:
+            cond = f"{when.get('holds')}(...) was checked"
+        else:
+            sym = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "==", "ne": "!="}.get(str(when.get("op")), when.get("op"))
+            cond = f"{when.get('var')} {sym} {when.get('value')}"
+        rule = f"{what} only when {cond}"
+    elif e["kind"] == "bound":
         rule = " and ".join(x for x in (
             f"{e.get('model') + '.' if e.get('model') else ''}{e['field']} >= {e['min']}" if e.get("min") is not None else "",
             f"{e.get('model') + '.' if e.get('model') else ''}{e['field']} <= {e['max']}" if e.get("max") is not None else "") if x)
