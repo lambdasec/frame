@@ -747,7 +747,7 @@ def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[
             raise _fail(origin, f"{where}.when", "bound must be a sibling field name (e.g. `length`)")
         entry["when"] = {"op": when["op"], "bound": bound}
         return
-    _check_keys(origin, f"{where}.when", when, {"var", "op", "value"})
+    _check_keys(origin, f"{where}.when", when, {"var", "op", "value", "required"})
     var = when.get("var")
     if not isinstance(var, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", var or ""):
         raise _fail(origin, f"{where}.when", "var must be a name (the guard variable, e.g. `len`)")
@@ -756,7 +756,12 @@ def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[
     val = when.get("value")
     if isinstance(val, bool) or not isinstance(val, int):
         raise _fail(origin, f"{where}.when", "value must be an integer")
-    entry["when"] = {"var": var, "op": when["op"], "value": val}
+    out = {"var": var, "op": when["op"], "value": val}
+    if "required" in when:                   # a path that never mentions the guard is refuted, not undecided
+        if not isinstance(when.get("required"), bool):
+            raise _fail(origin, f"{where}.when", "required must be true or false")
+        out["required"] = when["required"]
+    entry["when"] = out
 
 
 def _taint_kind_value(kind: str) -> str:

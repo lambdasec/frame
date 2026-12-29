@@ -418,7 +418,9 @@ def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
     want = str(when.get("var") or "")         # operation = "free", when = {var, op, value}
     grounded = _ground_field(pc_vars, base_hint, want)
     if grounded is None:
-        return ("unknown", f"the path does not constrain {want!r}", [])
+        if not when.get("required"):
+            return ("unknown", f"the path does not constrain {want!r}", [])
+        grounded = f"{base_hint}->{want}" if base_hint else want   # a free var: the check is simply missing
     wf = _when_formula(when, grounded)
     if wf is None:
         return None

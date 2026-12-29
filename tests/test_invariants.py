@@ -305,6 +305,39 @@ def test_c_requires_is_undecided_when_the_guard_variable_is_absent(tmp_path):
     assert any("pdata-heap-only-when-len-negative" in n for n in notes)
 
 
+REFCOUNT_RULE = """[[invariant]]
+id = "free-buffer-only-at-zero-refs"
+kind = "requires"
+operation = "free"
+subject = "buffer"
+when = { var = "refcount", op = "eq", value = 0, required = true }
+cwe = "CWE-416"
+description = "the buffer is freed only when refcount == 0"
+"""
+
+_OBJ = "struct Obj { int refcount; char *buffer; };\n"
+
+
+def test_c_requires_required_flags_a_missing_check(tmp_path):
+    # With `required`, a free that never establishes the condition is the bug, not a warning.
+    src = _OBJ + "void release(struct Obj *o){ free(o->buffer); }\n"
+    found, _ = _scan(tmp_path, "unsafe.c", src, _pack(tmp_path, "c", REFCOUNT_RULE))
+    assert len(found) == 1
+    assert found[0].cwe_id == "CWE-416" and found[0].evidence == "solver-verified"
+
+
+def test_c_requires_required_flags_a_wrong_check(tmp_path):
+    src = _OBJ + "void release(struct Obj *o){ if (o->refcount >= 0) { free(o->buffer); } }\n"
+    found, _ = _scan(tmp_path, "wrong.c", src, _pack(tmp_path, "c", REFCOUNT_RULE))
+    assert len(found) == 1 and found[0].cwe_id == "CWE-416"
+
+
+def test_c_requires_required_is_silent_when_the_check_holds(tmp_path):
+    src = _OBJ + "void release(struct Obj *o){ if (o->refcount == 0) { free(o->buffer); } }\n"
+    found, _ = _scan(tmp_path, "safe.c", src, _pack(tmp_path, "c", REFCOUNT_RULE))
+    assert found == []
+
+
 def test_c_requires_scopes_to_named_functions(tmp_path):
     rule = PDATA_RULE + 'function = ["release"]\n'
     src = (_STRUCT
@@ -322,6 +355,7 @@ def test_c_requires_scopes_to_named_functions(tmp_path):
     ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nwhen = { var = "n", op = "between", value = 0 }\n', "op must be one of"),
     ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nwhen = { var = "n", op = "lt", value = "x" }\n', "value must be an integer"),
     ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nfield = "q"\nwhen = { var = "n", op = "lt", value = 0 }\n', "for bound / guarded"),
+    ('id = "a"\nkind = "requires"\noperation = "free"\nsubject = "p"\nwhen = { var = "n", op = "lt", value = 0, required = "yes" }\n', "required must be true or false"),
 ])
 def test_c_requires_validation(tmp_path, body, error):
     with pytest.raises(PackError, match=error):
