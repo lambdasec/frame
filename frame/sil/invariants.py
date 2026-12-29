@@ -341,7 +341,13 @@ def _solve_requires(pc: List[Any], wf, witness_var: Optional[str], reason: str, 
     try:
         from frame.checking.checker import EntailmentChecker
         checker = EntailmentChecker()
-        violating = And(*(list(pc) + [Not(wf)])) if pc else Not(wf)
+        # `And` is a binary node, so conjoin the path condition by folding, never by
+        # splatting a list into one constructor call (that raised TypeError on any path
+        # with two or more facts, i.e. almost every guarded path, and silently turned the
+        # site into an "unknown").
+        violating = Not(wf)
+        for f in reversed(list(pc)):
+            violating = And(f, violating)
         if not checker.is_satisfiable(violating):
             return None
         value = None
@@ -410,6 +416,18 @@ def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
                 grounded = v
                 break
         if grounded is None:
+            # A function-like macro predicate (`json_is_string(j)`) is expanded before it
+            # reaches the path condition, so its name is gone and only the expansion
+            # (`j->type == STRING`) is on the path. We cannot match the name, but we can
+            # tell the check is present from the expansion: the clean guard constrains the
+            # predicate's argument, the injected bug constrains nothing. So when `holds`
+            # names a known function-like macro, a path that constrains the argument object
+            # is treated as checked; one that does not is still refuted.
+            macros = getattr(program, "function_macros", None) or set()
+            if holds in macros and base_hint:
+                for v in pc_vars:
+                    if _path_base_trailing(str(v))[0] == base_hint:
+                        return None
             return ("refuted", f"the operation runs without checking {holds}({subject})",
                     [{"from": subject}])
         return _solve_requires(pc, Neq(Var(grounded), Const(0)), None,
@@ -530,7 +548,13 @@ def evaluate_candidate(program, entry: Dict[str, Any]) -> Dict[str, int]:
     globs = entry.get("call") or []
     when = entry.get("when") or {}
     releasers = _c_releasers()
-    followers = violations = undecided = 0
+    # One operation in the source is visited on many paths and recorded once per path
+    # condition; count SOURCE sites, not path visits (a `free` line reached 14 ways is one
+    # site, not 14). Group by source identity -- the recorded `_key` without its path-id
+    # tail -- and collapse the visits: a site a feasible path refutes is a violation even
+    # if other paths are safe (`refuted` dominates `follower` dominates `undecided`).
+    order = {"undecided": 0, "follower": 1, "refuted": 2}
+    groups: Dict[Any, str] = {}
     for recorded in (getattr(program, "c_invariant_sites", None) or {}).values():
         for s in recorded:
             if _requires_site_label(op, subject, globs, releasers, s) is None:
@@ -539,12 +563,17 @@ def evaluate_candidate(program, entry: Dict[str, Any]) -> Dict[str, int]:
                 v = _requires_verdict(program, s, when)
             except Exception:
                 v = ("unknown", "", [])
-            if v is None:
-                followers += 1
-            elif v[0] == "refuted":
-                violations += 1
-            else:
-                undecided += 1
+            status = "follower" if v is None else ("refuted" if v[0] == "refuted" else "undecided")
+            key = s.get("_key")
+            key = key[:-1] if isinstance(key, tuple) else (
+                s.get("line"), s.get("kind"), s.get("callee"), tuple(s.get("args_path") or []),
+                s.get("array_path"), s.get("index_var"), s.get("index_const"))
+            prev = groups.get(key)
+            if prev is None or order[status] > order[prev]:
+                groups[key] = status
+    followers = sum(1 for st in groups.values() if st == "follower")
+    violations = sum(1 for st in groups.values() if st == "refuted")
+    undecided = sum(1 for st in groups.values() if st == "undecided")
     return {"followers": followers, "violations": violations,
             "undecided": undecided, "total": followers + violations + undecided}
 

@@ -441,6 +441,58 @@ def test_c_requires_read_ignores_a_different_array(tmp_path):
     assert found == []
 
 
+REQ_PDATA_RULE = PDATA_RULE.replace(
+    'when = { var = "len", op = "lt", value = 0 }',
+    'when = { var = "len", op = "lt", value = 0, required = true }')
+
+
+def test_c_requires_decides_a_path_with_several_separate_facts(tmp_path):
+    """Two nested guards put two separate facts on the path. The verdict must decide it, not
+    fall over: the path condition was once splatted into the binary `And` constructor, which
+    raised on any path of two or more facts and silently turned every such site into
+    'unknown' -- so the engine never decided a realistically guarded free."""
+    src = (_STRUCT
+           + "void r(struct S *s, int ok){ if (ok) { if (s->len < 0) { free(s->pdata); } } }\n")
+    found, _ = _scan(tmp_path, "multi.c", src, _pack(tmp_path, "c", REQ_PDATA_RULE))
+    assert found == []                                 # guarded on the only path that frees
+
+
+def test_c_requires_read_is_safe_under_a_short_circuit_and_guard(tmp_path):
+    """A read in the RHS of `i < length && arr[i]` runs only when the bound holds (short
+    circuit), so it is safe even though it is written inside the condition, not the body."""
+    src = (_ARR_STRUCT
+           + "int get(struct S *s, int i){ return (i >= 0 && i < s->length && s->data[i]); }\n")
+    found, _ = _scan(tmp_path, "sc.c", src, _pack(tmp_path, "c", INIT_RANGE_RULE))
+    assert found == []
+
+
+def test_c_requires_follows_a_local_copy_of_the_guard_field(tmp_path):
+    """A guard written on a local copy of the field (`cur = s->len; if (cur < 0) ...`) is
+    grounded back to the field, so the copy-guarded free is safe and the unguarded one is
+    still flagged."""
+    safe = _STRUCT + "void r(struct S *s){ int cur = s->len; if (cur < 0) { free(s->pdata); } }\n"
+    assert _scan(tmp_path, "copy_ok.c", safe, _pack(tmp_path, "c", REQ_PDATA_RULE, "a.toml"))[0] == []
+    bug = _STRUCT + "void r(struct S *s){ int cur = s->len; (void)cur; free(s->pdata); }\n"
+    found, _ = _scan(tmp_path, "copy_bug.c", bug, _pack(tmp_path, "c", REQ_PDATA_RULE, "b.toml"))
+    assert len(found) == 1 and found[0].sink_type == "invariant:pdata-heap-only-when-len-negative"
+
+
+_MACRO_DECLS = "#define IS_STR(x) ((x)->type == 1)\nstruct J { int type; char *s; };\nconst char* json_get_string(struct J *x){ return x->s; }\n"
+MACRO_RULE = GET_STRING_RULE.replace('when = { holds = "json_is_string" }',
+                                     'when = { holds = "IS_STR" }')
+
+
+def test_c_requires_recognises_a_function_like_macro_predicate(tmp_path):
+    """A function-like macro predicate (`IS_STR(x)`) is expanded before it reaches the path,
+    so its name is gone; the check is still recognised from the expansion constraining the
+    argument. The guarded call is safe, the unchecked one is flagged."""
+    safe = _MACRO_DECLS + "const char* f(struct J *x){ if (IS_STR(x)) { return json_get_string(x); } return 0; }\n"
+    assert _scan(tmp_path, "m_ok.c", safe, _pack(tmp_path, "c", MACRO_RULE, "a.toml"))[0] == []
+    bug = _MACRO_DECLS + "const char* f(struct J *x){ return json_get_string(x); }\n"
+    found, _ = _scan(tmp_path, "m_bug.c", bug, _pack(tmp_path, "c", MACRO_RULE, "b.toml"))
+    assert len(found) == 1 and found[0].cwe_id == "CWE-843"
+
+
 def test_c_requires_read_validation(tmp_path):
     # a `bound` condition is read-only.
     bad = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'

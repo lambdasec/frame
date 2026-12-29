@@ -31,6 +31,33 @@ def test_proposes_a_rule_the_majority_follows():
     assert c["_evidence"] == {"sites": 4, "followers": 3, "violations": 1}
 
 
+def test_follows_a_local_copy_in_the_majority():
+    """The json-c `pdata` shape: one free guarded directly, one through a local copy of the
+    field, one unguarded (the bug). The copy counts as following the rule, so two of three
+    sites follow and the rule is learned with the bug as the single violation."""
+    src = (_STRUCT
+           + "void a(struct S *s){ if (s->len < 0) { free(s->pdata); } }\n"
+           + "void b(struct S *s){ int cur = s->len; if (cur < 0) { free(s->pdata); } }\n"
+           + "void bug(struct S *s){ free(s->pdata); }\n")
+    _, cands = _mine(src, min_sites=3)
+    assert len(cands) == 1
+    assert cands[0]["subject"] == "pdata"
+    assert cands[0]["_evidence"]["followers"] == 2
+    assert cands[0]["_evidence"]["violations"] == 1
+
+
+def test_counts_source_sites_not_path_visits():
+    """One free line reached on several paths is one site, not several. A single guarded free
+    line visited on two paths plus one unguarded line is two source sites, so with
+    `min_sites = 3` nothing is learned -- path-visit counting would have inflated it."""
+    src = (_STRUCT
+           + "void a(struct S *s, int k){ int x = 0; if (k > 0) { x = 1; } else { x = 2; }\n"
+           + "  (void)x; if (s->len < 0) { free(s->pdata); } }\n"
+           + "void bug(struct S *s){ free(s->pdata); }\n")
+    _, cands = _mine(src, min_sites=3)
+    assert cands == []
+
+
 def test_will_not_learn_from_a_minority():
     # Only one free follows the guard; the rest do not -- below the threshold, so no rule.
     src = _STRUCT + "void a(struct S *s){ if (s->len < 0) { free(s->pdata); } }\n" + "".join(

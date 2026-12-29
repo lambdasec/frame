@@ -68,11 +68,14 @@ def create_parser() -> argparse.ArgumentParser:
     learn_parser = subparsers.add_parser(
         "learn-invariants",
         help="Propose C/C++ data invariants (`requires` rules) from a codebase's own evidence",
-        description="Read the free sites across C/C++ files and propose a `requires` invariant "
-                    "for each field whose frees a strong majority guard the same way. The rule is "
-                    "learned from the majority, never the one buggy site, so the frees that break it "
-                    "are exactly what the engine flags once the rule is applied. Writes a reviewable "
-                    "pack; it never changes a scan on its own."
+        description="Read the operation sites across C/C++ files and propose the `requires` "
+                    "invariants the evidence supports: a tag rule for a field whose frees a majority "
+                    "guard the same way, an initialized-range rule for an array whose reads a majority "
+                    "bound against the same sibling field, and a type-check rule for an accessor a "
+                    "majority call only past the same predicate. Each rule is learned from the "
+                    "majority, never the one buggy site, so the sites that break it are exactly what "
+                    "the engine flags once the rule is applied. Writes a reviewable pack; it never "
+                    "changes a scan on its own. The lifetime form is left to hand authoring."
     )
     learn_parser.add_argument("target", nargs="?", default=".", help="Directory to read (default: .)")
     learn_parser.add_argument("-o", "--save", metavar="PATH",
@@ -88,6 +91,11 @@ def create_parser() -> argparse.ArgumentParser:
                               help="Most C/C++ files read (default: 5000)")
     learn_parser.add_argument("-f", "--format", default="text", choices=["text", "json"],
                               help="Output format when not writing a pack (default: text)")
+    learn_parser.add_argument("--config",
+                              help="Path to a .frame.toml / pyproject.toml with a [tool.frame] table "
+                                   "(for [llm] under --llm). Default: the nearest one above the target.")
+    learn_parser.add_argument("--no-config", action="store_true",
+                              help="Ignore any .frame.toml / [tool.frame] configuration")
 
     # === IAC command ===
     iac_parser = subparsers.add_parser(
@@ -821,6 +829,7 @@ def cmd_learn_invariants(args) -> int:
                 break
 
     by_lang: Dict[str, Dict[str, Any]] = {"c": {}, "cpp": {}}
+    macros_by_lang: Dict[str, set] = {"c": set(), "cpp": set()}
     scanned = 0
     for p in files:
         lang = language_for_file(p)
@@ -834,6 +843,7 @@ def cmd_learn_invariants(args) -> int:
             rel = os.path.relpath(p, root if os.path.isdir(root) else os.path.dirname(root))
             for proc, ss in (getattr(prog, "c_invariant_sites", None) or {}).items():
                 by_lang[lang][f"{rel}:{proc}"] = ss
+            macros_by_lang[lang] |= set(getattr(prog, "function_macros", None) or set())
             scanned += 1
         except Exception:
             continue
@@ -852,7 +862,8 @@ def cmd_learn_invariants(args) -> int:
     for lang, merged in by_lang.items():
         if not merged:
             continue
-        prog = types.SimpleNamespace(c_invariant_sites=merged)
+        prog = types.SimpleNamespace(c_invariant_sites=merged,
+                                     function_macros=macros_by_lang[lang])
         cands = invariant_mine.mine(prog, threshold=args.threshold, min_sites=args.min_sites)
         if proposer is not None:
             have = {c["id"] for c in cands}

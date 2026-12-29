@@ -6296,6 +6296,16 @@ class SILTranslator:
             if not line:
                 return
             pc = list(state.feasibility_constraints)
+            # A guard written on a local copy of a struct field (`cur = s->len; if (cur
+            # < 0) ...`) mentions only the copy. Add the copy's `cur == s->len` equality
+            # so the field can be grounded; `_fact_term` deliberately omits field RHSs
+            # from the global path facts, so this stays local to the invariant site.
+            copies = self._field_copies(self._cur_proc) if self._cur_proc is not None else {}
+            if copies:
+                pc_names = {v for f in pc for v in getattr(f, "free_vars", lambda: [])()}
+                extra_copies = [eq for local, eq in copies.items() if local in pc_names]
+                if extra_copies:
+                    pc = pc + extra_copies
             sites = self._c_invariant_sites.setdefault(proc_name, [])
 
             def record(site: Dict[str, Any], key) -> None:
@@ -6325,8 +6335,8 @@ class SILTranslator:
             for exp in self._iter_instr_exps(instr):
                 if exp is skip:
                     continue
-                for sub in self._walk_exp(exp):
-                    if not isinstance(sub, ExpIndex) or id(sub) in seen:
+                for sub, sc_guards in self._short_circuit_reads(exp):
+                    if id(sub) in seen:
                         continue
                     seen.add(id(sub))
                     arr = self._lvalue_field_path(sub.base)
@@ -6336,12 +6346,107 @@ class SILTranslator:
                     ivar = str(idx.var) if isinstance(idx, ExpVar) else None
                     iconst = idx.value if isinstance(idx, ExpConst) and isinstance(getattr(idx, "value", None), int) \
                         and not isinstance(idx.value, bool) else None
+                    # A read in the RHS of `idx < n && arr[idx]` is reached only when the
+                    # LHS holds (short-circuit), so the LHS is a guard on this read even
+                    # though it is not yet on the path condition at the branch. Without
+                    # this, the condition-expression read is recorded unguarded and a
+                    # bound rule reports a false positive on correct `&&`-guarded code.
+                    read_pc = pc
+                    if sc_guards:
+                        extra = []
+                        for g_exp, assume_true in sc_guards:
+                            try:
+                                f = self._feasibility_guard(g_exp, assume_true)
+                            except Exception:
+                                f = None
+                            if f is not None:
+                                extra.append(f)
+                        if extra:
+                            read_pc = pc + extra
                     record({"kind": "read", "line": line, "array_path": arr,
                             "array_base": self._lvalue_base(sub.base),
-                            "index_var": ivar, "index_const": iconst, "pc": pc},
-                           (line, "read", arr, ivar, iconst, tuple(id(f) for f in pc)))
+                            "index_var": ivar, "index_const": iconst, "pc": read_pc},
+                           (line, "read", arr, ivar, iconst, tuple(id(f) for f in read_pc)))
         except Exception:
             pass
+
+    def _field_copies(self, proc) -> Dict[str, Any]:
+        """`{local: Eq(local, base.field)}` for each local a procedure assigns exactly
+        once from a struct-field read (`cur = s->len`) where neither that field nor its
+        base object is written anywhere in the procedure, so a guard on the copy can be
+        grounded back to the field. Memoised per procedure. Used only to enrich a
+        recorded invariant site's path condition, never the global path facts."""
+        from frame.core.ast import Eq, Var
+        cache = getattr(self, "_field_copy_cache", None)
+        if cache is None:
+            cache = self._field_copy_cache = {}
+        key = id(proc)
+        if key in cache:
+            return cache[key]
+        rhs_of: Dict[str, Any] = {}      # local -> set of field path-names it is assigned
+        written: set = set()             # field path-names, their fields, and base objects
+        try:
+            from frame.sil.instructions import Assign, Store
+            for instr in proc.get_all_instrs():
+                if isinstance(instr, Store):
+                    written.add(self._lvalue_base(instr.addr))
+                    fp = self._lvalue_field_path(instr.addr)
+                    if "." in fp:                        # a field write `s->f = ...`
+                        written.add(fp); written.add(fp.split(".")[-1])
+                if not isinstance(instr, Assign) or getattr(instr, "is_uninit_decl", False):
+                    continue
+                tgt = self._get_var_name(instr.id)
+                if "." in tgt:                           # a field write lowered as an Assign
+                    written.add(tgt); written.add(tgt.split(".")[-1])
+                    continue
+                rhs = self._cast_strip(instr.exp)
+                if isinstance(rhs, (ExpFieldAccess, ExpIndex)):
+                    fp = self._lvalue_field_path(rhs)    # already includes the base: `s.len`
+                    rhs_of.setdefault(tgt, set()).add(fp if "." in fp else None)
+                else:
+                    rhs_of.setdefault(tgt, set()).add(None)
+        except Exception:
+            cache[key] = {}
+            return {}
+        out: Dict[str, Any] = {}
+        for local, names in rhs_of.items():
+            if len(names) != 1:
+                continue
+            name = next(iter(names))
+            if not name:
+                continue
+            base, field = name.split(".", 1)[0], name.split(".")[-1]
+            if local in written or base in written or field in written or name in written:
+                continue
+            out[local] = Eq(Var(local), Var(name))
+        cache[key] = out
+        return out
+
+    def _short_circuit_reads(self, exp, acc=()):
+        """Yield every `ExpIndex` under `exp` with the short-circuit guards that must
+        hold for it to be evaluated: a read in the RHS of `a && b` is guarded by `a`
+        (assume true), one in the RHS of `a || b` by `a` (assume false). Each guard is
+        `(guard_exp, assume_true)`, ready for `_feasibility_guard`."""
+        if isinstance(exp, ExpBinOp) and exp.op in ("&&", "||", "and", "or"):
+            yield from self._short_circuit_reads(exp.left, acc)
+            extra = acc + ((exp.left, exp.op in ("&&", "and")),)
+            yield from self._short_circuit_reads(exp.right, extra)
+            return
+        if isinstance(exp, ExpIndex):
+            yield exp, acc
+        if not isinstance(exp, Exp):
+            return
+        for child in vars(exp).values():
+            if isinstance(child, Exp):
+                yield from self._short_circuit_reads(child, acc)
+            elif isinstance(child, (list, tuple)):
+                for item in child:
+                    if isinstance(item, Exp):
+                        yield from self._short_circuit_reads(item, acc)
+                    elif isinstance(item, tuple):
+                        for sub in item:
+                            if isinstance(sub, Exp):
+                                yield from self._short_circuit_reads(sub, acc)
 
     def _lvalue_field_path(self, exp) -> str:
         """The trailing dotted field path of an lvalue: `pdata` for `s->pdata`,

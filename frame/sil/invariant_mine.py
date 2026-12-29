@@ -86,7 +86,9 @@ def _free_groups(program) -> Dict[str, List[Dict[str, Any]]]:
             if field:
                 groups[field].append({"pc": s.get("pc") or [],
                                       "args_path": [paths[0]],
-                                      "args_base": [bases[0] if bases else ""]})
+                                      "args_base": [bases[0] if bases else ""],
+                                      "line": s.get("line"), "kind": "call",
+                                      "callee": s.get("callee"), "_key": s.get("_key")})
     return groups
 
 
@@ -366,18 +368,28 @@ def to_pack_toml(language: str, candidates: List[Dict[str, Any]]) -> str:
 
 
 def _count_sites(program, sites: List[Dict[str, Any]], when: Dict[str, Any]) -> tuple:
-    """(followers, violations) for a candidate `when` across its sites, decided by the real
-    engine verdict (a None verdict follows the rule, a refuted one breaks it)."""
-    followers = non = 0
+    """(followers, violations) for a candidate `when`, decided by the real engine verdict.
+    Counts SOURCE sites, not path visits: one operation recorded once per path condition is
+    one site, so the visits of a source line are collapsed (a line a feasible path refutes
+    is a violation even if other paths are safe: refuted dominates follower dominates
+    undecided)."""
+    order = {"undecided": 0, "follower": 1, "refuted": 2}
+    groups: Dict[Any, str] = {}
     for s in sites:
         try:
             v = _inv._requires_verdict(program, s, when)
         except Exception:
             v = ("unknown", "", [])
-        if v is None:
-            followers += 1
-        elif v[0] == "refuted":
-            non += 1
+        status = "follower" if v is None else ("refuted" if v[0] == "refuted" else "undecided")
+        key = s.get("_key")
+        key = key[:-1] if isinstance(key, tuple) else (
+            s.get("line"), s.get("kind"), s.get("callee"), tuple(s.get("args_path") or []),
+            s.get("array_path"), s.get("index_var"), s.get("index_const"))
+        prev = groups.get(key)
+        if prev is None or order[status] > order[prev]:
+            groups[key] = status
+    followers = sum(1 for st in groups.values() if st == "follower")
+    non = sum(1 for st in groups.values() if st == "refuted")
     return followers, non
 
 
