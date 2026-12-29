@@ -353,6 +353,15 @@ class SymbolicState:
     # (a free on one branch otherwise flags a free on a mutually exclusive branch).
     freed_pc: Dict[str, List[Formula]] = field(default_factory=dict)
 
+    # C/C++ lifetime invariants (pack-declared `operation = "lifetime"`), tracked
+    # path-sensitively only when such an invariant is active. `lifetime_edges` maps a
+    # holder object to the referents it was made to reference (an establish call);
+    # `lifetime_danglers` maps a holder to the path facts at which its referent was
+    # freed (a free call), so a later use of the holder on a feasible path is a
+    # use-after-free through the reference. Both empty (and skipped) otherwise.
+    lifetime_edges: Dict[str, set] = field(default_factory=dict)
+    lifetime_danglers: Dict[str, List[Formula]] = field(default_factory=dict)
+
     # Origin of a pointer's storage: "heap" (malloc/new), "stack" (a fixed local
     # array or the address of a local). Used to decide CWE-590: freeing a var
     # whose origin is "stack" frees memory that was never on the heap. A var with
@@ -450,6 +459,9 @@ class SymbolicState:
             sanitized={k: list(v) for k, v in self.sanitized.items()},
             freed=set(self.freed),
             freed_pc={k: list(v) for k, v in self.freed_pc.items()},
+            lifetime_edges={k: set(v) for k, v in self.lifetime_edges.items()},
+            lifetime_danglers={k: {**v, "pc": list(v.get("pc") or [])}
+                               for k, v in self.lifetime_danglers.items()},
             heap_origin=dict(self.heap_origin),
             alloc_kind=dict(self.alloc_kind),
             owned_allocs=dict(self.owned_allocs),
@@ -1030,6 +1042,10 @@ class SILTranslator:
         """
         self.program = program or Program()
         self.verbose = verbose
+        # Parsed C/C++ `operation = "lifetime"` invariant specs (set by the scanner
+        # before `translate_program` when one is active; `translate_program` must not
+        # reset it). Empty by default, so a plain scan does no lifetime work.
+        self.c_lifetime_specs: List[Dict[str, Any]] = []
         self._ipa = ipa if ipa is not None else IPAState()
         self._file_key = file_key
         self._project = project
@@ -1694,6 +1710,8 @@ class SILTranslator:
                     _note_values(vf, instr, current_state, self._CLIENT_KINDS)
                 if self._is_c_lang and getattr(self, "record_c_invariant_facts", False):
                     self._note_c_invariant_site(proc.name, instr, current_state)
+                    if self.c_lifetime_specs:
+                        self._apply_lifetime_invariants(proc.name, instr, current_state)
                 node_checks, current_state = self._execute_instr(
                     instr, current_state, proc.name
                 )
@@ -6345,6 +6363,93 @@ class SILTranslator:
         if isinstance(exp, ExpFieldAccess):
             return self._lvalue_base(exp.base)
         return ""
+
+    def _lifetime_read_bases(self, instr) -> set:
+        """Variable names read by this instruction (a Store's write target excluded).
+        A holder used anywhere -- as a call argument, `&holder`, or `holder->f` -- has
+        its name among these, since walking yields the inner `ExpVar`."""
+        from frame.sil.instructions import Store
+        skip = instr.addr if isinstance(instr, Store) else None
+        bases: set = set()
+        for exp in self._iter_instr_exps(instr):
+            if exp is skip:
+                continue
+            for sub in self._walk_exp(exp):
+                if isinstance(sub, ExpVar):
+                    bases.add(str(sub.var))
+        return bases
+
+    def _lifetime_callee(self, instr) -> str:
+        callee = str(getattr(instr, "func", "") or "").strip().strip("'\"")
+        if callee.startswith("ExpConst("):
+            callee = callee[len("ExpConst("):-1].strip().strip("'\"")
+        return callee
+
+    def _note_lifetime_seen(self, proc_name: str, inv_id) -> None:
+        """A marker that a lifetime rule's establish call fired in this procedure, so the
+        rule is not reported as stale when it produced no violation."""
+        sites = self._c_invariant_sites.setdefault(proc_name, [])
+        key = ("lifetime_seen", inv_id)
+        if not any(s.get("_key") == key for s in sites) and len(sites) < 200:
+            sites.append({"_key": key, "kind": "lifetime_seen", "invariant_id": inv_id})
+
+    def _apply_lifetime_invariants(self, proc_name: str, instr, state: SymbolicState) -> None:
+        """Path-sensitive use-after-free through a reference, for pack
+        `operation = "lifetime"` rules. An establish call records a holder -> referent
+        edge; a free call marks every holder of that referent dangling with the path
+        facts; a read of a dangling holder on a jointly-satisfiable path is recorded as
+        a `lifetime_violation` site (emitted by `invariants.requires_results`). Never
+        raises into the walk."""
+        from frame.sil.instructions import Call
+        try:
+            line = getattr(getattr(instr, "loc", None), "line", 0) or 0
+            if isinstance(instr, Call):
+                callee = self._lifetime_callee(instr)
+                args = [a for a, _ in (getattr(instr, "args", None) or [])]
+                for spec in self.c_lifetime_specs:
+                    est = spec.get("establish") or {}
+                    if callee and callee in est.get("calls", ()):
+                        hi, ri = est.get("holder", -1), est.get("referent", -1)
+                        if 0 <= hi < len(args) and 0 <= ri < len(args):
+                            holder, referent = self._lvalue_base(args[hi]), self._lvalue_base(args[ri])
+                            if holder and referent:
+                                state.lifetime_edges.setdefault(holder, set()).add(referent)
+                                state.lifetime_danglers.pop(holder, None)   # freshly (re)established
+                                self._note_lifetime_seen(proc_name, spec.get("id"))
+                    fr = spec.get("free") or {}
+                    if callee and callee in fr.get("calls", ()):
+                        ri = fr.get("referent", -1)
+                        if 0 <= ri < len(args):
+                            referent = self._lvalue_base(args[ri])
+                            if referent:
+                                for h, refs in state.lifetime_edges.items():
+                                    if referent in refs:
+                                        state.lifetime_danglers[h] = {
+                                            "pc": list(state.feasibility_constraints),
+                                            "referent": referent, "id": spec.get("id"),
+                                            "cwe": spec.get("cwe")}
+            if state.lifetime_danglers and line:
+                reads = self._lifetime_read_bases(instr)
+                for h in list(state.lifetime_danglers):
+                    if h not in reads:
+                        continue
+                    d = state.lifetime_danglers[h]
+                    dpc = d.get("pc") or []
+                    facts = list(dpc) + list(state.feasibility_constraints)
+                    if facts:
+                        conj = facts[0] if len(facts) == 1 else self._build_conjunction(facts)
+                        if not self._feasibility_sat(conj):
+                            continue
+                    sites = self._c_invariant_sites.setdefault(proc_name, [])
+                    key = (line, "lifetime_violation", h, d.get("id"))
+                    if any(s.get("_key") == key for s in sites):
+                        continue
+                    if len(sites) < 200:
+                        sites.append({"_key": key, "kind": "lifetime_violation", "line": line,
+                                      "holder": h, "referent": d.get("referent"),
+                                      "invariant_id": d.get("id"), "pc": list(dpc)})
+        except Exception:
+            pass
 
     def _double_free_on_feasible_path(self, prior_pc, state: SymbolicState) -> bool:
         """A repeat free of an already-freed name is a real double free only if some
@@ -11682,6 +11787,24 @@ class SILTranslator:
                 merged.freed_pc[name] = list(s1.freed_pc[name])
             elif in2:
                 merged.freed_pc[name] = list(s2.freed_pc[name])
+
+        # Lifetime invariants: reference edges union; a holder dangles past the join if
+        # it dangled on either incoming path (disjunctive join of the facts, so a use
+        # on a mutually exclusive branch is never wrongly reported).
+        if s1.lifetime_edges or s2.lifetime_edges:
+            for h in set(s1.lifetime_edges) | set(s2.lifetime_edges):
+                merged.lifetime_edges[h] = set(s1.lifetime_edges.get(h, set())) | set(s2.lifetime_edges.get(h, set()))
+        if s1.lifetime_danglers or s2.lifetime_danglers:
+            for h in set(s1.lifetime_danglers) | set(s2.lifetime_danglers):
+                in1, in2 = h in s1.lifetime_danglers, h in s2.lifetime_danglers
+                if in1 and in2:
+                    d = dict(s1.lifetime_danglers[h])
+                    d["pc"] = self._join_path_conditions(
+                        s1.lifetime_danglers[h].get("pc") or [], s2.lifetime_danglers[h].get("pc") or [])
+                    merged.lifetime_danglers[h] = d
+                else:
+                    src = (s1 if in1 else s2).lifetime_danglers[h]
+                    merged.lifetime_danglers[h] = {**src, "pc": list(src.get("pc") or [])}
 
         # Heap origin: keep only origins the two paths agree on. A var reaching a
         # free with different origins on different paths has no single provable

@@ -691,9 +691,24 @@ def _check_keys(origin: str, where: str, table: Dict[str, Any], allowed: set) ->
         raise _fail(origin, where, f"unknown key(s) {unknown}; allowed: {sorted(allowed)}")
 
 
-_REQUIRES_OPERATIONS = ("free", "call", "read")
+_REQUIRES_OPERATIONS = ("free", "call", "read", "lifetime")
 _WHEN_OPS = ("lt", "le", "gt", "ge", "eq", "ne")
 _NAME_PATH = r"[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*"
+
+
+def _lifetime_phase(origin: str, where: str, phase: Any, positions: tuple) -> Dict[str, Any]:
+    """One phase of a lifetime invariant: a `call` (name or list) and the named argument
+    positions (0-based integers): `holder`/`referent` for establish, `referent` for free."""
+    if not isinstance(phase, dict):
+        raise _fail(origin, where, f"needs a table with `call` and {', '.join(positions)}")
+    _check_keys(origin, where, phase, {"call", *positions})
+    out: Dict[str, Any] = {"calls": _strings(origin, f"{where}.call", phase.get("call", []), allow_empty=False)}
+    for p in positions:
+        v = phase.get(p)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise _fail(origin, where, f"{p} must be a 0-based argument position (an integer)")
+        out[p] = v
+    return out
 
 
 def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[str, Any]) -> None:
@@ -715,6 +730,13 @@ def _invariant_requires(origin: str, where: str, t: Dict[str, Any], entry: Dict[
     if op not in _REQUIRES_OPERATIONS:
         raise _fail(origin, where, f"operation must be one of {', '.join(_REQUIRES_OPERATIONS)}")
     entry["operation"] = op
+    if op == "lifetime":
+        for key in ("subject", "call", "when"):
+            if key in t:
+                raise _fail(origin, where, f"{key} is not used by operation = \"lifetime\"")
+        entry["establish"] = _lifetime_phase(origin, f"{where}.establish", t.get("establish"), ("holder", "referent"))
+        entry["free"] = _lifetime_phase(origin, f"{where}.free", t.get("free"), ("referent",))
+        return
     if op == "call":
         if "subject" in t:
             raise _fail(origin, where, "subject is for operation = \"free\" / \"read\"; a call names `call`")
@@ -1390,7 +1412,7 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
         where = f"[[invariant]] #{i + 1}"
         _check_keys(origin, where, t, {"id", "kind", "field", "model", "min", "max", "value", "call",
                                        "guarded_by", "function", "cwe", "severity", "description",
-                                       "references", "operation", "subject", "when"})
+                                       "references", "operation", "subject", "when", "establish", "free"})
         from frame.sil.invariants import (DEFAULT_CWE, KINDS, C_LANGUAGES,
                                           LANGUAGES as INVARIANT_LANGUAGES)
         if language not in INVARIANT_LANGUAGES:
@@ -1428,7 +1450,7 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
             entry["severity"] = sev
             pack.invariants.append(entry)
             continue
-        for key in ("operation", "subject", "when"):
+        for key in ("operation", "subject", "when", "establish", "free"):
             if key in t:
                 raise _fail(origin, where, f"{key} is for `requires` invariants")
         for key in ("field", "model", "guarded_by", "description"):

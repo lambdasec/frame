@@ -454,6 +454,72 @@ def test_c_requires_read_validation(tmp_path):
         PackSet.build([_pack(tmp_path, "c", bad2)], builtin=False)
 
 
+LIFETIME_RULE = """[[invariant]]
+id = "obj-must-not-outlive-zone"
+kind = "requires"
+operation = "lifetime"
+establish = { call = "msgpack_unpack", holder = 4, referent = 3 }
+free = { call = "msgpack_zone_free", referent = 0 }
+cwe = "CWE-416"
+description = "an unpacked object references the zone's memory"
+"""
+
+_LIFETIME_DECLS = (
+    "void msgpack_unpack(char *d, int n, void *x, void *zone, void *obj);\n"
+    "void msgpack_zone_free(void *zone);\n"
+    "void print_obj(void *obj);\n"
+)
+
+
+def test_c_requires_lifetime_flags_use_after_free_through_a_reference(tmp_path):
+    src = _LIFETIME_DECLS + (
+        "void run(char *d, int n, void *zone, void *obj) {\n"
+        "    msgpack_unpack(d, n, 0, zone, obj);\n"
+        "    msgpack_zone_free(zone);\n"
+        "    print_obj(obj);\n"
+        "}\n")
+    found, _ = _scan(tmp_path, "unsafe.c", src, _pack(tmp_path, "c", LIFETIME_RULE))
+    assert len(found) == 1
+    assert found[0].cwe_id == "CWE-416"
+    assert found[0].sink_type == "invariant:obj-must-not-outlive-zone"
+
+
+def test_c_requires_lifetime_is_silent_when_the_holder_is_used_before_the_free(tmp_path):
+    src = _LIFETIME_DECLS + (
+        "void run(char *d, int n, void *zone, void *obj) {\n"
+        "    msgpack_unpack(d, n, 0, zone, obj);\n"
+        "    print_obj(obj);\n"
+        "    msgpack_zone_free(zone);\n"
+        "}\n")
+    found, _ = _scan(tmp_path, "safe.c", src, _pack(tmp_path, "c", LIFETIME_RULE))
+    assert found == []
+
+
+def test_c_requires_lifetime_is_silent_on_mutually_exclusive_branches(tmp_path):
+    src = _LIFETIME_DECLS + (
+        "void run(char *d, int n, void *zone, void *obj, int mode) {\n"
+        "    msgpack_unpack(d, n, 0, zone, obj);\n"
+        "    if (mode) { msgpack_zone_free(zone); } else { print_obj(obj); }\n"
+        "}\n")
+    found, _ = _scan(tmp_path, "branch.c", src, _pack(tmp_path, "c", LIFETIME_RULE))
+    assert found == []
+
+
+@pytest.mark.parametrize("body, error", [
+    ('id = "a"\nkind = "requires"\noperation = "lifetime"\nsubject = "x"\n'
+     'establish = { call = "u", holder = 1, referent = 0 }\nfree = { call = "f", referent = 0 }\n',
+     "subject is not used by operation"),
+    ('id = "a"\nkind = "requires"\noperation = "lifetime"\n'
+     'free = { call = "f", referent = 0 }\n', "establish"),
+    ('id = "a"\nkind = "requires"\noperation = "lifetime"\n'
+     'establish = { call = "u", holder = -1, referent = 0 }\nfree = { call = "f", referent = 0 }\n',
+     "holder must be a 0-based"),
+])
+def test_c_requires_lifetime_validation(tmp_path, body, error):
+    with pytest.raises(PackError, match=error):
+        PackSet.build([_pack(tmp_path, "c", "[[invariant]]\n" + body)], builtin=False)
+
+
 def test_requires_rejected_in_an_oo_pack(tmp_path):
     body = ('[[invariant]]\nid = "a"\nkind = "requires"\noperation = "free"\n'
             'subject = "p"\nwhen = { var = "n", op = "lt", value = 0 }\n')

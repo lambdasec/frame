@@ -1363,6 +1363,11 @@ class FrameScanner:
             # unchanged.
             translator.record_c_invariant_facts = bool(
                 invariants_here and self.language in ("c", "cpp"))
+            # Structural lifetime invariants are tracked path-sensitively during the walk
+            # (not over recorded sites), so the translator needs their specs up front.
+            if invariants_here and self.language in ("c", "cpp"):
+                from frame.sil import invariants as _inv
+                translator.c_lifetime_specs = _inv.lifetime_specs(_inv.entries(program))
             checks = translator.translate_program()
             # Retain the translated program (it carries the per-handler authorization
             # facts) for a repo-scale authorization hunt. Works in every mode -- project

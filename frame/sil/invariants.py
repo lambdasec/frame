@@ -429,6 +429,24 @@ def _requires_verdict(program, site: Dict[str, Any], when: Dict[str, Any]
                    subject)
 
 
+def lifetime_specs(table: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The `operation = "lifetime"` invariants as specs the translator tracks during the
+    walk: the establish call(s) with the holder/referent argument positions, and the
+    free call(s) with the referent position. Already validated by the pack schema."""
+    out: List[Dict[str, Any]] = []
+    for e in table:
+        if e.get("kind") != "requires" or e.get("operation") != "lifetime":
+            continue
+        est, fr = e.get("establish") or {}, e.get("free") or {}
+        out.append({
+            "id": e["id"], "cwe": e.get("cwe"),
+            "establish": {"calls": set(est.get("calls") or []),
+                          "holder": int(est.get("holder", -1)), "referent": int(est.get("referent", -1))},
+            "free": {"calls": set(fr.get("calls") or []), "referent": int(fr.get("referent", -1))},
+        })
+    return out
+
+
 def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result], set]:
     """The `requires` (C/C++) invariants against the call sites recorded for this
     program (`program.c_invariant_sites`). A refuted or undecided site is a result."""
@@ -444,6 +462,24 @@ def requires_results(program, table: List[Dict[str, Any]]) -> Tuple[List[Result]
         subject = entry.get("subject") or ""
         globs = entry.get("call") or []
         when = entry.get("when") or {}
+        if op == "lifetime":
+            # The walk already decided these path-sensitively; emit the recorded
+            # violations (a use of a holder after its referent was freed).
+            for proc_name, recorded in sites_by_proc.items():
+                proc = procs.get(proc_name)
+                if proc is not None and not _in_scope(proc, entry):
+                    continue
+                for s in recorded:
+                    if s.get("invariant_id") != entry["id"]:
+                        continue
+                    if s.get("kind") in ("lifetime_seen", "lifetime_violation"):
+                        met.add(entry["id"])
+                    if s.get("kind") == "lifetime_violation":
+                        h, r = s.get("holder"), s.get("referent")
+                        out.append(Result(entry, proc_name, s["line"], "refuted",
+                                          f"{h} is used after {r} is freed (a use-after-free through the reference)",
+                                          [{"holder": h, "referent": r}]))
+            continue
         for proc_name, recorded in sites_by_proc.items():
             proc = procs.get(proc_name)
             if proc is not None and not _in_scope(proc, entry):
@@ -521,6 +557,12 @@ def describe(r: Result) -> str:
     if e["kind"] == "requires":
         when = e.get("when") or {}
         op = e.get("operation")
+        if op == "lifetime":
+            est, fr = e.get("establish") or {}, e.get("free") or {}
+            return (f"invariant {e['id']} (a holder from {', '.join(est.get('calls') or [])} "
+                    f"must not be used after {', '.join(fr.get('calls') or [])} frees its referent)"
+                    + (f": {e['description']}" if e.get("description") else "")
+                    + f". {'Broken' if r.verdict == 'refuted' else 'Undecided'} in {r.procedure}: {r.reason}")
         what = {"free": f"free({e.get('subject')})",
                 "read": f"{e.get('subject')}[index]"}.get(op, f"{', '.join(e.get('call') or [])}(...)")
         sym = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "==", "ne": "!="}.get(str(when.get("op")), when.get("op"))

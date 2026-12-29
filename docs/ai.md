@@ -217,6 +217,20 @@ cwe = "CWE-908"
 
 The engine records each `arr[i]` read of the `subject` array and asks whether the path proves `i < length` (grounded to the same object as the array). A read a bound guards is silent; a read of a non-constant index the path does not bound is refuted; a constant index with the bound absent from the path is undecided.
 
+Finally, a lifetime rule catches a use-after-free through a reference: one object holds a pointer into memory another owns, and must not be used after that memory is freed (msgpack's unpacked object references its zone):
+
+```toml
+[[invariant]]
+id = "obj-must-not-outlive-zone"
+kind = "requires"
+operation = "lifetime"
+establish = { call = "msgpack_unpack", holder = 4, referent = 3 }   # arg 4 (obj) references arg 3 (zone)
+free = { call = "msgpack_zone_free", referent = 0 }                 # frees the referent (arg 0)
+cwe = "CWE-416"
+```
+
+This one is tracked path-sensitively during the walk (not over recorded sites): an establish call records a holder to referent edge, a free call marks every holder of that referent dangling with the path facts, and a read of a dangling holder on a jointly-satisfiable path is the finding. A holder used before the free, or on a branch mutually exclusive with it, is silent.
+
 ## Proof-carrying findings (`--confirm-proofs`)
 
 When the symbolic engine proves a finding reachable it also computes the concrete inputs that reach it. `frame scan --confirm-proofs` turns those inputs into a test, runs it, and raises the finding to the `exploit-confirmed` evidence level only when the fault is actually observed. A finding with a reproduced test is a true positive by construction. This step runs compiled code, so it is opt-in; it uses no model and no network, and never contacts a live target.
