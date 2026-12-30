@@ -379,3 +379,35 @@ Measure: controlled positive/negative pairs (declared-then-read vs declared-then
 each-branch-writes join, memset-cleared, address-escaped); SAST F1 neutrality; then the corpus
 re-measure (real `frame check-change`) after A2, per the operator's methodology (the 27 are a
 tuning set; the final score uses a fresh unseen bug set whose fix diffs are not inspected here).
+
+## Phase A3 architecture + plan (2026-12-30): cross-file C/C++ call summaries
+
+Decision: a C-SPECIFIC cross-file summary pass (architecture B), NOT integration into the
+ProjectContext/ProjectIndex machinery (architecture A). Rationale: C/C++ has no module system --
+resolution is by global linker symbol, not imports -- and the existing cross-file C features
+already use C-specific project pre-passes (`_project_c_types`, `_project_c_escapers`) outside
+ProjectContext. Flipping `language_family` to return "c" would activate the other languages'
+cross-file grouping/partition path for C prematurely and destabilise it. Architecture B keeps C
+isolated and reuses the within-file IPA summary machinery that `_ENTRY_TAINT_LANGUAGES` already
+runs for c/cpp.
+
+Increments:
+- A3.1 (foundation): a project-wide C symbol index -- each non-`static` function definition's
+  symbol -> (file, procedure), built from the frontends' trees (like c_type_table.collect). A
+  `static` function is file-local; a symbol defined in two project files is ambiguous and
+  resolves to nothing (never guess). `#include` edges for `--changed` closure.
+- A3.2 (summary computation): a project pre-pass translates each C/C++ file once and records per
+  exported function the memory-safety summary the within-file IPA already computes -- ReturnSummary
+  (which params reach the return, sanitized for which kinds; returns a constant/safe value),
+  param_fields (fields left tainted on a pointer parameter), filled buffers (a buffer parameter
+  left tainted), and the field-definedness effect (A2) on pointer parameters. Keyed by symbol.
+- A3.3 (application): the within-file C IPA, at a call to a function not defined in the current
+  file, resolves the symbol through the index and applies the summary -- the same
+  `_apply_return_summary` / `_apply_filled_buffers` / `_apply_filled_fields` paths used within a
+  file, so no new taint logic, only cross-file RESOLUTION.
+
+FP-safety: resolve only a uniquely-defined non-static symbol; apply only summaries the within-file
+IPA already trusts; fail-open (an unresolved or ambiguous symbol keeps today's default
+argument->result propagation). Gate each increment on SAST F1 within 0.5pt and the benign-FP
+check, then the full corpus re-measure with the real check-change command. CLAUDE.md's cross-file
+line is revised at A3.3 (when the fixpoint actually follows calls into another file).

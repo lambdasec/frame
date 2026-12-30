@@ -90,6 +90,57 @@ def collect(tree, source: bytes) -> CTypeInfo:
     return info
 
 
+def _function_name(fd) -> Optional[str]:
+    """The plain identifier name of a `function_definition`, chasing the declarator chain
+    (pointer / parenthesized declarators) to the `function_declarator`. None for anything that
+    is not a plain identifier (a C++ qualified or operator name), which is never guessed."""
+    d = fd.child_by_field_name("declarator")
+    for _ in range(8):
+        if d is None or d.type == "function_declarator":
+            break
+        d = d.child_by_field_name("declarator")
+    if d is None or d.type != "function_declarator":
+        return None
+    nm = d.child_by_field_name("declarator")
+    return nm.text.decode("utf-8", "replace") if nm is not None and nm.type == "identifier" else None
+
+
+def collect_defined_functions(tree, source: bytes) -> Dict[str, bool]:
+    """Each function DEFINED in this translation unit: name -> is_static. A `static` definition
+    is file-local (the linker does not export it); a non-static one is a global symbol other
+    files can call. A prototype (`declaration`) is not a definition and is skipped. If a name is
+    defined more than once in the file (e.g. `#ifdef` arms) it is treated as static when any arm
+    is, so an ambiguous symbol is never exported. Read from the syntax tree, never guessed."""
+    out: Dict[str, bool] = {}
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        for child in node.children:
+            stack.append(child)
+        if node.type != "function_definition":
+            continue
+        name = _function_name(node)
+        if name is None:
+            continue
+        is_static = any(c.type == "storage_class_specifier"
+                        and source[c.start_byte:c.end_byte] == b"static"
+                        for c in node.children)
+        out[name] = out.get(name, False) or is_static
+    return out
+
+
+def exported_symbols(per_file: Dict[str, Dict[str, bool]]) -> Dict[str, str]:
+    """Build the cross-file call resolver: symbol -> the single file key that defines it as a
+    non-static (exported) function. A symbol no file exports, or that two or more files export,
+    is absent -- ambiguous or file-local resolution is never guessed (the linker rule)."""
+    owners: Dict[str, set] = {}
+    for key, funcs in per_file.items():
+        for name, is_static in funcs.items():
+            if not is_static:
+                owners.setdefault(name, set()).add(key)
+    return {name: next(iter(files)) for name, files in owners.items() if len(files) == 1}
+
+
 def _read_typedef(node, text, info: CTypeInfo) -> None:
     type_node = node.child_by_field_name("type")
     decl = node.child_by_field_name("declarator")
@@ -249,4 +300,4 @@ def resolve_struct_key(decl_type: str, struct_fields: Dict[str, Dict[str, str]],
 
 
 __all__ = ["CTypeInfo", "collect", "merge", "resolve_int_typedefs", "resolve_struct_key",
-           "is_modelled_int"]
+           "is_modelled_int", "collect_defined_functions", "exported_symbols"]

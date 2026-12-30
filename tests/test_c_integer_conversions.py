@@ -203,3 +203,22 @@ def test_struct_alias_resolution():
     # a pointer typedef resolves to the struct key
     assert ctt.resolve_struct_key("png_row_infop", info.struct_fields, info.struct_aliases) == "png_row_info"
     assert ctt.resolve_struct_key("struct png_row_info", info.struct_fields, info.struct_aliases) == "png_row_info"
+
+
+def test_c_exported_symbol_index():
+    # A3.1 foundation: the cross-file call resolver maps a non-static function symbol to its
+    # single defining file; static definitions and ambiguous (multiply-defined) symbols are not
+    # resolved (the linker rule, never guessed). Read from the tree-sitter tree.
+    from frame.sil.frontends.c_frontend import CFrontend
+    from frame.sil import c_type_table as ctt
+    p = CFrontend().parser
+    a_src = b"static int helper(int x){return x;}\nint pub(int y){return y;}\nint proto(int);\n"
+    b_src = b"int other(void){return 0;}\n"
+    a = ctt.collect_defined_functions(p.parse(a_src), a_src)
+    b = ctt.collect_defined_functions(p.parse(b_src), b_src)
+    assert a == {"helper": True, "pub": False}          # proto is a declaration, not a definition
+    assert ctt.exported_symbols({"a.c": a, "b.c": b}) == {"pub": "a.c", "other": "b.c"}
+    # a symbol two files define is ambiguous and not resolved
+    c_src = b"int pub(int z){return z;}\n"
+    c = ctt.collect_defined_functions(p.parse(c_src), c_src)
+    assert ctt.exported_symbols({"a.c": a, "c.c": c}) == {}
