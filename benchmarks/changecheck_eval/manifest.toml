@@ -1,0 +1,348 @@
+# Pre-registration manifest for the check-change / learn-invariants evaluation.
+#
+# HARD RULE (operator mandate, 2026-12-29): every case's `scope` (in|out) and
+# `bug_class` are FIXED here BEFORE any run. A miss is never reclassified after
+# the fact. Treat this file as the pre-registration record: labels are added
+# only for cases not yet run, never edited for a case that has been scored.
+#
+# A "reintroduction" case takes a real bug-FIX commit and runs the change check
+# in reverse (before = the fixed commit, after = its parent), so the parent
+# reintroduces the bug the fix removed. The check should flag it.
+# A "benign" case takes a non-security commit (before = parent, after = commit)
+# and should flag nothing new (false-alarm measurement).
+#
+# scope = "in"  : the bug class is one the engine / requires forms target
+#                 (integer overflow, uninitialized value, out-of-bounds read/write,
+#                  double free, use-after-free, and the tag/type-check/init-range
+#                  invariant classes). A miss here counts against the catch-rate.
+# scope = "out" : a class the current design does not claim to express (pure logic,
+#                 protocol validation with no local memory effect, concurrency-only).
+#                 Reported separately, never counted against the bar.
+#
+# Corpus projects must NOT have been used in development. Excluded as seen/used:
+# cJSON, libyaml, json-c, msgpack. c-ares is unseen.
+
+[meta]
+target_catch_rate = 0.50          # >= 50% of in-scope reintroduced bugs
+target_improvement_over_baseline = 5.0   # >= 5x the current 1/11
+target_false_alarms_per_benign = 0.1     # <= 1 newly-introduced false finding / 10 benign
+baseline_catch = "1/11 (cJSON+libyaml, dev eval)"
+model_free_floor = true           # catch-rate must hold with no LLM
+
+# ---- Reintroduction cases (real bug-fix commits, run in reverse) ----
+
+[[case]]
+id = "c-ares-1325-uninit-sconfig"
+repo = "c-ares"
+kind = "reintroduction"
+fix_commit = "a91106700a9c2528f784678a777c380c07932470"
+parent = "31e2f51e"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "zero-initialize sconfig in parse_nameserver_uri (fixes #1299)"
+
+[[case]]
+id = "c-ares-1168-dns-len-overflow"
+repo = "c-ares"
+kind = "reintroduction"
+fix_commit = "560c216faa87e9dd7edb4adca62d0c1ce6d3577e"
+parent = "4545c601"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "Guard DNS record binary length overflow"
+
+[[case]]
+id = "c-ares-1341-buf-append-overflow"
+repo = "c-ares"
+kind = "reintroduction"
+fix_commit = "479bc75d6e30701066a74abd63e37fdf44a040e5"
+parent = "fd8595d1"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "ares_buf: reject overflowing append reservations"
+
+[[case]]
+id = "c-ares-1601-inotify-uaf"
+repo = "c-ares"
+kind = "reintroduction"
+fix_commit = "09c651527d8b1762c971a45337b9b360e8e44731"
+parent = "c03df0aa"
+scope = "in"
+bug_class = "use_after_free"
+cwe = "CWE-416"
+note = "event: don't read the inotify monitor after it was freed"
+
+[[case]]
+id = "expat-end-uninit-xmlparse"
+repo = "libexpat"
+kind = "reintroduction"
+fix_commit = "0eb5f03d"
+parent = "5b7d458b"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "lib: Initialize uninitialized variable `end` in XML_Parse"
+
+[[case]]
+id = "expat-idattindex-uninit"
+repo = "libexpat"
+kind = "reintroduction"
+fix_commit = "98b5ec1e"
+parent = "e0cef540"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "lib: Initialize m_idAttIndex in parserInit"
+
+[[case]]
+id = "expat-xmlfile-result-uninit"
+repo = "libexpat"
+kind = "reintroduction"
+fix_commit = "601e7a4d"
+parent = "c4e3490a"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "xmlwf: uninitialized read of `result` (address escapes to a callback that may not write it)"
+
+[[case]]
+id = "zlib-zip64-overflow"
+repo = "zlib"
+kind = "reintroduction"
+fix_commit = "bd5cbdd142f34181c1dbf8e3f8ca4b1821387a52"
+parent = "3bb329c"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "Avoid corrupt zip headers from Zip64 extra field overflows (minizip)"
+
+[[case]]
+id = "zlib-inflatereset-oob-write"
+repo = "zlib"
+kind = "reintroduction"
+fix_commit = "2fd31f00740ea183b640f3f5c12659420e189c76"
+parent = "1e4178b"
+scope = "in"
+bug_class = "out_of_bounds_write"
+cwe = "CWE-787"
+note = "Avoid a possible out-of-bounds write after inflateReset()"
+
+# ---- libpng (unseen) ----
+
+[[case]]
+id = "libpng-double-free-png-struct-members"
+repo = "libpng"
+kind = "reintroduction"
+fix_commit = "cae474558968f015124d7369556a4b1016276e3a"
+parent = "7ed557b4a"
+scope = "in"
+bug_class = "double_free"
+cwe = "CWE-415"
+note = "Prevent double-freeing png_struct members on allocation failure"
+
+[[case]]
+id = "libpng-integer-overflow-rowbytes"
+repo = "libpng"
+kind = "reintroduction"
+fix_commit = "c0ba09ecb44f0962b6532747b09e2f8160e29baf"
+parent = "ef3787942"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "Prevent integer overflow in rowbytes computation"
+
+[[case]]
+id = "libpng-use-after-free-palette"
+repo = "libpng"
+kind = "reintroduction"
+fix_commit = "7ea9eea884a2328cc7fdcb3c0c00246a50d90667"
+parent = "a3a21443e"
+scope = "in"
+bug_class = "use_after_free"
+cwe = "CWE-416"
+note = "Resolve use-after-free on png_ptr->palette"
+
+[[case]]
+id = "libpng-uninitialized-trans-alpha-tail"
+repo = "libpng"
+kind = "reintroduction"
+fix_commit = "a3a21443ed12bfa1ef46fa0d4fb2b74a0fa34a25"
+parent = "bf7fefe78"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "Initialize tail bytes in trans_alpha buffers"
+
+[[case]]
+id = "libpng-oob-write-png-set-quantize"
+repo = "libpng"
+kind = "reintroduction"
+fix_commit = "01d03b8453eb30ade759cd45c707e5a1c7277d88"
+parent = "b884e8c61"
+scope = "in"
+bug_class = "out_of_bounds_write"
+cwe = "CWE-787"
+note = "Fix a heap buffer overflow in png_set_quantize"
+
+[[case]]
+id = "libpng-oob-read-read-direct-scaled"
+repo = "libpng"
+kind = "reintroduction"
+fix_commit = "e4f7ad4ea2a471776c81dda4846b7691925d9786"
+parent = "9e4e247af"
+scope = "in"
+bug_class = "out_of_bounds_read"
+cwe = "CWE-125"
+note = "Fix a heap buffer over-read in png_image_read_direct_scaled"
+
+# ---- lua (unseen) ----
+
+[[case]]
+id = "lua-use-after-free-luaV-finishset"
+repo = "lua"
+kind = "reintroduction"
+fix_commit = "22974326ca0d4f893849ce722cc1d65b3e228f42"
+parent = "c931d86e"
+scope = "in"
+bug_class = "use_after_free"
+cwe = "CWE-416"
+note = "Use after free in luaV_finishset"
+
+[[case]]
+id = "lua-oob-read-l-strcmp"
+repo = "lua"
+kind = "reintroduction"
+fix_commit = "f623b969325be736297bc1dff48e763c08778243"
+parent = "9be74ccc"
+scope = "in"
+bug_class = "out_of_bounds_read"
+cwe = "CWE-125"
+note = "read overflow in l_strcmp"
+
+[[case]]
+id = "lua-oob-read-checkoption"
+repo = "lua"
+kind = "reintroduction"
+fix_commit = "de96e26afc690957a1b14380ea589c10b9b9e162"
+parent = "de3fd8ab"
+scope = "in"
+bug_class = "out_of_bounds_read"
+cwe = "CWE-125"
+note = "checkoption could read past end of string"
+
+[[case]]
+id = "lua-integer-overflow-string-packsize"
+repo = "lua"
+kind = "reintroduction"
+fix_commit = "45c7ae5b1b05069543fe1710454c651350bc1c42"
+parent = "962f444a"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "Possible overflow in string.packsize"
+
+[[case]]
+id = "lua-uninitialized-lastpc"
+repo = "lua"
+kind = "reintroduction"
+fix_commit = "c39bec81dcacc5a7c206289cea2bc596ea124943"
+parent = "5f22f896"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "lastpc was not initialized"
+
+[[case]]
+id = "lua-oob-write-string-format-longdouble"
+repo = "lua"
+kind = "reintroduction"
+fix_commit = "35099149165bd0120b0c46ce0bc5ca32210db56d"
+parent = "ae27be40"
+scope = "in"
+bug_class = "out_of_bounds_write"
+cwe = "CWE-787"
+note = "buffer overflow when formatting string.format with long double"
+
+# ---- mbedtls (unseen) ----
+
+[[case]]
+id = "mbedtls-use-after-free-buffer-resizing"
+repo = "mbedtls"
+kind = "reintroduction"
+fix_commit = "79a0573130070fe8a85f2f50d8db6777e3581380"
+parent = "9f433e8575"
+scope = "in"
+bug_class = "use_after_free"
+cwe = "CWE-416"
+note = "Fix use after free (dangling ssl->in_offt after buffer resize)"
+
+[[case]]
+id = "mbedtls-oob-read-ecjpake-read-round"
+repo = "mbedtls"
+kind = "reintroduction"
+fix_commit = "bd6d299dd481a5b04309fca3876e8bdde3710d19"
+parent = "9d76b2ee09"
+scope = "in"
+bug_class = "out_of_bounds_read"
+cwe = "CWE-125"
+note = "buffer overread in mbedtls_psa_ecjpake_read_round"
+
+[[case]]
+id = "mbedtls-oob-write-ecjpake-write-round"
+repo = "mbedtls"
+kind = "reintroduction"
+fix_commit = "4efa93e7d4189ba1aa7ce1cfc41fde49edb40fb7"
+parent = "78acc17fb7"
+scope = "in"
+bug_class = "out_of_bounds_write"
+cwe = "CWE-787"
+note = "buffer overflow in ecjpake"
+
+[[case]]
+id = "mbedtls-integer-overflow-numeric-oid"
+repo = "mbedtls"
+kind = "reintroduction"
+fix_commit = "f79eac885dec294d6e441bada15be1605dcb75b0"
+parent = "ce0384b999"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "Reject overflowing numeric OID components"
+
+[[case]]
+id = "mbedtls-oob-write-ecdsa-sig-conversion"
+repo = "mbedtls"
+kind = "reintroduction"
+fix_commit = "6bba0a8355db632f7287905ec577483979c47905"
+parent = "d1615b814a"
+scope = "in"
+bug_class = "out_of_bounds_write"
+cwe = "CWE-787"
+note = "stack buffer overflow in ECDSA signature format conversions"
+
+[[case]]
+id = "mbedtls-integer-overflow-ecdhe-identity"
+repo = "mbedtls"
+kind = "reintroduction"
+fix_commit = "baf449db7e31f031ed5def0fecf417122f72d3ee"
+parent = "5ca2218a28"
+scope = "in"
+bug_class = "integer_overflow"
+cwe = "CWE-190"
+note = "Integer overflow using a large ECDHE Identity"
+
+# ---- Synthetic mechanism case (controlled; validates the diff, not the corpus) ----
+
+[[case]]
+id = "synthetic-uninit-guard-removed"
+repo = "_synthetic"
+kind = "reintroduction_dirs"
+before_dir = "cc_mechanism/fixed"
+after_dir = "cc_mechanism/buggy"
+scope = "in"
+bug_class = "uninitialized_value"
+cwe = "CWE-457"
+note = "controlled: a removed `int x = 0;` initializer; proves the full-findings diff"

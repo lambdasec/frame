@@ -879,24 +879,29 @@ def cmd_check_change(args) -> int:
             "after_findings": cc.after_findings,
             "fixed": cc.fixed,
             "new_findings": [v.to_dict() for v in cc.new_findings],
+            "new_invariant_findings": [v.to_dict() for v in cc.new_invariant_findings],
         }, indent=2, default=str))
         return 1 if cc.new_findings else 0
 
-    if not cc.learned:
-        print(f"Read {cc.scanned_before} C/C++ file(s) in the before state; no invariant has "
-              f"enough supporting evidence to learn, so the change check has nothing to apply.")
-        return 0
-    print(f"Learned {cc.learned} invariant(s) from the before state "
-          f"({cc.scanned_before} file(s) read).")
+    if cc.learned:
+        print(f"Learned {cc.learned} invariant(s) from the before state "
+              f"({cc.scanned_before} file(s) read).")
+    else:
+        print(f"Read {cc.scanned_before} C/C++ file(s) in the before state; no data invariant "
+              f"had enough evidence to learn (the engine's own checks still apply).")
     if cc.fixed:
-        print(f"{cc.fixed} invariant finding(s) present before the change are gone after it "
+        print(f"{cc.fixed} finding(s) present before the change are gone after it "
               f"(a guard the change added).")
     if not cc.new_findings:
-        print("No new invariant violation is introduced by the change.")
+        print("No new finding is introduced by the change.")
         return 0
-    print(f"\n{len(cc.new_findings)} violation(s) the change newly introduces:\n")
+    n_inv = len(cc.new_invariant_findings)
+    n_eng = len(cc.new_findings) - n_inv
+    print(f"\n{len(cc.new_findings)} finding(s) the change newly introduces "
+          f"({n_eng} from the engine, {n_inv} from a learned invariant):\n")
     for v in cc.new_findings:
-        print(f"  {v.location}:{v.line}  {v.cwe_id}  {v.sink_type}")
+        tier = "invariant" if (v.sink_type or "").startswith("invariant:") else "engine"
+        print(f"  {v.location}:{v.line}  {v.cwe_id}  [{tier}]  {v.sink_type or v.type.value}")
         if v.description:
             print(f"      {v.description}")
     return 1

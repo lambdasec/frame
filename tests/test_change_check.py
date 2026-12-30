@@ -92,6 +92,43 @@ def test_change_check_reports_a_fix_as_findings_gone(tmp_path):
     assert cc.fixed >= 1
 
 
+# A reintroduced structural bug that no learned invariant covers: the fix added an
+# initializer, the change removes it, and the engine's own CWE-457 pass flags the read.
+# The before tree mines no invariant at all, so the legacy invariant-only check short-
+# circuited and reported nothing; the full-finding diff reports it.
+_UNINIT_FIXED = "int compute(int flag){ int x = 0; if (flag > 0) x = 10; return x; }\n"
+_UNINIT_BUG = "int compute(int flag){ int x; if (flag > 0) x = 10; return x; }\n"
+
+
+def test_change_check_reports_a_structural_bug_with_no_invariants(tmp_path):
+    before = tmp_path / "before"
+    after = tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    _write(before, "c.c", _UNINIT_FIXED)
+    _write(after, "c.c", _UNINIT_BUG)
+    cc = change_check.run(str(before), str(after), language="c", min_sites=3)
+    # Nothing is mined from the before tree, yet the reintroduced uninitialized read is
+    # reported because the diff now spans the engine's full finding set.
+    assert cc.learned == 0
+    assert any(v.cwe_id == "CWE-457" for v in cc.new_findings)
+    # The invariant tier is empty: this catch came from the engine, not a learned rule.
+    assert cc.new_invariant_findings == []
+
+
+def test_change_check_invariant_only_mode_skips_structural(tmp_path):
+    before = tmp_path / "before"
+    after = tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    _write(before, "c.c", _UNINIT_FIXED)
+    _write(after, "c.c", _UNINIT_BUG)
+    # Legacy behaviour: only invariant findings are diffed, so the structural bug is missed.
+    cc = change_check.run(str(before), str(after), language="c", min_sites=3,
+                          invariant_only=True)
+    assert cc.new_findings == []
+
+
 def test_change_check_over_git_refs(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
