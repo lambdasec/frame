@@ -354,6 +354,18 @@ class PythonFrontend:
                 a = first
             return a
 
+        # A file with `from m import *` binds public names the frontend cannot see one-by-one;
+        # the project step (ProjectIndex._apply_star_imports) can, so a bare public name handed to
+        # a registration call is recorded as a ref to resolve there (an unresolved ref is dropped).
+        star_stack = [root]
+        has_star_import = False
+        while star_stack:
+            sn = star_stack.pop()
+            if sn.type == "wildcard_import":
+                has_star_import = True
+                break
+            star_stack.extend(sn.children)
+
         stack = [root]
         while stack:
             n = stack.pop()
@@ -385,11 +397,13 @@ class PythonFrontend:
                 for i, a in enumerate(positional):
                     a = unwrap(a, scope)
                     if a.type == "identifier":            # a function of this file, or one imported
-                        same = functions.get(self._get_text(a), [])
+                        name = self._get_text(a)
+                        same = functions.get(name, [])
                         if len(same) == 1:
                             register(n, fn, scope, i, same[0], None)
-                        elif not same and self._get_text(a) in imported:
-                            register(n, fn, scope, i, None, self._get_text(a))
+                        elif not same and (name in imported
+                                           or (has_star_import and not name.startswith("_"))):
+                            register(n, fn, scope, i, None, name)
                     elif a.type == "attribute":           # a function of an imported module (`views.show`)
                         chain = self._callee_chain(a)
                         if chain is not None and chain[0] in imported:

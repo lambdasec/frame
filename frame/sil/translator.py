@@ -1089,6 +1089,10 @@ class SILTranslator:
         self._cur_proc: Optional[Procedure] = None
         self._identity_in_proc: bool = False               # an authenticated caller value seen in this proc
         self._handler_authz: Dict[str, Tuple[bool, bool, Location]] = {}  # handler -> (protected, touches resource, loc)
+        self._handler_record_types: Dict[str, Set[str]] = {}  # handler -> record/model types it acts on
+        self._proc_scoped_record_types: Dict[str, Set[str]] = {}  # proc -> record types it scopes by the caller
+        self._proc_authz_context_vars: Dict[str, Set[str]] = {}  # proc -> vars from a project authz helper
+        self._proc_scoped_arg_vars: Dict[str, Set[str]] = {}  # proc -> vars referenced in a caller-scoped selection
         self._ownership_guards: Dict[str, Set[str]] = {}   # procedure -> objects checked against the caller
         # procedure -> list of (scoped_on_path, loc) for each `return True` grant, for the
         # authorization-soundness check (_authorization_soundness_checks).
@@ -1493,6 +1497,10 @@ class SILTranslator:
         # Per entry-point handler: (protected, reaches_resource, location). Filled as each handler
         # is translated; read by _missing_authorization_checks after the whole program is walked.
         self._handler_authz: Dict[str, Tuple[bool, bool, Location]] = {}
+        self._handler_record_types: Dict[str, Set[str]] = {}
+        self._proc_scoped_record_types: Dict[str, Set[str]] = {}
+        self._proc_authz_context_vars: Dict[str, Set[str]] = {}
+        self._proc_scoped_arg_vars: Dict[str, Set[str]] = {}
         # Authorization-decision functions with an under-constrained grant (see
         # _authorization_soundness_checks): leads the agentic hunt investigates for intent.
         self._authz_soundness: List[Dict[str, Any]] = []
@@ -1556,6 +1564,7 @@ class SILTranslator:
                 self._extract_constructor_taints(proc)
 
         self.vulnerability_checks.extend(self._missing_authorization_checks())
+        self.vulnerability_checks.extend(self._sibling_authorization_checks())
         # Publish the per-handler authorization facts on the program so the agentic
         # hunting layer (llm_hunt) can query them as sound engine facts.
         try:
@@ -1870,14 +1879,22 @@ class SILTranslator:
         checks.extend(self._authorization_soundness_checks(proc))
 
         # Record this handler's authorization posture for the program-level consistency check
-        # (_missing_authorization_checks). Only entry-point handlers; the fact is overwritten on
-        # each pass, so the final reporting pass wins.
+        # (_missing_authorization_checks). Only genuine request handlers; the fact is overwritten
+        # on each pass, so the final reporting pass wins. An entry point that merely assigns a
+        # value origin (a pack `origin` entry, e.g. a model Manager / QuerySet receiver) tags
+        # entry_kinds but, per packs.apply, introduces no client data, so it is not an
+        # attacker-reachable handler and must not enter the consistency comparison.
         store = getattr(self, "_handler_authz", None)
-        is_entry = bool(getattr(proc, "entry_kinds", None))
+        origin_only = {f"{p.name}:{e.id}" for p in getattr(self.program, "active_packs", ())
+                       for e in getattr(p, "entrypoints", ()) if getattr(e, "origin", None)}
+        is_entry = bool(set(getattr(proc, "entry_kinds", None) or ()) - origin_only)
         if is_entry and isinstance(store, dict):
             protected = self._proc_is_auth_gated(proc) or self._identity_in_proc
             store[proc.name] = (protected, self._proc_reaches_resource(proc),
                                 proc.loc or Location.unknown())
+            rt_store = getattr(self, "_handler_record_types", None)
+            if isinstance(rt_store, dict):
+                rt_store[proc.name] = self._proc_record_types(proc)
 
         # Service / enforcement layers, recorded for the agentic hunt (never a finding by
         # themselves). Skip C (its own passes) and test code, whose callbacks are not the
@@ -4349,6 +4366,13 @@ class SILTranslator:
         target = self._get_var_name(instr.id)
         source_vars = self._get_exp_vars(instr.exp)
 
+        # Carry an authorization-context tag across a copy (`conference = $tmp`), so the sibling-view
+        # check sees the bound name as scoping a later selection. Bookkeeping only (see _exec_call).
+        if self._cur_proc is not None and isinstance(instr.exp, ExpVar):
+            ctx = self._proc_authz_context_vars.get(self._cur_proc.name)
+            if ctx and self._get_var_name(instr.exp.var) in ctx:
+                ctx.add(target)
+
         if self._is_c_lang:
             self._note_overflow_candidates(instr, state, proc_name)
         if self._is_c_lang and _PLAIN_LOCAL.match(target):
@@ -5305,6 +5329,24 @@ class SILTranslator:
         if callee is None and self._ipa_on and "." not in func_name:
             for wrapped in self._decorated_targets(func_name):     # a decorator's wrapper calling it
                 self._record_entry_taints(wrapped, ipa_instr, func_name, state)
+        # Authorization-context values, for the sibling-view consistency check ONLY (never changes
+        # taint, the IDOR path, or any other finding): the result of a call to a PROJECT procedure
+        # (same- or cross-file) that consumed the caller -- `conference =
+        # get_authenticated_conference(request, urlname)`. A record selection later scoped by such a
+        # value is a per-record access check, even though the value is not identity-tainted; this is
+        # what tells an admin view that scopes by the authorised conference from one that fetches a
+        # record by a bare attacker id. Keyed on project-procedure resolution (not "has no spec"),
+        # so framework calls that take the request (`render(request, ...)`) are never credited.
+        simple = (func_name or "").strip('"').rsplit(".", 1)[-1].rsplit("::", 1)[-1]
+        is_project_call = callee is not None or simple in (self.program.procedures or {})
+        if is_project_call and getattr(instr, "ret", None) and self._cur_proc is not None \
+                and simple and not simple.startswith(("$", "<", "__")) and not simple[:1].isupper() \
+                and any(info is not None and info.source_kind in
+                        (TaintKind.REQUEST, TaintKind.IDENTITY, TaintKind.PRINCIPAL)
+                        for a, _ in (instr.args or [])
+                        for info, _ in self._arg_taint_leaves(a, state)):
+            self._proc_authz_context_vars.setdefault(self._cur_proc.name, set()).add(str(instr.ret[0]))
+
         if callee is not None:
             self._record_entry_taints(callee, ipa_instr, func_name, state)
             self._record_field_entry_taints(callee, ipa_instr, func_name, state)
@@ -7157,6 +7199,20 @@ class SILTranslator:
                         and not self._carries_identity(side, state) and self._carries_identity(other, state):
                     guarded.add(self._get_var_name(side.base.var))
                     self._identity_in_proc = True   # the handler compares an owner against the caller
+        # Membership / relation ownership check: a call in the condition that filters or selects a
+        # record's relation by the caller's identity -- `if not meeting.members.filter(pk=member.pk)
+        # .exists()`, `doc.collaborators.get(user=request.user)`. The record whose relation is
+        # scoped by the caller is the object being access-checked. Generic (no selector name is
+        # special-cased): any call with an identity-carrying argument whose receiver chain roots at
+        # a non-identity variable.
+        for call in self._iter_calls(cond):
+            args = [a[0] if isinstance(a, tuple) else a for a in (getattr(call, "args", None) or [])]
+            if not any(self._carries_identity(a, state) for a in args):
+                continue
+            root = self._receiver_root_exp(getattr(call, "func", None))
+            if root is not None and not self._carries_identity(root, state):
+                guarded.add(self._get_var_name(root.var))
+                self._identity_in_proc = True
 
     def _apply_ownership_scope(self, state: "SymbolicState", cond: Exp, is_true_branch: bool) -> None:
         """Per-path counterpart of _note_ownership_guard: on the edge where a comparison of a
@@ -7310,10 +7366,13 @@ class SILTranslator:
         object-level authorization flaw."""
         exps = [a for a, _ in (getattr(instr, "args", None) or [])]
         name = instr.get_full_name().strip('"') if isinstance(instr, Call) else ""
-        return self._resource_select_scoped_from(exps, name, state)
+        ret = getattr(instr, "ret", None)
+        result_var = str(ret[0]) if ret else None
+        return self._resource_select_scoped_from(exps, name, state, result_var=result_var)
 
     def _resource_select_scoped_from(self, arg_exps: List[Exp], name: str,
-                                     state: "SymbolicState") -> bool:
+                                     state: "SymbolicState",
+                                     result_var: Optional[str] = None) -> bool:
         """Core of `_resource_select_principal_scoped`, taking the selection's argument
         expressions and dotted name directly, so a resource-selection lowered as a bare-function
         `TaintSink` (`get_object_or_404(Model, pk=x, user=request.user)`, no `.args`) is scoped
@@ -7326,8 +7385,32 @@ class SILTranslator:
                 receiver = ExpFieldAccess(receiver, attr)
             exps.append(receiver)
         scoped = any(self._carries_identity(e, state) for e in exps)
-        if scoped:
-            self._identity_in_proc = True     # the handler uses the caller's identity to scope
+        ctx = self._proc_authz_context_vars.get(self._cur_proc.name, set()) \
+            if self._cur_proc is not None else set()
+        ctx_scoped = bool(ctx) and any(self._sole_var(e) in ctx for e in exps)
+        if (scoped or ctx_scoped) and self._cur_proc is not None:
+            # Record WHICH record type this selection scopes to the caller (or to an authorization
+            # context), for the per-record-type sibling-view consistency check
+            # (_sibling_authorization_checks). A selection scoped by the caller's identity, or by an
+            # authorization-context value (a project authz helper's result, e.g. `conference`), is a
+            # per-record access check on its own record type. The authz-context branch does NOT
+            # change `scoped`, so the global IDOR / identity path and every benchmark are untouched.
+            t = self._record_type_from_selection(name, arg_exps)
+            if t:
+                self._proc_scoped_record_types.setdefault(self._cur_proc.name, set()).add(t)
+            # Transitive authorization context: the record this access-checked selection returns is
+            # itself access-controlled, so a later selection scoped by it is a check too
+            # (`conference` -> `sponsor` -> `benefit`). Also record the OTHER record variables the
+            # selection is keyed on: an association/junction lookup keyed on the caller AND a record
+            # (`MemberMeetingKey.get(member=member, meeting=meeting)`) is an ownership check on that
+            # record, which the `.get()` enforces by raising when no row exists.
+            if result_var:
+                self._proc_authz_context_vars.setdefault(self._cur_proc.name, set()).add(result_var)
+            if scoped:
+                self._identity_in_proc = True     # the handler uses the caller's identity to scope
+                arg_vars = {v for v in (self._sole_var(e) for e in exps) if v}
+                if arg_vars:
+                    self._proc_scoped_arg_vars.setdefault(self._cur_proc.name, set()).update(arg_vars)
         return scoped
 
     _RESOURCE_SINK_KINDS = frozenset({"resource_select", "resource_modify", "sql", "nosql", "orm"})
@@ -7378,6 +7461,128 @@ class SILTranslator:
                                 note(self._spec_of_name(name))
                             except Exception:
                                 pass
+        return out
+
+    def _proc_record_types(self, proc) -> Set[str]:
+        """The record / model TYPES a handler's data-access calls act on, read structurally from
+        the IR and NEVER from the handler's name: the capitalised root of a resource call's
+        receiver chain (`Meeting` in `Meeting.objects.get` / `Meeting.query.filter_by`), and any
+        capitalised bare-identifier positional argument of such a call (`get_object_or_404(Meeting,
+        ...)`). Grounded in the calls Frame already classifies as resource / database sinks, so it
+        follows real data access. Lets the authorization-consistency check compare only handlers
+        that act on the SAME record type, instead of every data-touching handler in the program."""
+        out: Set[str] = set()
+        for instr in proc.get_all_instrs():
+            if not isinstance(instr, Call):
+                continue
+            spec = self.program.spec_for_call(instr)
+            if spec is None:
+                nm = instr.get_full_name().strip('"') if hasattr(instr, "get_full_name") else ""
+                spec = self._spec_of_name(nm) if nm else None
+            kind = getattr(spec, "is_sink", None) if spec is not None else None
+            kind = getattr(kind, "value", kind)
+            if kind not in self._RESOURCE_SINK_KINDS:
+                continue
+            name = instr.get_full_name().strip('"') if hasattr(instr, "get_full_name") else ""
+            root = name.split(".", 1)[0].rsplit("::", 1)[-1] if name else ""
+            if root[:1].isupper():
+                out.add(root)
+            for arg in (instr.args or []):
+                v = self._sole_var(arg[0])
+                if v and v.rsplit(".", 1)[-1][:1].isupper():
+                    out.add(v.rsplit(".", 1)[-1])
+        return out
+
+    @staticmethod
+    def _iter_calls(exp):
+        """Yield every ExpCall node reachable inside `exp` (condition / expression tree)."""
+        stack = [exp]
+        seen = 0
+        while stack and seen < 4000:
+            seen += 1
+            e = stack.pop()
+            if e is None:
+                continue
+            if isinstance(e, ExpCall):
+                yield e
+            for attr in ("operand", "left", "right", "func", "base", "value", "exp", "cond",
+                         "then_exp", "else_exp"):
+                child = getattr(e, attr, None)
+                if child is not None and type(child).__name__.startswith("Exp"):
+                    stack.append(child)
+            for coll in ("args", "elements", "items", "values"):
+                for a in (getattr(e, coll, None) or []):
+                    ae = a[0] if isinstance(a, tuple) else a
+                    if type(ae).__name__.startswith("Exp"):
+                        stack.append(ae)
+
+    @staticmethod
+    def _receiver_root_exp(exp):
+        """Peel a callee / receiver chain (`meeting.members.filter`) to its root ExpVar, or None."""
+        seen = 0
+        while exp is not None and seen < 60:
+            seen += 1
+            if isinstance(exp, ExpFieldAccess):
+                exp = exp.base
+            elif isinstance(exp, ExpCall):
+                exp = getattr(exp, "func", None)
+            else:
+                break
+        return exp if isinstance(exp, ExpVar) else None
+
+    @staticmethod
+    def _record_type_from_selection(name: str, arg_exps) -> Optional[str]:
+        """The record / model type a resource selection acts on: the capitalised root of its dotted
+        name (`Meeting` in `Meeting.objects.get`), else a capitalised bare-identifier argument
+        (`get_object_or_404(Meeting, ...)`). Structural, never the handler's name."""
+        root = (name or "").split(".", 1)[0].rsplit("::", 1)[-1]
+        if root[:1].isupper():
+            return root
+        for a in (arg_exps or []):
+            ae = a[0] if isinstance(a, tuple) else a
+            if isinstance(ae, ExpVar):
+                nm = str(getattr(ae.var, "name", ae.var) if hasattr(ae, "var") else "")
+                nm = nm.rsplit(".", 1)[-1]
+                if nm[:1].isupper():
+                    return nm
+        return None
+
+    def _proc_var_record_types(self, proc) -> Dict[str, str]:
+        """Map each local variable of `proc` to the record / model type it is assigned from, when the
+        right-hand side is a resource selection (`meeting = get_object_or_404(Meeting, ...)` /
+        `m = Meeting.objects.get(...)`). Read structurally from the IR; used to resolve an ownership
+        guard's variable to its record type."""
+        out: Dict[str, str] = {}
+        # 1) a resource selection's result temp (`$meeting = get_object_or_404(Meeting, ...)`)
+        for instr in proc.get_all_instrs():
+            if isinstance(instr, Call) and getattr(instr, "ret", None) is not None:
+                name = instr.get_full_name().strip('"') if hasattr(instr, "get_full_name") else ""
+                t = self._record_type_from_selection(name, getattr(instr, "args", None))
+                if t:
+                    ret = instr.ret
+                    if isinstance(ret, tuple) and ret:
+                        ret = ret[0]
+                    rn = getattr(ret, "name", None) or self._get_var_name(ret)
+                    if rn:
+                        out[str(rn)] = t
+            elif isinstance(instr, Assign) and isinstance(getattr(instr, "exp", None), ExpCall):
+                func = getattr(instr.exp, "func", None)
+                name = str(func) if func is not None else ""
+                t = self._record_type_from_selection(name, getattr(instr.exp, "args", None))
+                if t and getattr(instr, "id", None):
+                    out[str(instr.id)] = t
+        # 2) copy propagation through `meeting = $meeting` to a small fixpoint
+        for _ in range(6):
+            changed = False
+            for instr in proc.get_all_instrs():
+                if isinstance(instr, Assign) and isinstance(getattr(instr, "exp", None), ExpVar) \
+                        and getattr(instr, "id", None):
+                    src = self._get_var_name(instr.exp.var)
+                    if src in out and str(instr.id) not in out:
+                        out[str(instr.id)] = out[src]
+                        changed = True
+            if not changed:
+                break
         return out
 
     def _program_is_test(self) -> bool:
@@ -7469,6 +7674,134 @@ class SILTranslator:
                 procedure_name=name,
             ))
         return out
+
+    def _sibling_authorization_checks(self) -> List["VulnerabilityCheck"]:
+        """Sibling-view authorization consistency (CWE-862), grouped by RECORD TYPE. Among the
+        entry-point handlers that act on the same record/model type, when a clear majority check a
+        permission or ownership before using the record and a minority do not, the minority are the
+        deviant siblings -- and the finding NAMES the sibling handlers that do check, so the one
+        that skipped the check stands apart from the generic access-control rows.
+
+        More precise than the program-wide `_missing_authorization_checks`: it compares only
+        handlers on the same record type, so a majority protected on model A does not implicate a
+        lone handler on model B, and it fires in the mixed-model case the global majority misses
+        (the motivating real case: three `Meeting` views check membership, one does not, while the
+        app also has unrelated handlers on other models). It is additive and deliberately surfaces a
+        handler even when it already carries an idor row -- that burial is exactly the problem here
+        -- but never double-reports a handler the global check already flagged (CWE-862)."""
+        store = getattr(self, "_handler_authz", None)
+        rt = getattr(self, "_handler_record_types", None)
+        if not store or not rt:
+            return []
+        # Per handler, which record types it applies a per-record access check to -- an ownership
+        # guard, a principal-scoped selection, or a same-file helper it delegates that check to.
+        # This is the "tests a permission or ownership on the record" signal, NOT a mere login gate
+        # (which every sibling here shares, so it cannot distinguish the deviant one).
+        checked = self._proc_checked_record_types()
+        groups: Dict[str, List[Tuple[str, "Location"]]] = {}
+        for name, (_prot, reaches, loc) in store.items():
+            if not reaches:
+                continue
+            for t in rt.get(name, ()) or ():
+                groups.setdefault(t, []).append((name, loc))
+        already = {c.procedure_name for c in self.vulnerability_checks
+                   if c.vuln_type == VulnType.MISSING_AUTHORIZATION}
+        out: List["VulnerabilityCheck"] = []
+        seen: Set[str] = set()
+        short = lambda n: n.rsplit("::", 1)[-1].rsplit(".", 1)[-1]  # noqa: E731
+        for record, members in sorted(groups.items()):
+            protected = [(n, loc) for (n, loc) in members if record in checked.get(n, set())]
+            unprotected = [(n, loc) for (n, loc) in members if record not in checked.get(n, set())]
+            # A strong, established per-type convention: at least two protected peers, and the
+            # protected handlers a strict majority of the handlers on this record type.
+            if len(protected) < 2 or len(protected) <= len(unprotected):
+                continue
+            siblings = sorted({short(n) for n, _ in protected})
+            for name, loc in unprotected:
+                if name in already or name in seen:
+                    continue
+                seen.add(name)
+                handler = short(name)
+                out.append(VulnerabilityCheck(
+                    formula=Sink(Var(handler), "authz"),
+                    vuln_type=VulnType.MISSING_AUTHORIZATION,
+                    location=loc,
+                    description=(f"Handler '{handler}' acts on '{record}' with no per-record "
+                                f"authorization or ownership check, while its sibling handlers on "
+                                f"'{record}' enforce one ({', '.join(siblings)})"),
+                    source_var="",
+                    sink_type="authz",
+                    procedure_name=name,
+                ))
+        return out
+
+    def _proc_checked_record_types(self) -> Dict[str, Set[str]]:
+        """Per procedure, the record / model types it applies a per-record access check to: an
+        ownership guard on a variable of that type (`_ownership_guards`, incl. the membership-filter
+        shape), a selection scoped to the caller (`_proc_scoped_record_types`), or -- interprocedurally
+        -- a same-file helper it hands the record to that checks it (`meeting` delegating to
+        `_meeting`). A small fixpoint propagates a helper's checked parameter positions back to the
+        record types its callers pass there. Structural and read-only; never changes a finding on its
+        own (only the sibling-view consistency check consumes it)."""
+        procs = getattr(self.program, "procedures", {}) or {}
+        var_types = {name: self._proc_var_record_types(p) for name, p in procs.items()}
+        direct: Dict[str, Set[str]] = {}
+        checked_params: Dict[str, Set[int]] = {}
+        pidx_of: Dict[str, Dict[str, int]] = {}
+        for name, p in procs.items():
+            vt = var_types[name]
+            params = list(p.get_param_names() or [])
+            pidx = {pn: i for i, pn in enumerate(params)}
+            pidx_of[name] = pidx
+            dtypes: Set[str] = set(self._proc_scoped_record_types.get(name, set()))
+            # record variables an identity-scoped junction lookup was keyed on (webmeeting's
+            # `MemberMeetingKey.get(member=member, meeting=meeting)` checks `meeting`)
+            for v in self._proc_scoped_arg_vars.get(name, set()) or set():
+                if v in vt:
+                    dtypes.add(vt[v])
+            cps: Set[int] = set()
+            for v in self._ownership_guards.get(name, set()) or set():
+                if v in vt:
+                    dtypes.add(vt[v])
+                if v in pidx:
+                    cps.add(pidx[v])
+            direct[name] = dtypes
+            checked_params[name] = cps
+        # delegation edges: (caller, callee, [arg var names in order])
+        edges: List[Tuple[str, str, List[Optional[str]]]] = []
+        for name, p in procs.items():
+            for instr in p.get_all_instrs():
+                if not isinstance(instr, Call):
+                    continue
+                cn = instr.get_full_name().strip('"') if hasattr(instr, "get_full_name") else ""
+                if not cn:
+                    continue
+                callee = procs.get(cn) or procs.get(cn.rsplit(".", 1)[-1].rsplit("::", 1)[-1])
+                if callee is None or callee.name == name:
+                    continue
+                argnames: List[Optional[str]] = []
+                for a in (instr.args or []):
+                    ae = a[0] if isinstance(a, tuple) else a
+                    argnames.append(self._get_var_name(ae.var) if isinstance(ae, ExpVar) else None)
+                edges.append((name, callee.name, argnames))
+        for _ in range(8):
+            changed = False
+            for caller, callee, argnames in edges:
+                vt = var_types.get(caller, {})
+                cpidx = pidx_of.get(caller, {})
+                for i in checked_params.get(callee, set()):
+                    if i >= len(argnames):
+                        continue
+                    an = argnames[i]
+                    if not an:
+                        continue
+                    if an in vt and vt[an] not in direct[caller]:
+                        direct[caller].add(vt[an]); changed = True
+                    if an in cpidx and cpidx[an] not in checked_params[caller]:
+                        checked_params[caller].add(cpidx[an]); changed = True
+            if not changed:
+                break
+        return direct
 
     @staticmethod
     def _annotation_names(ann) -> Tuple[str, ...]:
@@ -9459,7 +9792,16 @@ class SILTranslator:
         return self._INT_TYPES.get(declared or "")
 
     def _operand_int_type(self, exp: Exp) -> Optional[Tuple[int, bool]]:
-        """(bits, signed) after integer promotion, or None when not known."""
+        """(bits, signed) after integer promotion, or None when not known. An explicit
+        cast fixes the operand's width: `(size_t)w * 4` is a 64-bit multiply, so the
+        32-bit overflow of `w * 4` is gone. A cast to a width INT_TYPES does not model
+        (size_t, long) returns None, so the operation is skipped rather than reported
+        against a width the cast has widened past."""
+        if isinstance(exp, ExpCast):
+            t = self._INT_TYPES.get((exp.typ.name if exp.typ is not None else None) or "")
+            if t is None:
+                return None
+            return (32, True) if t[0] < 32 else t
         if isinstance(exp, ExpConst) and isinstance(exp.value, int) and not isinstance(exp.value, bool):
             return (32, True) if -(1 << 31) <= exp.value < (1 << 31) else None
         if isinstance(exp, ExpVar):
@@ -9508,7 +9850,9 @@ class SILTranslator:
             left, right = self._strip_casts(e.left), self._strip_casts(e.right)
             if e.op not in ("*", "+", "<<", "-"):
                 continue
-            lt, rt = self._operand_int_type(left), self._operand_int_type(right)
+            # Width comes from the operands AS WRITTEN (an explicit widening cast counts);
+            # taint and the formula use the stripped operands (the underlying values).
+            lt, rt = self._operand_int_type(e.left), self._operand_int_type(e.right)
             if lt is None or rt is None:
                 continue
             tainted = [self._get_var_name(x.var) for x in (left, right)
