@@ -233,3 +233,16 @@ def test_cli_learn_invariants_writes_a_loadable_pack(tmp_path):
     text = out.read_text()
     assert "free-pdata-only-when-len-lt-0" in text
     PackSet.build([str(out)], builtin=False)              # loads cleanly
+
+
+def test_mined_invariant_ids_are_always_pack_valid():
+    # Mined ids are built from real field and variable names (`p->len`, `buf[i]`), which hold
+    # characters the pack schema rejects. _slug maps them into the id charset so a learned pack
+    # never fails to load (a crash on real code, found running on libpng). Every id the schema
+    # accepts matches this charset.
+    import re
+    from frame.sil.invariant_mine import _slug
+    PAT = re.compile(r"^[A-Za-z0-9._-]+$")
+    for raw in ("free-p->len-only-when-lt-p->cap", "read-buf[i]-only-when-index-lt-n",
+                "call-obj->method-only-after-x != NULL", "weird  name!!", "", "--", "ok.name_1"):
+        assert PAT.match(_slug(raw)), (raw, _slug(raw))

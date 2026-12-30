@@ -201,3 +201,154 @@ binding constraint is still cross-file C type resolution + type modelling (A-ful
 - Realistic bar: if Phases 1-3 land but Phase 4 is intractable, the achievable catch-rate may
   be the 190/457/125/787 classes only (~18/27). Report honestly; the operator may reset the
   bar to the reachable classes.
+
+---
+
+# Revised phase plan (A-full, operator-approved 2026-12-30)
+
+The operator chose A-full: build interprocedural + heap/field-definedness + cross-file C
+type analysis, dropping the "no cross-file C/C++" rule, no time limit, same >=50% bar on the
+same pre-registered 27-case corpus, FP and SAST F1 measured at every phase, labels off only
+when met. Local branch `feat/interprocedural-c-memory-safety`; no commit/push/release without
+the operator's go; the CLAUDE.md "no cross-file C/C++" edit is confirmed with the operator
+in-session before it is made (not on a peer relay).
+
+The phases below supersede the original Phase 0-4 sketch: they are ordered by the MEASURED
+binding constraints (the A-lite results showed the #1 blocker is cross-file type resolution,
+not the summary objects), and each is independently built, tested and measured on the corpus.
+
+## Phase A0 - cross-file C/C++ type & constant resolution (foundation)
+
+The measured #1 blocker: every real overflow case uses a library typedef (png_uint_32, uLong)
+or a width Frame does not model, so `_note_overflow_candidates` creates NO candidate in either
+state and the change-check diff has nothing to work with. Region/bound and negativity checks
+have the same gap.
+
+Build a project-wide C/C++ type table, on the existing `_project_c_escapers` pattern
+(scanner collects across all C/C++ files, hands each frontend `fe.project_types`):
+- `typedefs`: name -> resolved base (chase `typedef unsigned int png_uint_32;` chains down to
+  an INT_TYPES name or a known platform type), read from every project header with tree-sitter.
+- `int_macros`: `#define NAME <int const>` -> value (generalises the current limits.h `_int_macros`).
+- `struct_fields`: struct/union name -> {field: type} (feeds A2 field-definedness and A3 regions).
+
+Consumed by: `c_frontend._int_cast_type` and the scalar/element type recorders, and
+`translator._operand_int_type` / `may_be_negative` / `_region_of`, so a typedef or macro
+resolves to a modelled width. Sound and additive: it only lets an existing check see a real
+type it already would have modelled if written out. Measure: curated SAST F1 unchanged (no new
+findings expected, additive type info); confirm png_uint_32/uLong resolve on the corpus;
+catch-rate may still be 0 alone (needs the summaries) but the overflow class is now reachable.
+
+## Phase A1 - per-file interprocedural memory-safety summaries (MemSummary)
+
+Add one compositional summary object, computed in the existing IPA fixpoint (callees before
+callers, widening for recursion), applied at each call site THROUGH THE SOLVER so a fact only
+ever lets the solver prove/refute, never invents a finding; incomplete summaries stay silent
+(preserves the measured 0-benign-FP property). Keyed by parameter/return:
+- `writes_out[param]`: NONE|MAY|MUST write `*param`/`param->f` (CWE-457).
+- `return_range`, `size_param[param]`: return/arg range relations, size uses (CWE-190/191).
+- `return_region`, `param_bound[param]`: region+bound of returned/param pointers (CWE-125/787).
+Within one file first. Measure: catch on the single-file-reachable overflow/OOB/uninit cases.
+
+## Phase A2 - heap/struct FIELD definedness -> CWE-457 (7 cases)
+
+The uninit corpus is dominated by struct-field and partial-heap-buffer definedness, not local
+scalars (Phase-1 investigation above). Extend the `x#uninit` ghost-fact machinery to struct
+fields (`s.f#uninit`, feasible-path read check) and to partial heap buffers (only `n` of `cap`
+bytes written). Uses A0 struct_fields + A1 writes_out. Measure: CWE-457 class.
+
+## Phase A3 - cross-file call summaries (the architectural change)
+
+Extend the IPA fixpoint to resolve callee MemSummaries across files for C/C++: a lightweight C
+ProjectContext over the file's `#include` graph (header+source pairing by path, no macro
+soup), so a length computed in another file, a buffer filled by a callback defined elsewhere,
+or a free in another translation unit reaches. This is where "no cross-file C/C++" is dropped.
+Highest regression risk: measure full curated SAST F1 (+/-0.5), benign-commit FP, and scan
+cost, as a release gate. Measure: the cross-file overflow/OOB/uninit cases.
+
+## Phase A4 - lifetime summaries across callbacks/realloc -> CWE-415/416 (5 cases)
+
+`frees[param|field]`, `invalidates[param]` (realloc), `returns_interior_of[param]` integrated
+with the SL heap analyzers, generalising the lifetime `requires` form to free-through-callback
+and realloc-invalidation. Measure: CWE-415/416 class.
+
+## Discipline (every phase, non-negotiable)
+1. Catch-rate on the phase's corpus classes (`run.py`), before/after.
+2. Curated SAST guardrail: F1 within +/-0.5 pt (no detection regression).
+3. Benign-commit FP rate: newly-introduced false findings <= the bar.
+4. Sound-leaning: report only on solver confirmation; silent where summaries are incomplete.
+5. All local; no commit/push/release without the operator's OK; CLAUDE.md no-cross-file edit
+   confirmed with the operator in-session before it is made.
+
+## Realistic-bar note
+If A0-A3 land but A4 (lifetime/UAF) is intractable, the reachable classes are
+190/457/125/787 (~22/27); report the measured number honestly and let the operator decide.
+
+## Phase A0 build + measured result (2026-12-30)
+
+Built: `frame/sil/c_type_table.py` (project-wide integer typedefs, int macros, struct fields,
+read from the tree-sitter tree); scanner `_project_c_types` pre-pass (mirrors `_project_c_escapers`)
+handed to the C/C++ frontends; `Program.int_typedefs` / `Program.struct_fields`; frontend
+`_build_type_table` + typedef-aware `_int_cast_type`; translator `_resolve_int_name` resolving a
+declared type through the typedef map in `_declared_int_type`, `_operand_int_type` (cast) and
+`_signed_ranges`. Also fixed a reuse bug: a C/C++ frontend reused across files (or built before
+the pre-pass) now has its project escapers/types refreshed per file in `scan_file`.
+
+MEASURED:
+- SAST F1 guardrail: curated SAST 1308 cases TP=471 FP=105 FN=193 P=81.77 R=70.93 F1=75.97 --
+  byte-identical to the 1.6.0 baseline (TP=471 FP=105 FN=193 F1=76.0), every division unchanged.
+  A0 is additive and library-mode-gated, so ordinary scans do not change. Gate PASS (within +/-0.5).
+- Full suite: 8908 passed, 121 skipped, 0 failures (3 new A0 tests). Ruff clean.
+- Mechanism: `png_uint_32` -> `unsigned int` resolves (same-file and cross-file header->source);
+  a typedef-typed operand overflow fires in library mode and the widening-cast fix clears it.
+- Real corpus (libpng-rowbytes, the most tractable overflow): A0 now types `row_width`
+  (`png_uint_32`), but the second operand `row_info->channels` is a struct-field deref that
+  `_operand_int_type` does not type yet, so check-change still reports no new finding. 0 catch
+  standalone, as the plan expected: A0 is the foundation; the struct-field-deref operand typing
+  (using the `struct_fields` table A0 now builds) is the first A1 task.
+
+## Phase A1 progress (2026-12-30) -- increment 1: struct-field-deref operand typing
+
+Built the first A1 increment: a struct-field-deref operand (`row_info->channels`) is now typed
+for the overflow/range checks by resolving the receiver variable's struct type (param/scalar/
+element type), looking the field up in `Program.struct_fields`, and resolving it to a modelled
+int width. Added struct-alias collection to c_type_table (`png_row_infop` -> `png_row_info`,
+pointer typedefs included) + `resolve_struct_key`, `Program.struct_aliases`, and
+`translator._field_access_int_type` / `_var_decl_type`. Verified on the exact libpng-rowbytes
+shape (a controlled replica): the buggy `row_width * row_info->channels` is flagged in library
+mode, the `(size_t)` widening-cast fix clears it, ordinary scans unchanged.
+
+Robustness bug found + fixed while running the REAL libpng tree: `learn-invariants` built an
+invariant id from real field/variable names (`p->len`) containing characters the pack schema
+rejects, which aborted the whole check-change (PackError). Added `invariant_mine._slug` and
+applied it to every mined id and to LLM-proposed ids; pinned by a test. This is exactly the
+kind of crash-on-real-code that must be gone before the label comes off.
+
+Measured: full suite 8910 passed, ruff clean. SAST F1 (A1) and the real libpng-rowbytes
+check-change (full tree, library mode, headers in the type pre-pass) are being measured.
+
+### Phase A1 measured result (2026-12-30)
+
+REAL corpus catch (not a controlled replica): ran the shipping `frame check-change` on the full
+libpng trees for `libpng-integer-overflow-rowbytes` (fix c0ba09ec -> parent ef378794, the bug
+reintroduced). Result: `pngrtran.c:2364 CWE-190 integer_overflow` is flagged as a NEWLY
+INTRODUCED finding -- the exact rowbytes overflow (`row_info->rowbytes = row_width *
+row_info->channels`), caught by the symbolic engine with no LLM. The W4 eval had this case at
+0/undetected. A0 (cross-file typedef/struct type resolution over the whole tree) + A1 (struct-
+field-deref operand typing) together lift the overflow class to a real catch.
+
+- 11 newly-introduced findings, all CWE-190 (the fix commit added the `(size_t)` cast in 11
+  spots; the parent lacks them all -- every one a legitimate reintroduced overflow).
+- Precision: the field-operand range fact (channels bounded to its `unsigned char` type)
+  removed a spurious CWE-191 underflow on the unsigned product, while a genuine `int - unsigned`
+  underflow still fires. Findings 12 -> 11.
+- Guardrails: SAST F1 = 75.97% (byte-identical to baseline, 0 regression); full suite 8911
+  passed; ruff clean.
+- Two crash-on-real-code robustness bugs found and fixed while running libpng (both would have
+  aborted check-change on real code): invalid mined pack ids (`_slug`), and mined candidates not
+  schema-validated before the learned pack is loaded (`_schema_valid`).
+
+Note on corpus scoring: the pre-registered harness `run.py::_scan_all` scans without library
+mode, which does NOT match the shipping `frame check-change` (it turns library mode on). So the
+full 27-case corpus number must be re-measured with the real command (or `_scan_all` fixed to
+set library_mode=True). That re-measurement (re-clone the 6 projects, run the real command per
+case) is the next measurement step.

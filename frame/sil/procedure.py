@@ -781,6 +781,17 @@ class Program:
     # C/C++: file-scope arrays with a known element count (`static int per_op[NUM_OPS];`);
     # -1 marks a name declared twice with different bounds.
     global_array_bounds: Dict[str, int] = field(default_factory=dict)
+    # C/C++: integer typedefs resolved to a width the integer model knows
+    # (`png_uint_32` -> `unsigned int`), collected from this file and, in a directory scan, the
+    # project's headers. The range checks read a variable's width through this so a library
+    # typedef is modelled, not skipped. See frame/sil/c_type_table.py.
+    int_typedefs: Dict[str, str] = field(default_factory=dict)
+    # C/C++: struct / union field types (struct name -> {field: type text}), for field
+    # definedness and region reasoning.
+    struct_fields: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    # C/C++: a typedef name -> the struct_fields key its fields live under (`png_row_infop` ->
+    # `png_row_info`), including pointer typedefs, so a variable's field type can be resolved.
+    struct_aliases: Dict[str, str] = field(default_factory=dict)
 
     # Language-specific map from a receiver's declared type to the receiver
     # names its specs are keyed under (Java: java_specs.type_spec_receivers);

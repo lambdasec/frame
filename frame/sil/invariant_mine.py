@@ -16,6 +16,7 @@ engine would check.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -92,8 +93,17 @@ def _free_groups(program) -> Dict[str, List[Dict[str, Any]]]:
     return groups
 
 
+def _slug(text: str) -> str:
+    """A pack-safe id fragment: the pack schema requires an id of letters, digits, '.', '_'
+    and '-' only, but a mined id is built from real field and variable names that can hold
+    `->`, `[`, `*`, spaces and the like (`p->len`, `buf[i]`). Map every other character to
+    '-', collapse runs, trim, and never return empty."""
+    s = re.sub(r"[^A-Za-z0-9._-]+", "-", str(text)).strip("-")
+    return s or "x"
+
+
 def _candidate_id(field: str, atom: Atom) -> str:
-    return f"free-{field}-only-when-{atom[0]}-{atom[1]}-{atom[2]}".replace("_", "-")
+    return _slug(f"free-{field}-only-when-{atom[0]}-{atom[1]}-{atom[2]}")
 
 
 def _index_bound_atoms(pc: List[Any], index_var: str, array_base: str) -> List[tuple]:
@@ -239,7 +249,8 @@ def propose(program, proposer, *, threshold: float = 0.6, min_sites: int = 3
         if (cand.get("operation") == "free" and isinstance(cand.get("when"), dict)
                 and "var" in cand["when"] and "required" not in cand["when"]):
             cand = {**cand, "when": {**cand["when"], "required": True}}
-        entry: Dict[str, Any] = {"id": str(cand.get("id") or ""), "kind": "requires"}
+        entry: Dict[str, Any] = {"id": _slug(cand.get("id") or "") if cand.get("id") else "",
+                                 "kind": "requires"}
         try:
             _invariant_requires("model proposal", "candidate", cand, entry)
         except PackError:
@@ -451,7 +462,7 @@ def _mine_reads(program, threshold: float, min_sites: int) -> List[Dict[str, Any
         if not _passes({"followers": followers, "violations": non}, threshold, min_sites):
             continue
         out.append({
-            "id": f"read-{field}-only-when-index-{op}-{bound}".replace("_", "-"),
+            "id": _slug(f"read-{field}-only-when-index-{op}-{bound}"),
             "kind": "requires", "operation": "read", "subject": field,
             "when": when, "cwe": "CWE-125",
             "description": (f"{field} is indexed only when the index {op} {bound} "
@@ -484,7 +495,7 @@ def _mine_type_checks(program, threshold: float, min_sites: int) -> List[Dict[st
         if not _passes({"followers": followers, "violations": non}, threshold, min_sites):
             continue
         out.append({
-            "id": f"call-{callee}-only-after-{holds}".replace("_", "-"),
+            "id": _slug(f"call-{callee}-only-after-{holds}"),
             "kind": "requires", "operation": "call", "call": [callee],
             "when": when, "cwe": "CWE-843",
             "description": (f"{callee} is called only after {holds} "
@@ -502,9 +513,26 @@ def mine(program, *, threshold: float = 0.6, min_sites: int = 3) -> List[Dict[st
     `threshold` of them follow the condition, and at least one does not (the rule both
     holds widely and catches the minority that break it). The lifetime form is not mined:
     it is a sequence rule, not a per-site guard a majority can vouch for."""
-    return (_mine_tags(program, threshold, min_sites)
-            + _mine_reads(program, threshold, min_sites)
-            + _mine_type_checks(program, threshold, min_sites))
+    cands = (_mine_tags(program, threshold, min_sites)
+             + _mine_reads(program, threshold, min_sites)
+             + _mine_type_checks(program, threshold, min_sites))
+    return [c for c in cands if _schema_valid(c)]
+
+
+def _schema_valid(cand: Dict[str, Any]) -> bool:
+    """True when a mined candidate passes the pack schema, so a learned pack always loads. A
+    candidate the mining cannot express as a valid rule (a guard predicate that is not a plain
+    call name, say) is dropped as a lead, exactly as a rejected model proposal is, rather than
+    written into a pack that then fails to load and aborts the scan (seen on real libpng code)."""
+    from frame.sil.packs.schema import _invariant_requires, PackError
+    entry: Dict[str, Any] = {"id": _slug(cand.get("id") or "x"), "kind": "requires"}
+    try:
+        _invariant_requires("mined", "candidate", cand, entry)
+        return True
+    except PackError:
+        return False
+    except Exception:
+        return False
 
 
 def learn_from_tree(root: str, *, language: Optional[str] = None, file_limit: int = 5000,

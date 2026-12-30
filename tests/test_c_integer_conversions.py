@@ -112,3 +112,94 @@ def test_a_cpp_reference_is_its_variable():
     lines = ("int data;", "int &ref = data;", "data = atoi(in);", "int result = ref - 1;", 'printf("%d", result);')
     assert found("CWE-191", *lines, language="cpp")
     assert not found("CWE-191", *(x.replace("data = atoi(in);", "data = 5;") for x in lines), language="cpp")
+
+
+# --- Phase A0: cross-file C/C++ integer typedef resolution -------------------------------
+
+def test_c_type_table_resolves_integer_typedefs_and_chains():
+    from frame.sil.frontends.c_frontend import CFrontend
+    from frame.sil import c_type_table as ctt
+    src = (b"typedef unsigned int png_uint_32;\n"
+           b"typedef uint32_t uLong;\n"
+           b"typedef png_uint_32 chained;\n"
+           b"typedef double real_t;\n"
+           b"typedef int (*cb_t)(int);\n"
+           b"typedef char buf_t[64];\n"
+           b"struct S { int a; unsigned short b; char *name; };\n")
+    info = ctt.collect(CFrontend().parser.parse(src), src)
+    resolved = ctt.resolve_int_typedefs(info.typedefs)
+    assert resolved["png_uint_32"] == "unsigned int"
+    assert resolved["uLong"] == "uint32_t"
+    assert resolved["chained"] == "unsigned int"        # chain resolved
+    assert "real_t" not in resolved                      # a float typedef is not an integer
+    assert "cb_t" not in resolved and "buf_t" not in resolved   # pointer / array typedefs skipped
+    assert info.struct_fields["S"] == {"a": "int", "b": "unsigned short", "name": "char *"}
+
+
+def test_a_library_integer_typedef_is_modelled_by_the_overflow_check():
+    # A variable declared with a library integer typedef (`png_uint_32`) is now modelled at its
+    # resolved width, so an overflow on it is reported in library mode exactly as it would be on
+    # the written-out `unsigned int`. This was the measured #1 blocker: the typedef was unknown,
+    # so no overflow candidate was ever created. Additive and sound (it only lets the check see
+    # a type it would have modelled written out); off without library mode, like the base check.
+    buggy = ("typedef unsigned int png_uint_32;\n"
+             "unsigned int rowbytes(png_uint_32 row_width)\n{\n"
+             "  unsigned int n = row_width * 4;\n  return n;\n}\n")
+    on = FrameScanner(language="c", verify=False, library_mode=True).scan(buggy, "png.c")
+    off = FrameScanner(language="c", verify=False, library_mode=False).scan(buggy, "png.c")
+    assert [v for v in on.vulnerabilities if v.cwe_id == "CWE-190"]
+    assert not [v for v in off.vulnerabilities if v.cwe_id == "CWE-190"]
+    # the widening-cast fix clears it, so a change-check diff distinguishes the fix
+    fixed = buggy.replace("row_width * 4", "(size_t)row_width * 4")
+    fon = FrameScanner(language="c", verify=False, library_mode=True).scan(fixed, "png.c")
+    assert not [v for v in fon.vulnerabilities if v.cwe_id == "CWE-190"]
+
+
+def test_project_typedef_from_another_file_resolves_a_width(tmp_path):
+    # The typedef lives in a header, the arithmetic in another file: the scanner's project type
+    # pre-pass carries the width across, so the overflow is modelled (the cross-file reach the
+    # per-file scan cannot have on its own).
+    (tmp_path / "pngconf.h").write_text("typedef unsigned int png_uint_32;\n")
+    (tmp_path / "png.c").write_text(
+        '#include "pngconf.h"\n'
+        "unsigned int rowbytes(png_uint_32 row_width)\n{\n"
+        "  unsigned int n = row_width * 4;\n  return n;\n}\n")
+    sc = FrameScanner(language="c", verify=False, library_mode=True)
+    res = sc.scan_directory(str(tmp_path), pattern=None, extensions=[".c", ".h"])
+    hits = [v for r in res for v in r.vulnerabilities if v.cwe_id == "CWE-190"]
+    assert hits, "cross-file typedef width should let the overflow be modelled"
+
+
+def test_struct_field_deref_operand_is_typed_for_overflow():
+    # A struct-field-deref operand (`row_info->channels`) is typed through the receiver's struct
+    # type and `Program.struct_fields`, so an overflow whose second operand is a field is modelled
+    # (the libpng-rowbytes shape). Receiver struct type resolves same-file here; cross-file struct
+    # definitions come in through the project type pre-pass. The widening-cast fix still clears it.
+    buggy = ("typedef unsigned int png_uint_32;\n"
+             "struct row { png_uint_32 width; unsigned char channels; unsigned int rowbytes; };\n"
+             "void f(struct row *row_info)\n{\n"
+             "  png_uint_32 row_width = row_info->width;\n"
+             "  row_info->rowbytes = row_width * row_info->channels;\n}\n")
+    on = FrameScanner(language="c", verify=False, library_mode=True).scan(buggy, "t.c")
+    assert [v for v in on.vulnerabilities if v.cwe_id == "CWE-190"]
+    # the field operand is bounded by its declared type, so a product of non-negatives is not
+    # reported as a spurious underflow (CWE-191)
+    assert not [v for v in on.vulnerabilities if v.cwe_id == "CWE-191"]
+    off = FrameScanner(language="c", verify=False, library_mode=False).scan(buggy, "t.c")
+    assert not [v for v in off.vulnerabilities if v.cwe_id == "CWE-190"]
+    fixed = buggy.replace("row_width * row_info->channels", "(size_t)row_width * row_info->channels")
+    fon = FrameScanner(language="c", verify=False, library_mode=True).scan(fixed, "t.c")
+    assert not [v for v in fon.vulnerabilities if v.cwe_id == "CWE-190"]
+
+
+def test_struct_alias_resolution():
+    from frame.sil.frontends.c_frontend import CFrontend
+    from frame.sil import c_type_table as ctt
+    src = (b"typedef struct png_row_info { unsigned int width; unsigned char channels; } png_row_info;\n"
+           b"typedef png_row_info *png_row_infop;\n")
+    info = ctt.collect(CFrontend().parser.parse(src), src)
+    assert info.struct_fields["png_row_info"] == {"width": "unsigned int", "channels": "unsigned char"}
+    assert info.struct_aliases["png_row_infop"] == "png_row_info"
+    # a pointer typedef resolves to the struct key
+    assert ctt.resolve_struct_key("png_row_infop", info.struct_fields, info.struct_aliases) == "png_row_info"
+    assert ctt.resolve_struct_key("struct png_row_info", info.struct_fields, info.struct_aliases) == "png_row_info"

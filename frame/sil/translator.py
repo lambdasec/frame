@@ -9787,9 +9787,19 @@ class SILTranslator:
     def _int_range(bits: int, signed: bool) -> Tuple[int, int]:
         return int_range(bits, signed)
 
+    def _resolve_int_name(self, declared: Optional[str]) -> str:
+        """Resolve a declared type name to a width the integer model knows: the name itself when
+        already modelled, else a C/C++ library typedef's resolved base (`png_uint_32` ->
+        `unsigned int`, from `Program.int_typedefs`), else the name unchanged."""
+        if not declared:
+            return ""
+        if declared in self._INT_TYPES:
+            return declared
+        return (getattr(self.program, "int_typedefs", None) or {}).get(declared, declared)
+
     def _declared_int_type(self, var: str) -> Optional[Tuple[int, bool]]:
         declared = (getattr(self._cur_proc, "scalar_types", None) or {}).get(var)
-        return self._INT_TYPES.get(declared or "")
+        return self._INT_TYPES.get(self._resolve_int_name(declared))
 
     def _operand_int_type(self, exp: Exp) -> Optional[Tuple[int, bool]]:
         """(bits, signed) after integer promotion, or None when not known. An explicit
@@ -9798,7 +9808,7 @@ class SILTranslator:
         (size_t, long) returns None, so the operation is skipped rather than reported
         against a width the cast has widened past."""
         if isinstance(exp, ExpCast):
-            t = self._INT_TYPES.get((exp.typ.name if exp.typ is not None else None) or "")
+            t = self._INT_TYPES.get(self._resolve_int_name(exp.typ.name if exp.typ is not None else None))
             if t is None:
                 return None
             return (32, True) if t[0] < 32 else t
@@ -9809,7 +9819,43 @@ class SILTranslator:
             if t is None:
                 return None
             return (32, True) if t[0] < 32 else t
+        if isinstance(exp, ExpFieldAccess):
+            t = self._field_access_int_type(exp)
+            if t is None:
+                return None
+            return (32, True) if t[0] < 32 else t
         return None
+
+    def _var_decl_type(self, name: str) -> Optional[str]:
+        """The declared type text of a C/C++ variable (a parameter, a plain local, or the
+        element type of a pointer / array), from the current procedure's type maps."""
+        proc = self._cur_proc
+        if proc is None:
+            return None
+        for table in ("param_types", "scalar_types", "element_types"):
+            t = (getattr(proc, table, None) or {}).get(name)
+            if t:
+                return t
+        return None
+
+    def _field_access_int_type(self, fa: ExpFieldAccess) -> Optional[Tuple[int, bool]]:
+        """(bits, signed) of a struct-field-deref operand (`row_info->channels`): resolve the
+        receiver variable's struct type, look the field's type up in `Program.struct_fields`,
+        and resolve that to a modelled integer width. None when any step is unknown (the operand
+        is then skipped, never guessed). Only a plain-variable receiver is typed here; a deeper
+        chain is left for a later phase."""
+        if not isinstance(fa.base, ExpVar):
+            return None
+        recv_type = self._var_decl_type(self._get_var_name(fa.base.var))
+        if not recv_type:
+            return None
+        from .c_type_table import resolve_struct_key
+        key = resolve_struct_key(recv_type, getattr(self.program, "struct_fields", None) or {},
+                                 getattr(self.program, "struct_aliases", None) or {})
+        if key is None:
+            return None
+        ftype = (self.program.struct_fields.get(key) or {}).get(fa.field_name)
+        return self._INT_TYPES.get(self._resolve_int_name(ftype)) if ftype else None
 
     def _var_range_facts(self, exps) -> List[Formula]:
         out: List[Formula] = []
@@ -9818,6 +9864,16 @@ class SILTranslator:
                 name = self._get_var_name(x.var)
                 lo, hi = self._int_range(*self._declared_int_type(name))
                 out += [Ge(Var(name), Const(lo)), Le(Var(name), Const(hi))]
+            elif isinstance(x, ExpFieldAccess):
+                # A struct-field-deref operand (`row_info->channels`) is bounded by its field's
+                # declared type, exactly as a variable is -- without this the solver may pick the
+                # field negative and report a spurious underflow on a product of non-negatives.
+                # The name must match `_exp_to_formula`'s default `Var(str(exp))` for the same
+                # stripped operand object, so the fact lands on the formula's own variable.
+                t = self._field_access_int_type(x)
+                if t is not None:
+                    lo, hi = self._int_range(*t)
+                    out += [Ge(Var(str(x)), Const(lo)), Le(Var(str(x)), Const(hi))]
         return out
 
     def _attacker_tainted(self, var: str, state: SymbolicState) -> bool:
@@ -10678,7 +10734,7 @@ class SILTranslator:
         out: List[Formula] = []
         declared = getattr(self._cur_proc, "scalar_types", None) or {}
         for v in self._get_exp_vars(index):
-            t = declared.get(v, "")
+            t = self._resolve_int_name(declared.get(v, ""))
             neg = may_be_negative(t)
             if neg is None:
                 return None

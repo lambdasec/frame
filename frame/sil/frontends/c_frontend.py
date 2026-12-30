@@ -171,6 +171,13 @@ class CFrontend:
         # `_translate_function`). Off by default; the scanner's `library_mode` sets it.
         self.taint_function_params: bool = False
 
+        # Project-wide C/C++ type facts (c_type_table.CTypeInfo), set by the scanner's
+        # `_project_c_types` pre-pass so a typedef in one header resolves a width in another
+        # file; None for a single-file scan (only this file's typedefs are used then).
+        self.project_types = None
+        # merged file+project resolved integer typedefs, for `_int_cast_type`
+        self._int_typedefs: Dict[str, str] = {}
+
         # State during translation
         self._filename = "<unknown>"
         self._source = ""
@@ -221,6 +228,7 @@ class CFrontend:
         program.string_macros = dict(self._string_macro_values)
         program.string_macro_lines = dict(self._string_macro_lines)
         program.global_array_bounds = self._global_array_bounds(tree.root_node)
+        self._build_type_table(tree, program)
 
         self._translate_translation_unit(tree.root_node, program)
         for proc in program.procedures.values():
@@ -2872,6 +2880,23 @@ class CFrontend:
                 return ExpCast(exp, Typ(kind=TypeKind.INT, name=name))
         return exp
 
+    def _build_type_table(self, tree, program: Program) -> None:
+        """Collect this file's C/C++ type facts, merge the project's (from the scanner's
+        pre-pass), resolve integer typedefs to a modelled width, and record them on the program
+        so the range checks can read a library typedef's width. Additive: it only resolves a
+        type an existing check would already have modelled had it been written out."""
+        from frame.sil import c_type_table
+        this_file = c_type_table.collect(tree, self._source_bytes)
+        infos = [this_file]
+        if self.project_types is not None:
+            infos.append(self.project_types)
+        merged = c_type_table.merge(infos)
+        resolved = c_type_table.resolve_int_typedefs(merged.typedefs)
+        program.int_typedefs = resolved
+        program.struct_fields = dict(merged.struct_fields)
+        program.struct_aliases = dict(merged.struct_aliases)
+        self._int_typedefs = resolved
+
     def _int_cast_type(self, type_node: Optional[TSNode]) -> Optional[str]:
         """The normalised name of a cast's target type when it is a scalar INTEGER type (so
         the cast is kept for the overflow check), else None (the cast is dropped). Matched by
@@ -2884,6 +2909,11 @@ class CFrontend:
         text = " ".join(text.split())
         if text in INT_TYPES or text in self._WIDE_INT_NAMES or self._STDINT_RE.match(text):
             return text
+        # A cast to a library integer typedef (`(png_uint_32)x`) keeps its modelled width, so a
+        # widening-typedef cast is not dropped (which would make the overflow check cancel it).
+        resolved = self._int_typedefs.get(text)
+        if resolved is not None:
+            return resolved
         return None
 
     @staticmethod
@@ -3214,6 +3244,8 @@ class CppFrontend(CFrontend):
         self.parser = Parser(Language(tscpp.language()))
         self.specs = specs or CPP_SPECS
         self.taint_function_params: bool = False
+        self.project_types = None
+        self._int_typedefs: Dict[str, str] = {}
 
         # State during translation
         self._filename = "<unknown>"

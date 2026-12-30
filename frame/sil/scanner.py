@@ -1222,6 +1222,7 @@ class FrameScanner:
             fe.packs = self.pack_set
             if language in ("c", "cpp"):
                 fe.project_escapers = getattr(self, "_c_escapers", None) or {}
+                fe.project_types = getattr(self, "_c_types", None)
             if language == "java":
                 fe.project_classes = getattr(self, "_java_classes", None) or {}
         return fe
@@ -1247,6 +1248,24 @@ class FrameScanner:
                     clash.add(name)
                 found.setdefault(name, set(chars))
         return {k: v for k, v in found.items() if k not in clash}
+
+    def _project_c_types(self, files):
+        """Project-wide C/C++ type facts (integer typedefs, int macros, struct fields) merged
+        across the scanned translation units, so a typedef in one header resolves a width in
+        another file. A name two files define differently is dropped. See c_type_table."""
+        from frame.sil import c_type_table
+        infos = []
+        for path in files:
+            lang = language_for_file(str(path))
+            if lang not in ("c", "cpp"):
+                continue
+            fe = self._make_frontend(lang)
+            try:
+                source = Path(path).read_bytes()
+            except OSError:
+                continue
+            infos.append(c_type_table.collect(fe.parser.parse(source), source))
+        return c_type_table.merge(infos) if infos else None
 
     def _make_frontend(self, language: str):
         if language == "python":
@@ -1628,6 +1647,13 @@ class FrameScanner:
             self.language = detected_lang
             self.frontend = self._get_frontend(detected_lang)
 
+        # The C/C++ project pre-passes (escapers, type facts) run after __init__, so a frontend
+        # built there (or reused across files when the language does not change) must be refreshed
+        # with the current project data; otherwise a cross-file typedef or escaper is lost.
+        if detected_lang in ("c", "cpp") and self.frontend is not None:
+            self.frontend.project_escapers = getattr(self, "_c_escapers", None) or {}
+            self.frontend.project_types = getattr(self, "_c_types", None)
+
         # Minified and generated artifacts are not source: they are build output,
         # they are never the file a security advisory points at, and analysing them
         # costs enormous time for no signal (a single 277KB line of bundled JS can
@@ -1777,6 +1803,7 @@ class FrameScanner:
                     dir_path, pattern, extensions, excluded_dirs,
                     candidates, only_files is not None, cross_file_limit, project_root)
             self._c_escapers = self._project_c_escapers(candidates)
+            self._c_types = self._project_c_types(candidates)
             order = self._project.order(candidates) if isinstance(self._project, _ProjectGroups) else candidates
             by_path: Dict[str, ScanResult] = {}
             for filepath in order:          # group by group, so each group's analysis is built once
@@ -1787,6 +1814,7 @@ class FrameScanner:
             self._collecting_hunt_programs = False
             self._project = None
             self._c_escapers = {}
+            self._c_types = None
             self._java_classes = {}
 
         if repo_scale:
