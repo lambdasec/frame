@@ -33,7 +33,7 @@ except ImportError:
 from frame.sil.types import (
     Ident, PVar, Typ, TypeKind, Location,
     Exp, ExpVar, ExpConst, ExpBinOp, ExpUnOp,
-    ExpFieldAccess, ExpIndex, ExpStringConcat, ExpCall, ExpTernary,
+    ExpFieldAccess, ExpIndex, ExpStringConcat, ExpCall, ExpTernary, ExpCast,
     var, const
 )
 from frame.sil.instructions import (
@@ -166,6 +166,10 @@ class CFrontend:
 
         self.parser = Parser(Language(tsc.language()))
         self.specs = specs or C_SPECS
+
+        # Library mode: treat a function's parameters as untrusted input (see
+        # `_translate_function`). Off by default; the scanner's `library_mode` sets it.
+        self.taint_function_params: bool = False
 
         # State during translation
         self._filename = "<unknown>"
@@ -480,6 +484,19 @@ class CFrontend:
                         kind=TaintKind.USER_INPUT,
                         description="Command line argument"
                     ))
+
+        # Library mode: treat a function's parameters as untrusted input. A pure-SL recall
+        # lever for library / change-check analysis, where the attack surface is the
+        # exported API and the engine otherwise has no taint source. Off by default (normal
+        # scans and benchmarks are unchanged); change-check turns it on and relies on the
+        # before/after diff to cancel the stable findings this produces, leaving only the
+        # ones a change adds. Mirrors the JS/TS frontend's `taint_function_params`.
+        elif getattr(self, "taint_function_params", False):
+            for param, _ in params:
+                self._add_instr(TaintSource(
+                    loc=self._get_location(node), var=param,
+                    kind=TaintKind.USER_INPUT,
+                    description="function parameter (untrusted input)"))
 
         # C++ member initializers (`: data_(new unsigned char[n]), size_(n)`) run before the
         # body: each is `data_ = new unsigned char[n]`.
@@ -2443,6 +2460,12 @@ class CFrontend:
             left_exp = self._translate_expression(left)
             right_exp = self._translate_expression(right)
             op = self._get_text(op_node) if op_node else "+"
+            if op in ("*", "+", "-", "<<"):
+                # Keep an explicit widening cast on an ARITHMETIC operand (only here, so no
+                # other analysis sees a new ExpCast): `(size_t)w * 4` is a 64-bit multiply,
+                # `w * 4` a 32-bit one, and only the cast tells the overflow check apart.
+                left_exp = self._arith_operand(left, left_exp)
+                right_exp = self._arith_operand(right, right_exp)
             return ExpBinOp(op, left_exp, right_exp)
 
         elif node.type == "unary_expression":
@@ -2826,6 +2849,43 @@ class CFrontend:
 
     # -- typed member calls (C++) ------------------------------------------------------
 
+    # Integer typedefs the overflow check cares about but that INT_TYPES deliberately does
+    # not model a width for (platform-dependent). A cast to one still has to be preserved so
+    # the check SKIPS the operation (it cannot prove a narrow overflow through a wide cast).
+    _WIDE_INT_NAMES = frozenset({
+        "long", "unsigned long", "long int", "unsigned long int",
+        "signed long", "signed long int",
+        "size_t", "ssize_t", "intptr_t", "uintptr_t", "ptrdiff_t", "intmax_t", "uintmax_t",
+    })
+    _STDINT_RE = re.compile(r"^u?int(_fast|_least)?\d+_t$")
+
+    def _arith_operand(self, node: Optional[TSNode], exp: Exp) -> Exp:
+        """Wrap an arithmetic operand in `ExpCast` when it is written with an explicit cast
+        to an integer type, so the overflow check reads the cast's width. Parentheses around
+        the cast are peeled first; every other operand is returned unchanged."""
+        while node is not None and node.type == "parenthesized_expression":
+            node = node.child_by_field_name("value") or (
+                node.named_children[0] if node.named_children else None)
+        if node is not None and node.type == "cast_expression":
+            name = self._int_cast_type(node.child_by_field_name("type"))
+            if name is not None:
+                return ExpCast(exp, Typ(kind=TypeKind.INT, name=name))
+        return exp
+
+    def _int_cast_type(self, type_node: Optional[TSNode]) -> Optional[str]:
+        """The normalised name of a cast's target type when it is a scalar INTEGER type (so
+        the cast is kept for the overflow check), else None (the cast is dropped). Matched by
+        text so the `type_descriptor` wrapper tree-sitter uses does not matter; a pointer,
+        struct or float cast (text with `*`, `struct`, `double`, ...) does not match any of
+        the `INT_TYPES` names, platform-width integer typedefs or `<stdint.h>` families."""
+        if type_node is None:
+            return None
+        text = re.sub(r"\b(const|volatile|register)\b", " ", self._get_text(type_node))
+        text = " ".join(text.split())
+        if text in INT_TYPES or text in self._WIDE_INT_NAMES or self._STDINT_RE.match(text):
+            return text
+        return None
+
     @staticmethod
     def _type_base_name(text: str) -> str:
         """`const QProcess *` -> `QProcess`; `std::unique_ptr<QProcess>` -> `QProcess`;
@@ -3153,6 +3213,7 @@ class CppFrontend(CFrontend):
 
         self.parser = Parser(Language(tscpp.language()))
         self.specs = specs or CPP_SPECS
+        self.taint_function_params: bool = False
 
         # State during translation
         self._filename = "<unknown>"

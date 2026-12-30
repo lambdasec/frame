@@ -1267,10 +1267,14 @@ class FrameScanner:
             return JavaFrontend()
         elif language == "c":
             from frame.sil.frontends.c_frontend import CFrontend
-            return CFrontend()
+            fe = CFrontend()
+            fe.taint_function_params = self.library_mode
+            return fe
         elif language == "cpp":
             from frame.sil.frontends.c_frontend import CppFrontend
-            return CppFrontend()
+            fe = CppFrontend()
+            fe.taint_function_params = self.library_mode
+            return fe
         elif language == "csharp":
             from frame.sil.frontends.csharp_frontend import CSharpFrontend
             return CSharpFrontend()

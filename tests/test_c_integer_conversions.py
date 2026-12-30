@@ -59,6 +59,32 @@ def test_negative_size_from_short_is_cwe_194():
     assert found("CWE-194", *_COPY, "short n = (short)atoi(in);", "if (n < 100) {", "memcpy(dst, src, n);", "}")
 
 
+@pytest.mark.parametrize("language", ["c", "cpp"])
+def test_library_mode_taints_parameters(language):
+    # A library function has no entry point, so by default an overflow on its parameters is
+    # not reported (no attacker source). `library_mode` treats the parameters as untrusted,
+    # the recall lever change-check relies on (its before/after diff cancels the stable
+    # findings this produces). Off: nothing; on: the parameter-driven overflow is reported.
+    src = (HDR + "size_t f(uint32_t w)\n{\n  size_t rb = w * 4;\n  return rb;\n}\n")
+    name = "t.c" if language == "c" else "t.cpp"
+    off = FrameScanner(language=language, verify=False, library_mode=False).scan(src, name)
+    on = FrameScanner(language=language, verify=False, library_mode=True).scan(src, name)
+    assert not [v for v in off.vulnerabilities if v.cwe_id == "CWE-190"]
+    assert [v for v in on.vulnerabilities if v.cwe_id == "CWE-190"]
+
+
+@pytest.mark.parametrize("language", ["c", "cpp"])
+def test_widening_cast_on_an_operand_clears_the_overflow(language):
+    # `w * 4` overflows 32 bits; the width comes from the operand AS WRITTEN, so an explicit
+    # widening cast on the operand (`(size_t)w * 4`, a 64-bit multiply) clears it, while the
+    # uncast form is still reported. This is what makes a change-check diff surface a fix that
+    # only adds the cast (otherwise both states flag and the finding cancels).
+    assert found("CWE-190", "uint32_t w = (uint32_t)atoi(in);", "size_t rb = w * 4;",
+                 'printf("%zu", rb);', language=language)
+    assert not found("CWE-190", "uint32_t w = (uint32_t)atoi(in);", "size_t rb = (size_t)w * 4;",
+                     'printf("%zu", rb);', language=language)
+
+
 @pytest.mark.parametrize("lines", [
     ("int n = atoi(in);", "if (n >= 0 && n < 100) {", "memcpy(dst, src, n);", "}"),
     ("int n = atoi(in);", "if (n <= 0 || n >= 100) {", "return;", "}", "memcpy(dst, src, n);"),
