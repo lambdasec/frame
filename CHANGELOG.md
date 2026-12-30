@@ -4,6 +4,21 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-30
+
+### Added
+
+- **Sibling-view authorization check.** Missing function-level authorization (CWE-862) is also checked grouped by the record type a handler acts on: when a majority of the handlers on one model enforce a per-record ownership or membership check and one does not, that handler is named alongside the siblings that enforce it, so a single under-protected view stands apart from the program-wide results instead of being lost among them. "Protected on a type" is a per-record check (an ownership guard on a variable of that type, a caller-scoped selection of it, or a same-file helper the handler hands the record to), never the coarse authorization gate every sibling shares. The record type is read from the handler's own resource access, never from its name. Additive beside the program-wide check and deduped against it. See [docs/coverage.md](docs/coverage.md).
+
+### Changed
+
+- **`frame check-change` reports every new finding, tiering the invariant subset.** The before/after diff now covers the engine's own findings and the learned-invariant findings alike (previously invariant-sourced only), and tiers the invariant-sourced subset separately (`new_invariant_findings`, and "X from the engine, Y from a learned invariant" in the text output). When no invariant has enough evidence to learn, the engine's own checks still apply. Still experimental; writes no rule to the project and changes no ordinary scan.
+- **C/C++ library mode and integer-conversion operand typing.** The scanner's library mode (off by default, so ordinary scans are unchanged) now extends to the C/C++ frontends: with it on, a function's parameters are treated as untrusted input, mirroring the JS/TS frontend. A cast in an arithmetic operand is typed so the integer overflow / underflow / truncation range checks see the operand's real type width.
+
+### Fixed
+
+- A bare handler name brought in by `from m import *` and registered via `url()` / `path()` is now recognized as a handler, and the program-wide authorization-consistency comparison excludes value-origin-only entry points (manager/queryset receivers), which are not request handlers and would otherwise tip the majority.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added
