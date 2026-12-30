@@ -352,3 +352,30 @@ mode, which does NOT match the shipping `frame check-change` (it turns library m
 full 27-case corpus number must be re-measured with the real command (or `_scan_all` fixed to
 set library_mode=True). That re-measurement (re-clone the 6 projects, run the real command per
 case) is the next measurement step.
+
+## Phase A2 design (2026-12-30): struct/heap field definedness -> CWE-457
+
+Today struct fields are untracked for CWE-457 by design: `_uninit_aggregate_locals` excludes any
+local used as a field-access base, and `_collect_value_reads` treats a field read as a non-read,
+to avoid false positives on addressable storage. A2 adds per-FIELD definedness, reusing the exact
+ghost-fact machinery that already works for scalars (`x#uninit == 1`, cleared by a write, reported
+only when `pc & ghost == 1` is satisfiable after the path-fact fixpoint).
+
+Why it is possible now: A0/A1 give `Program.struct_fields` + `struct_aliases`, so for a locally
+declared struct of a known type we can enumerate its SCALAR fields and track each as `s.f#uninit`.
+
+FP-safety rules (precision-first, to hold SAST F1 within 0.5pt and <=1 FP / 10 benign commits):
+- Seed `s.f#uninit == 1` only for a local struct declared WITHOUT an initializer, and only for
+  fields whose type resolves to a modelled scalar (int/pointer) -- never nested aggregates/arrays.
+- Clear `s.f#uninit` on: a write to `s.f`; whole-struct init (`s = ...`, brace/designated init,
+  `memset(&s,...)`); the address of `s` or `s.f` taken (`&s`, `&s.f`); `s` (or `&s`) passed to any
+  call (may fill through a pointer); an unknown field write. Fail OPEN (clear) on any doubt.
+- Nominate a field-read candidate `s.f` only when `s` is such a tracked local and the read is a
+  value read of the field (not its address, not as a call out-arg).
+- Report only on solver confirmation (`_maybe_uninitialized` on the field ghost), after the
+  dedicated path-fact fixpoint, exactly as the scalar case.
+
+Measure: controlled positive/negative pairs (declared-then-read vs declared-then-written-then-read,
+each-branch-writes join, memset-cleared, address-escaped); SAST F1 neutrality; then the corpus
+re-measure (real `frame check-change`) after A2, per the operator's methodology (the 27 are a
+tuning set; the final score uses a fresh unseen bug set whose fix diffs are not inspected here).

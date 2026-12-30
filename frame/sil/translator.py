@@ -9348,7 +9348,7 @@ class SILTranslator:
         pc = list(pc) + self._field_copy_fact(instr)
         pc = list(pc) + self._length_bound_facts(instr)
         if ghosts:
-            pc = self._advance_definedness(pc, instr)
+            pc = self._advance_definedness(pc, instr, drop)
             checked = self._checked_path(instr)
             if checked is not None:
                 ghost = checked + self._CHECKED_GHOST
@@ -9433,19 +9433,29 @@ class SILTranslator:
             proc._uninit_decl_cache = cached
         return cached
 
-    def _advance_definedness(self, pc: List[Formula], instr: Instr) -> List[Formula]:
-        """Ghost facts for CWE-457: a bare declaration sets `x#uninit == 1`, and
-        anything `_uninit_inits` counts as giving x a value sets it to 0."""
-        tracked = self._uninit_decl_vars()
+    def _advance_definedness(self, pc: List[Formula], instr: Instr,
+                             drop: Optional[Set[str]] = None) -> List[Formula]:
+        """Ghost facts for CWE-457: a bare declaration sets `x#uninit == 1`, and anything
+        `_uninit_inits` counts as giving x a value sets it to 0. Struct fields are tracked the
+        same way (`s.a#uninit`): a struct declared without an initializer sets each scalar
+        field's ghost to 1, and any write, whole-struct init, address-of or pass-by-pointer
+        clears it. A field ghost whose base was havoc'd by this instruction (`drop`) is cleared
+        too, so a field is never left forgotten-and-unconstrained (which would misreport)."""
+        tracked = self._uninit_decl_vars() | self._uninit_decl_fields()
         if not tracked:
             return pc
+        sets: Dict[str, int] = {}
         if isinstance(instr, Assign) and getattr(instr, "is_uninit_decl", False):
-            changed = {self._get_var_name(instr.id)} & tracked
-            value = 1
+            target = self._get_var_name(instr.id)
+            for v in ({target} | self._struct_field_ghosts(target)) & tracked:
+                sets[v] = 1
         else:
-            changed = self._uninit_inits(instr) & tracked
-            value = 0
-        for v in changed:
+            for v in self._uninit_inits(instr) & tracked:
+                sets[v] = 0
+            for v in tracked:                       # fail-open: a havoc'd base clears its fields
+                if "." in v and drop and v.split(".")[0] in drop and v not in sets:
+                    sets[v] = 0
+        for v, value in sets.items():
             ghost = v + self._UNINIT_GHOST
             pc = self._forget(pc, {ghost}) + [Eq(Var(ghost), Const(value))]
         return pc
@@ -10306,6 +10316,140 @@ class SILTranslator:
         pointer declared local qualifies; arrays and aggregates are excluded."""
         return bool(name) and name not in self._uninit_aggregate_locals()
 
+    # -- CWE-457 for struct fields (A2) ----------------------------------------------------
+    # A struct local declared without an initializer leaves each of its SCALAR fields with no
+    # value yet; reading such a field before it is written is CWE-457, the same defect the
+    # scalar reaching-def analysis already tracks. The field list comes from the A0/A1 project
+    # type tables (`Program.struct_fields` + `struct_aliases`), so this only ever fires where the
+    # struct's layout is actually known. Precision-first: a field leaves the uninitialised set on
+    # ANY write to it, any whole-struct init, any address-of the struct or field, and any call
+    # that could fill it through a pointer -- so a doubt always clears, never reports.
+    _SCALAR_FIELD_PRIMS = frozenset({
+        "char", "signed char", "unsigned char", "short", "unsigned short", "int",
+        "unsigned", "unsigned int", "long", "unsigned long", "long long",
+        "unsigned long long", "float", "double", "long double", "_Bool", "bool",
+        "size_t", "ssize_t", "ptrdiff_t", "intptr_t", "uintptr_t", "wchar_t",
+    })
+
+    def _is_scalar_field_type(self, ftype: str) -> bool:
+        """Is a struct field's declared type a scalar storage location (int, pointer, float,
+        char, ...) rather than a nested aggregate or array? Only scalar fields are tracked --
+        an aggregate or array field reads as an address, exactly the case the scalar analysis
+        excludes to avoid false positives."""
+        t = (ftype or "").strip()
+        if not t or "[" in t:                       # array field
+            return False
+        for kw in ("const ", "volatile "):
+            while t.startswith(kw):
+                t = t[len(kw):].strip()
+        if t.endswith("*"):                          # pointer field -> scalar
+            return True
+        if self._resolve_int_name(t) in self._INT_TYPES:
+            return True
+        base = t[len("struct "):].strip() if t.startswith("struct ") else t
+        if base.startswith(("union ", "enum ")):     # union aggregate / enum is scalar
+            return base.startswith("enum ")
+        return t in self._SCALAR_FIELD_PRIMS
+
+    def _struct_field_ghosts(self, name: str) -> Set[str]:
+        """The tracked field paths (`s.a`, `s.b`) of a local struct `name`, one per scalar
+        field of its resolved type. Empty when the type is unknown or has no scalar fields."""
+        proc = self._cur_proc
+        if proc is None or not getattr(self.program, "struct_fields", None):
+            return set()
+        decl = (proc.scalar_types or {}).get(name) or (proc.param_types or {}).get(name)
+        if not decl:
+            return set()
+        from frame.sil.c_type_table import resolve_struct_key
+        key = resolve_struct_key(decl, self.program.struct_fields,
+                                 getattr(self.program, "struct_aliases", None) or {})
+        if key is None:
+            return set()
+        return {f"{name}.{fld}" for fld, ftype in self.program.struct_fields[key].items()
+                if self._is_scalar_field_type(ftype)}
+
+    def _uninit_decl_fields(self) -> Set[str]:
+        """Every tracked struct-field path for the current procedure: the union over all struct
+        locals declared without an initializer. Computed once per procedure."""
+        proc = self._cur_proc
+        if proc is None:
+            return set()
+        cached = getattr(proc, "_uninit_decl_fields_cache", None)
+        if cached is None:
+            cached = set()
+            for node in proc.nodes.values():
+                for instr in node.instrs:
+                    if isinstance(instr, Assign) and getattr(instr, "is_uninit_decl", False):
+                        cached |= self._struct_field_ghosts(self._get_var_name(instr.id))
+            proc._uninit_decl_fields_cache = cached
+        return cached
+
+    def _collect_field_reads(self, exp: Exp, out: Set[str]) -> None:
+        """Tracked struct-field paths whose VALUE `exp` reads. The base of a deeper field or
+        index access, and the operand of `&`, are storage not values and are not recursed into
+        as reads -- so `s.a.b`, `s.arr[i]` and `&s.a` never nominate `s.a`."""
+        tracked = self._uninit_decl_fields()
+        if not tracked:
+            return
+        if isinstance(exp, ExpCast):
+            self._collect_field_reads(exp.exp, out)
+        elif isinstance(exp, ExpFieldAccess):
+            fp = self._field_path(exp)
+            if fp in tracked:
+                out.add(fp)
+            # do not recurse into exp.base: it is storage, not a value read
+        elif isinstance(exp, ExpUnOp):
+            if exp.op != "&":
+                self._collect_field_reads(exp.operand, out)
+        elif isinstance(exp, ExpBinOp):
+            self._collect_field_reads(exp.left, out)
+            self._collect_field_reads(exp.right, out)
+        elif isinstance(exp, ExpIndex):
+            self._collect_field_reads(exp.index, out)
+        elif isinstance(exp, ExpTernary):
+            self._collect_field_reads(exp.condition, out)
+            self._collect_field_reads(exp.true_exp, out)
+            self._collect_field_reads(exp.false_exp, out)
+        elif isinstance(exp, ExpStringConcat):
+            for part in exp.parts:
+                self._collect_field_reads(part, out)
+        elif isinstance(exp, ExpCall):
+            for arg in exp.args:
+                if not self._arg_may_define(arg, exp.func):
+                    self._collect_field_reads(arg, out)
+
+    def _uninit_field_inits(self, instr: Instr) -> Set[str]:
+        """Tracked struct-field paths this instruction gives a value to (so they leave the
+        uninitialised set): a direct write to the field, and -- fail-open -- every field of a
+        struct whose base this instruction writes, initialises as a whole, takes the address of,
+        or passes to a call (any of which may fill the fields)."""
+        tracked = self._uninit_decl_fields()
+        if not tracked:
+            return set()
+        out: Set[str] = set()
+        bases: Set[str] = set(self._addr_taken_vars(instr))
+        if isinstance(instr, Assign) and not getattr(instr, "is_uninit_decl", False):
+            target = self._get_var_name(instr.id)
+            if target in tracked:
+                out.add(target)          # direct field write `s.a = v`
+            else:
+                bases.add(target.split(".")[0])   # whole-struct / nested write touches the base
+        if isinstance(instr, Call):
+            for arg, _ in instr.args:
+                inner = self._cast_strip(arg)
+                if isinstance(inner, ExpUnOp) and inner.op == "&":
+                    inner = self._cast_strip(inner.operand)
+                b = self._field_path(inner) if isinstance(inner, ExpFieldAccess) else None
+                if b in tracked:
+                    out.add(b)                        # `&s.a` passed: that field may be filled
+                v = self._sole_var(inner) if isinstance(inner, ExpVar) else None
+                if v is not None:
+                    bases.add(v)                      # `s` / `&s` passed: any field may be filled
+        for v in tracked:
+            if v.split(".")[0] in bases:
+                out.add(v)
+        return out
+
     def _collect_value_reads(self, exp: Exp, out: Set[str]) -> None:
         """Variables whose SCALAR VALUE `exp` reads. Address-of (`&x`), the base of
         a field access (`s.f`) and the base of an index (`a[i]`) are not value
@@ -10417,6 +10561,7 @@ class SILTranslator:
                 exps.append(instr.receiver)
         for e in exps:
             self._collect_value_reads(e, reads)
+            self._collect_field_reads(e, reads)
         return reads
 
     def _addr_taken_vars(self, instr: Instr) -> Set[str]:
@@ -10450,6 +10595,7 @@ class SILTranslator:
             for arg, _ in instr.args:
                 if self._arg_may_define(arg, instr.func):
                     inits.add(self._sole_var(self._cast_strip(arg)))
+        inits |= self._uninit_field_inits(instr)
         inits.discard(None)
         return inits
 
@@ -10479,6 +10625,8 @@ class SILTranslator:
             target = self._get_var_name(instr.id)
             if self._uninit_trackable(target):
                 state.uninitialized.add(target)
+            # a struct declared without an initializer leaves each scalar field undefined
+            state.uninitialized |= self._struct_field_ghosts(target)
         else:
             for v in self._uninit_inits(instr):
                 state.uninitialized.discard(v)

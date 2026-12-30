@@ -293,3 +293,43 @@ def test_assignment_in_both_preprocessor_arms_defines_the_variable():
     one_arm = ["void *cp(void*);", "int f(void *other){", "void *src;", "#ifdef GIL",
                "src = cp(other);", "#endif", "if (src == 0) return -1;", "return 0;", "}"]
     assert "CWE-457" in cwes(*one_arm), "without #else, the other configuration reads it uninitialized"
+
+
+# -- CWE-457 for struct fields (A2): a scalar field of a struct declared without an
+# initializer is undefined until written; the field list comes from the project type tables.
+_SP = "struct P { int a; int b; };"
+
+
+def test_struct_field_read_before_write_is_uninitialized():
+    assert "CWE-457" in cwes(_SP, "int f(void){ struct P s; s.a = 3; return s.a + s.b; }")
+
+
+def test_struct_field_written_before_read_is_clean():
+    assert "CWE-457" not in cwes(_SP, "int f(void){ struct P s; s.a = 3; s.b = 4; return s.a + s.b; }")
+
+
+def test_struct_address_escape_clears_every_field():
+    # passing the struct's address to a callee may fill any field, so nothing is reported
+    assert "CWE-457" not in cwes("struct P { int a; int b; };", "void g(struct P *);",
+                                 "int f(void){ struct P s; g(&s); return s.a + s.b; }")
+
+
+def test_struct_memset_clears_every_field():
+    assert "CWE-457" not in cwes("struct P { int a; int b; };",
+                                 "int f(void){ struct P s; memset(&s, 0, sizeof s); return s.a + s.b; }")
+
+
+def test_struct_field_written_on_both_branches_is_clean():
+    # the solver sees the branch correlation: s.b is written on every path to the read
+    assert "CWE-457" not in cwes(_SP,
+        "int f(int c){ struct P s; s.a = 1; if (c) { s.b = 2; } else { s.b = 3; } return s.b; }")
+
+
+def test_struct_field_written_on_one_branch_only_is_uninitialized():
+    assert "CWE-457" in cwes(_SP,
+        "int f(int c){ struct P s; s.a = 1; if (c) { s.b = 2; } return s.b; }")
+
+
+def test_struct_with_initializer_is_not_tracked():
+    # only a BARE declaration seeds field ghosts; a designated initializer defines the struct
+    assert "CWE-457" not in cwes(_SP, "int f(void){ struct P s = {.a = 1}; return s.a + s.b; }")
