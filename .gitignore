@@ -137,6 +137,8 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+.env.local
 .envrc
 .venv
 env/

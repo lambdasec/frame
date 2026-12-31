@@ -13,10 +13,23 @@ SRC = ("const db = require('mysql').createPool({});\n"
        "});\n")
 
 
-def _client(findings):
+def _client(findings, reasoning="analyzed"):
+    # A compliant response carries top-level `reasoning` (schema-required), so an empty
+    # findings list reads as "analyzed, nothing found" -- not retried.
     def call_fn(messages):
-        return json.dumps({"findings": findings})
+        return json.dumps({"reasoning": reasoning, "findings": findings})
     return LLMTriageClient(TriageConfig(base_url="x", model="m"), call_fn=call_fn)
+
+
+def _counting_client(responses):
+    """Returns the scripted response bodies in order (last one repeats); counts calls."""
+    state = {"n": 0}
+    def call_fn(messages):
+        i = min(state["n"], len(responses) - 1)
+        state["n"] += 1
+        return responses[i]
+    c = LLMTriageClient(TriageConfig(base_url="x", model="m"), call_fn=call_fn)
+    return c, state
 
 
 def test_detects_and_labels():
@@ -33,6 +46,34 @@ def test_detects_and_labels():
 
 def test_empty_findings():
     assert detect_in_file(SRC, "javascript", "x.js", TriageConfig(), _client([])) == []
+
+
+def test_compliant_empty_is_not_retried():
+    # A compliant {"reasoning": ..., "findings": []} means the model analyzed and found
+    # nothing: exactly one call, no wasteful retries on a clean file.
+    c, state = _counting_client([json.dumps({"reasoning": "nothing here", "findings": []})])
+    assert detect_in_file(SRC, "javascript", "x.js", TriageConfig(json_mode="json_schema"), c) == []
+    assert state["n"] == 1
+
+
+def test_non_engaged_empty_is_retried_and_recovers():
+    # A bare {"findings": []} with no reasoning = endpoint ignored the format (did not
+    # engage); retry recovers the real finding on a reroute.
+    good = json.dumps({"reasoning": "sql", "findings": [
+        {"reasoning": "concat", "cwe": "CWE-89", "line": 3, "type": "sql_injection", "confidence": 0.9}]})
+    c, state = _counting_client(['{"findings": []}', good])
+    vs = detect_in_file(SRC, "javascript", "x.js", TriageConfig(json_mode="json_schema"), c)
+    assert len(vs) == 1 and vs[0].cwe_id == "CWE-89"
+    assert state["n"] == 2
+
+
+def test_non_engaged_empty_retry_is_bounded():
+    # A persistently non-engaged endpoint stops after the retry budget (1 + _DETECT_EMPTY_RETRIES),
+    # never loops forever.
+    from frame.sil.llm_detect import _DETECT_EMPTY_RETRIES
+    c, state = _counting_client(['{"findings": []}'])
+    assert detect_in_file(SRC, "javascript", "x.js", TriageConfig(json_mode="json_schema"), c) == []
+    assert state["n"] == _DETECT_EMPTY_RETRIES + 1
 
 
 def test_finding_without_cwe_is_dropped():

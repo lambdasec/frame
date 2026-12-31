@@ -218,6 +218,11 @@ def _to_vulnerability(f: Dict[str, Any], filename: str) -> Optional[Any]:
 # past this floor still truncate with a marker.
 _DETECT_MIN_CHARS = 48000
 
+# Extra detection calls when a forced-JSON response comes back non-engaged (empty findings
+# AND empty reasoning): recovers a flaky cascade endpoint's dropped answer. Never fires on a
+# compliant empty response (reasoning present), so clean files in a normal scan cost one call.
+_DETECT_EMPTY_RETRIES = 2
+
 
 def _detect_max_chars(config: TriageConfig) -> int:
     return max(getattr(config, "max_context_chars", 6000) * 4, _DETECT_MIN_CHARS)
@@ -275,15 +280,28 @@ def detect_in_file(source_code: str, language: str, filename: str,
     prompt = (f"Language: {language}\nFile: {filename}\n\nSource (numbered lines):\n"
               f"{_numbered(source_code, max_chars)}\n\n"
               "Reason step by step, then report the real vulnerabilities as the JSON object.")
-    rf = _detect_response_format(getattr(config, "json_mode", "json_object"))
+    rf = _detect_response_format(getattr(config, "json_mode", "json_schema"))
+    msgs = [{"role": "system", "content": DETECT_SYSTEM},
+            {"role": "user", "content": prompt}]
     # No fallback-to-empty: a transport failure propagates (LLMUnavailableError)
     # so the scan surfaces "LLM unreachable", never a misleading "no vulnerabilities".
-    raw = client.complete(
-        [{"role": "system", "content": DETECT_SYSTEM},
-         {"role": "user", "content": prompt}],
-        response_format=rf, force_json=(rf is not None),
-        max_tokens=config.max_tokens)
-    return _findings_to_vulns((_extract_json_object(raw) or {}).get("findings") or [], filename)
+    #
+    # Retry-on-non-engagement: some OpenAI-compatible endpoints (notably request-routing
+    # cascades that may land on a different backend per request) occasionally ignore the
+    # forced-JSON format and return a bare {"findings": []} with no reasoning -- the model
+    # did not engage, not a clean file. The strict schema REQUIRES `reasoning`, so a capable
+    # model that genuinely finds nothing still returns it; retrying only when BOTH findings
+    # and reasoning are empty costs nothing on honestly-clean files (the common case in a
+    # normal scan) and recovers the dropped answer on a flaky endpoint.
+    findings: list = []
+    for _ in range(_DETECT_EMPTY_RETRIES + 1):
+        raw = client.complete(msgs, response_format=rf, force_json=(rf is not None),
+                              max_tokens=config.max_tokens)
+        obj = _extract_json_object(raw) or {}
+        findings = obj.get("findings") or []
+        if findings or rf is None or str(obj.get("reasoning") or "").strip():
+            break
+    return _findings_to_vulns(findings, filename)
 
 
 def _findings_to_vulns(findings: list, filename: str) -> List[Any]:
