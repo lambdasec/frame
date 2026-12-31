@@ -411,3 +411,117 @@ IPA already trusts; fail-open (an unresolved or ambiguous symbol keeps today's d
 argument->result propagation). Gate each increment on SAST F1 within 0.5pt and the benign-FP
 check, then the full corpus re-measure with the real check-change command. CLAUDE.md's cross-file
 line is revised at A3.3 (when the fixpoint actually follows calls into another file).
+
+## Diagnostic sizing of the 25 misses (2026-12-31, buggy code only, no fix diffs)
+
+Read the BUGGY parent-tree functions of 6 representative misses to classify each as
+"detectable-but-not-propagated" (an interprocedural/plumbing gap A3/A4 reach) vs
+"pattern-not-modeled" (needs new analysis). Only the detection target was read; no fix
+diff was inspected.
+
+- **lua luaV_finishset (CWE-416 UAF)**: `t` is saved (`h = hvalue(t)`) then used after a GC
+  step / metamethod call that can free it. A GC-reentrancy UAF, not malloc/free. A4's
+  within-function malloc/free lifetime does NOT reach it. PATTERN-NOT-MODELED (hard).
+- **c-ares inotify (CWE-416 UAF)**: `ares_event_configchg_free` calls `ares_free(configchg)`;
+  a later event callback reads `configchg->inotify_fd`. Needs (a) custom-free modelling
+  (`ares_free`, expressible as a C pack `[[function]] frees` entry) AND (b) free->use across
+  separate event-loop callbacks (not a direct call chain). The interprocedural/event-driven
+  separation is beyond within-function SL lifetime. MOSTLY NOT-MODELED (hard).
+- **lua checkoption (CWE-125 OOB read)**: `memcmp(conv, option, oplen)` reads `oplen` bytes of
+  `conv`, an unbounded `const char *` parameter, past its NUL. Frame's regions need a concrete
+  bound (fixed array / allocator size); a `char *` string param has none. Needs SYMBOLIC
+  string-length bounds for pointer params. REGION EXTENSION (medium-hard, FP-risky).
+- **lua lastpc (CWE-457 uninit)**: `lastpc` is a PARAMETER of `luaG_symbexec`; the uninit
+  originates in the caller (`int pc = lua_currentpc(func)` then `symbexec(p, pc, ...)`), i.e.
+  flows through a helper return into the call. Frame's CWE-457 is within-function. Needs
+  INTERPROCEDURAL uninit summaries (the A3 direction). DETECTABLE-BUT-NOT-PROPAGATED (medium).
+- **lua string.packsize (CWE-190)**: DETECTED. mbedtls numeric-oid (CWE-190): a
+  parse-loop accumulation overflow; likely reachable with interprocedural size + operand
+  typing. DETECTABLE-BUT-NOT-PROPAGATED (medium).
+
+### Honest estimate
+
+Two cross-cutting needs dominate the misses: (1) interprocedural flow (uninit into a call,
+size into a sink, index into an access) -- the A3 direction, which would help a subset of
+overflow/uninit/OOB; (2) semantic/custom resource lifetime (GC reentrancy, event-loop
+callbacks, custom allocators) for the UAF/double-free class -- far beyond A4's malloc/free
+lifetime and the least tractable statically. A full A3 + A4 + char*-region + buffer-uninit
+program plausibly reaches single digits (~6-10/27), NOT 14/27: the 5 UAF/DF cases are
+semantic/event-driven and largely intractable with pure static SL, and several OOB need
+FP-risky symbolic string bounds. The 50% no-LLM bar on THIS corpus looks unlikely to be met
+with tractable static work. Surfaced to the operator.
+
+## Refined plan (2026-12-31): tractable static subset + LLM tier for semantic classes
+
+Operator decisions: build the tractable static subset AND use the reap model (M4) as an
+LLM tier where it helps (the semantic UAF / event-driven / FP-risky OOB cases static cannot
+reach). Frame's verification-driven split stands: the engine reports verified findings; the
+LLM layer (`llm_detect`, engine-verified where possible) is its own tier, never merged.
+
+Static levers (verifiable, gated on SAST F1 +-0.5 and benign FP each step):
+- **S1 deref/field overflow accumulators (CWE-190)**: extend `_note_overflow_candidates` so
+  `*p = *p OP tainted` and `p->f = p->f OP tainted` are candidates when the pointee/field
+  type is a scalar int, confirmed by the existing `_confirm_path_candidates` satisfiability
+  check. Target: mbedtls numeric-oid (`oid_parse_number`'s `*value = *value*10 + digit`) and
+  likely other parse-accumulator overflows. Not benchmark-shaped: a general C idiom.
+- **S2 interprocedural uninit (CWE-457)**: a value that may be uninitialized flowing through a
+  helper return / into a call (lua lastpc: `pc = lua_currentpc(func)` then `symbexec(p, pc)`).
+  Needs an uninit dimension on the C IPA summary. Medium, FP-gated.
+- **S3 char*-region OOB (CWE-125)**: symbolic string-length bound for an unbounded `const
+  char *` parameter read by `memcmp`/`memcpy` with a length past its NUL (lua checkoption).
+  FP-risky; gate hard, ship only if SAST holds.
+
+LLM tier (reap model on M4, `llm_detect`): evaluate reach on the semantic classes the static
+engine cannot verify -- GC-reentrancy UAF (lua finishset), event-driven free->use (c-ares
+inotify), and any OOB/uninit S1-S3 do not reach. Measure LLM catch separately; a finding the
+engine can verify is still verified, the rest stay `llm_detect`. Needs the reap-model endpoint
+(base_url + model; key via env).
+
+## S1 attempt result (2026-12-31): detectable but FP-entangled, reverted
+
+Built S1 (deref/field overflow accumulators): the deref accumulator `*value = *value*10 + digit`
+is lowered as a STORE (not an Assign), so `_note_overflow_candidates` never saw it. Extended it
+to Store instructions, typed a deref operand via the pointee type the frontend records under the
+pointer's name, and treated `*p` as attacker data when p is a tainted pointer. It CAUGHT the
+mbedtls numeric-oid overflow idiom.
+
+But it also (a) fired CWE-190 on a GUARDED safe twin (`if (*value > UINT_MAX/10) return;` before
+the multiply) and (b) added a spurious CWE-191 underflow on the unsigned `*`. Root cause: the C
+path-condition machinery does not track facts about DEREF VALUES (`*p`) through a loop -- the
+guard `*value <= UINT_MAX/10` is not recorded as a path fact, and the loop back-edge leaves the
+deref operand effectively unconstrained at confirmation (the range facts are correct in isolation
+-- `_exceeds_type_range(parts, [])` is unsat -- but the real loop pc frees the operand). So S1
+flags guarded code: it fails the benign-FP gate and is NOT gate-ready. Reverted (translator back
+to the A2 commit; SAST unchanged).
+
+Refined dependency: S1 (and S3 char*-region OOB, which has the same shape) REQUIRE a precursor --
+**deref-value path facts**: record guards and assignments on `*p` / `p->f` values in the C
+path-condition fixpoint (`_c_equality_fact` / `_feasibility_guard` / `_advance_path_facts` over
+deref operands), so a guard discharges the candidate and a loop back-edge does not spuriously free
+it. That precursor is the real lever and would also lift the png-style field cases. It is a
+focused SL/path-fact sub-project, not a quick edit. The plain-scalar overflow path (today's 2/7)
+is unaffected and stays shipped.
+
+## Deref-precursor gate + sharpened question (2026-12-31)
+
+Operator direction: LLM-first (reap model on M4) with the static precursor built in parallel.
+LLM track blocked on the reap endpoint (base_url + model + env var for the key); asked.
+
+Static gate established (scratchpad `deref/`): the mbedtls numeric-oid idiom
+`*value = *value*10 + digit` as BUG (no guard) and a MATHEMATICALLY CORRECT safe twin
+(`if (*value > (UINT_MAX - digit)/10) return -1;`). Reverted-engine baseline: BOTH clean
+(Store never examined for overflow). Target after precursor+S1: BUG -> CWE-190, SAFE clean,
+SAST F1 +-0.5 and the C suite unchanged.
+
+Sharpened finding: with a correct guard the precursor reduces to ONE question -- does the
+deref guard fact `*value <= (UINT_MAX - digit)/10` reach the overflow-confirmation pc? If yes,
+the solver discharges SAFE (`*value*10+digit <= UINT_MAX` is entailed) and BUG fires (no such
+fact). So S1's earlier "FP on a safe twin" likely used an INSUFFICIENT guard
+(`*value > UINT_MAX/10`, off by the remainder), i.e. that twin was not actually safe. The real
+build work is plumbing: (1) `_exp_to_formula` already renders `*value` as `Var("*value")`, so a
+deref guard is representable; (2) a Store `*p = ...` must FORGET facts naming `*p`/`p->f`
+(today `_advance_path_facts`'s drop set keys on base names and the `.`-field rule, neither of
+which matches the `"*value"`/`"value->f"` spelling), else a stale deref fact survives a write;
+(3) confirm, via instrumentation on the real IR, that the guard's false-edge fact survives the
+loop back-edge into the confirmation fixpoint (`_path_fact_fixpoint`). Build test-first against
+the gate above; this is the next static step.

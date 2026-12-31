@@ -4880,6 +4880,11 @@ class SILTranslator:
         addr = self._exp_to_str(instr.addr)
         value = self._exp_to_str(instr.value)
 
+        # A store through a pointer can carry an overflowing accumulate
+        # (`*value = *value * 10 + digit`); the arithmetic is in `instr.value`.
+        if self._is_c_lang:
+            self._note_overflow_candidates(instr, state, proc_name)
+
         # Use-after-free / null-dereference for this store are raised centrally
         # in `_lifecycle_deref_checks` (see `_exec_load`); a store through
         # `p + i` derefs the base pointer `p`.
@@ -9811,6 +9816,17 @@ class SILTranslator:
         declared = (getattr(self._cur_proc, "scalar_types", None) or {}).get(var)
         return self._INT_TYPES.get(self._resolve_int_name(declared))
 
+    def _name_int_type(self, name: str) -> Optional[Tuple[int, bool]]:
+        """The declared (bits, signed) of a path-condition variable NAME, as it appears in a
+        formula: a plain variable (`digit`) or a single-level pointer deref (`*value`, whose
+        width is the pointer's pointee type). None when the type is unknown. Not promoted --
+        this is the variable's own range, used to bound it in a solver query."""
+        base = name[1:] if name.startswith("*") else name
+        t = self._declared_int_type(base)
+        if t is None:
+            t = self._INT_TYPES.get(self._resolve_int_name(self._var_decl_type(base)))
+        return t
+
     def _operand_int_type(self, exp: Exp) -> Optional[Tuple[int, bool]]:
         """(bits, signed) after integer promotion, or None when not known. An explicit
         cast fixes the operand's width: `(size_t)w * 4` is a 64-bit multiply, so the
@@ -9831,6 +9847,15 @@ class SILTranslator:
             return (32, True) if t[0] < 32 else t
         if isinstance(exp, ExpFieldAccess):
             t = self._field_access_int_type(exp)
+            if t is None:
+                return None
+            return (32, True) if t[0] < 32 else t
+        if isinstance(exp, ExpUnOp) and exp.op == "*" and isinstance(exp.operand, ExpVar):
+            # A single-level pointer deref `*p` of a modelled integer pointee type
+            # (`unsigned int *value`), the width read from the pointer's element type.
+            # Deeper shapes (`*p->f`, `**pp`, `*(p + i)`) are left for a later phase.
+            t = self._INT_TYPES.get(self._resolve_int_name(
+                self._var_decl_type(self._get_var_name(exp.operand.var))))
             if t is None:
                 return None
             return (32, True) if t[0] < 32 else t
@@ -9884,6 +9909,14 @@ class SILTranslator:
                 if t is not None:
                     lo, hi = self._int_range(*t)
                     out += [Ge(Var(str(x)), Const(lo)), Le(Var(str(x)), Const(hi))]
+            elif isinstance(x, ExpUnOp) and x.op == "*" and isinstance(x.operand, ExpVar):
+                # A single-level pointer-deref operand (`*value`) is bounded by its pointee's
+                # declared integer type, like a plain variable. The name must match
+                # `_exp_to_formula`'s default `Var(str(exp))` for the same operand.
+                t = self._operand_int_type(x)
+                if t is not None:
+                    lo, hi = self._int_range(*t)
+                    out += [Ge(Var(str(x)), Const(lo)), Le(Var(str(x)), Const(hi))]
         return out
 
     def _attacker_tainted(self, var: str, state: SymbolicState) -> bool:
@@ -9906,8 +9939,15 @@ class SILTranslator:
             e = e.exp
         return e
 
-    def _note_overflow_candidates(self, instr: Assign, state: SymbolicState, proc_name: str) -> None:
-        stack = [instr.exp]
+    def _note_overflow_candidates(self, instr: Instr, state: SymbolicState, proc_name: str) -> None:
+        # The right-hand side is `exp` for an assignment and `value` for a store through a
+        # pointer (`*value = *value * 10 + digit`); both carry the arithmetic to check.
+        rhs = getattr(instr, "exp", None)
+        if rhs is None:
+            rhs = getattr(instr, "value", None)
+        if rhs is None:
+            return
+        stack = [rhs]
         while stack:
             e = self._strip_casts(stack.pop())
             if not isinstance(e, ExpBinOp):
@@ -9921,8 +9961,19 @@ class SILTranslator:
             lt, rt = self._operand_int_type(e.left), self._operand_int_type(e.right)
             if lt is None or rt is None:
                 continue
-            tainted = [self._get_var_name(x.var) for x in (left, right)
-                       if isinstance(x, ExpVar) and self._attacker_tainted(self._get_var_name(x.var), state)]
+            tainted = []
+            for x in (left, right):
+                # A plain variable operand, or a single-level pointer deref `*p` whose
+                # pointee carries attacker data (a store through `p` taints the base `p`,
+                # which is the name the deref's taint lives on).
+                if isinstance(x, ExpVar):
+                    name = self._get_var_name(x.var)
+                elif isinstance(x, ExpUnOp) and x.op == "*" and isinstance(x.operand, ExpVar):
+                    name = self._get_var_name(x.operand.var)
+                else:
+                    continue
+                if self._attacker_tainted(name, state):
+                    tainted.append(name)
             if not tainted:
                 continue
             if e.op == "<<":
@@ -9948,7 +9999,9 @@ class SILTranslator:
                                       bounds + [Lt(formula, Const(lo))],
                                       f"Integer underflow: attacker data in '{tainted[0]}' can take "
                                       f"{e.op} below the minimum of its type ({lo})")
-        self._note_truncation_candidate(instr, state, proc_name)
+        # Truncation is keyed on a narrower declared TARGET, which only an assignment has.
+        if isinstance(instr, Assign):
+            self._note_truncation_candidate(instr, state, proc_name)
 
     def _note_truncation_candidate(self, instr: Assign, state: SymbolicState, proc_name: str) -> None:
         """`short s = i;` / `char c = (char)i;`: CWE-197 when the attacker value can fall outside
@@ -9990,10 +10043,28 @@ class SILTranslator:
     def _exceeds_type_range(self, parts: List[Formula], pc: List[Formula]) -> bool:
         """Can the candidate's condition hold on this path? Undecided (solver error or timeout)
         keeps the candidate, as `_maybe_uninitialized` does."""
-        key = tuple(str(g) for g in list(pc) + list(parts))
+        # Every modelled-integer variable in the query carries its own declared-type range:
+        # a guard that bounds the result through another variable (`acc > (UINT_MAX - digit)/10`)
+        # can only be discharged once `digit`'s range (`>= 0` for unsigned) is in scope. These
+        # facts are always true of the program, so adding them can only make the query LESS
+        # satisfiable -- it discharges false positives, never creates a finding or hides a real
+        # overflow (a genuine overflow stays satisfiable under the true ranges).
+        extra: List[Formula] = []
+        seen_names: set = set()
+        for g in list(pc) + list(parts):
+            for nm in g.free_vars():
+                if nm in seen_names:
+                    continue
+                seen_names.add(nm)
+                t = self._name_int_type(nm)
+                if t is not None:
+                    lo, hi = self._int_range(*t)
+                    extra += [Ge(Var(nm), Const(lo)), Le(Var(nm), Const(hi))]
+        query = list(pc) + list(parts) + extra
+        key = tuple(str(g) for g in query)
         cache = self.__dict__.setdefault("_overflow_query_cache", {})
         if key not in cache:
-            cache[key] = self._feasibility_sat(self._build_conjunction(list(pc) + list(parts)))
+            cache[key] = self._feasibility_sat(self._build_conjunction(query))
         return cache[key]
 
     def _range_proof(self, proc, check, parts, pc, names):

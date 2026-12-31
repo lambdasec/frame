@@ -77,3 +77,120 @@ engine finds the bugs itself" and is outside the stated goal.
   changed files. `--ceiling-only` scans only the changed files of the buggy state
   (C/C++ has no cross-file analysis, so this equals the whole-repo ceiling at a fraction of
   the cost); the default mode runs the full before/after check-change both ways.
+
+---
+
+## Re-measurement after A0+A1+A2 (2026-12-31)
+
+Detection ceiling re-run with the shipping check-change engine behaviour (`library_mode`
+on, whole-tree scan so the A0 `_project_c_types` cross-file type pre-pass runs). Scoring
+unchanged: does the engine flag the bug's CWE in a CHANGED file of the buggy (parent) tree?
+
+**In-scope real reintroduction detectable: 2/27** (was 0/27 at W4).
+
+| CWE | class | detectable |
+|---|---|---|
+| CWE-190 | integer overflow | **2/7** (libpng rowbytes @arm/arm_init.c:197; lua string.packsize @lstrlib.c:543) |
+| CWE-125 | OOB read | 0/4 |
+| CWE-415 | double free | 0/1 |
+| CWE-416 | use after free | 0/4 |
+| CWE-457 | uninitialized | 0/6 |
+| CWE-787 | OOB write | 0/5 |
+
+A0+A1 moved CWE-190 from 0 to 2/7; A2 (scalar struct-field uninit) caught 0 of the 6 real
+CWE-457 cases (they are heap/buffer-element uninit, not scalar struct fields -- out of A2's
+scope). The misses are at the DETECTION level (the engine produces no finding of the bug's
+CWE in the changed file), not at the change-check diff filter.
+
+### Implication for the plan
+
+The 50% bar (>=14/27) is ~7x the current 2/27, and the gap is spread across every class,
+not concentrated where A3 (cross-file call summaries) or A4 (lifetime) alone would close it:
+UAF/double-free (5 cases) need A4 lifetime modelling (not built); OOB read/write (9 cases)
+need region/index reasoning that the current passes do not reach on these shapes; uninit (6)
+need buffer-element definedness (an A2 extension, FP-risky); 5/7 overflow are still missed
+(interprocedural size flow -- the A3 direction, but call summaries alone are unlikely to
+reach them without the size reaching the sink). Closing the bar is a multi-class detection
+program, not the two remaining planned phases. Surfaced to the operator for direction before
+continuing to build.
+
+---
+
+## LLM-tier capability probe (2026-12-31)
+
+With the symbolic engine at 2/27, we probed whether the **LLM detection layer** could lift
+recall to the bar on its own. Transport was an OpenAI-compatible optillm proxy
+(auto-routing cascade; model string `optillm`). This is a NON-reproducible cascade (the
+provider varies per request), so these numbers are a capability probe, not a benchmark line;
+and the 27 cases are now the TUNING set, so the real bar remains unseen bugs. Benign set: 10
+non-security commits from the same projects; a "new false" is a memory-CWE finding that
+appears in the `after` file and not the `before` file (the check-change delta).
+
+| Pipeline | Recall | FP/benign | Bar (>=50% & <=0.1) |
+|---|---|---|---|
+| Static engine (A0+A1+A2) | 2/27 (7%) | controlled | fails recall |
+| Frame shipped detector (DETECT_SYSTEM) + triage | 0/27 | 0.10 | fails recall |
+| Aggressive free-form, 1 sample (CWE mention, no line) | 9/27 (33%) | 1.10 | fails both |
+| Aggressive free-form, union K=4 (CWE mention, no line) | 16/27 (59%) | -- | recall only; findings not locatable |
+| **Aggressive union K=4 + Frame triage (locatable findings)** | **5/27 (19%)** | **0.40** | **fails both** |
+
+**Conclusion: the LLM tier (via this cascade) cannot clear the bar on this corpus.** There
+is no setting of the knobs that clears both bars at once:
+
+- The only config reaching the recall bar (union K=4 = 59%) counts a CWE *mentioned
+  anywhere with no line number* as a catch, carries 1.10+/benign, and applies no precision
+  control. BoN union does lift recall over a single sample (6/27 -> 9/27 -> 14/27 -> 16/27
+  after 1..4 samples, saturating at K=4) because the cascade's per-request routing gives
+  genuine sample diversity, but 11 cases are consistent misses on every sample (capability
+  gaps, not sampling noise).
+- Requiring **locatable** findings (a `(CWE, line)` pair -- what deployment and triage both
+  need) and applying the real Frame triage (`triage_vulnerabilities`, json_schema,
+  drop_threshold 0.75) drops recall to 5/27 and leaves FP at 0.40/benign. Triage can only
+  subtract, so it cannot lift recall; it cut the pre-triage 1.10/benign to 0.40 (real work,
+  ~3x) but not to 0.1, and it (plus the non-reproducible re-detection) also drops true
+  positives.
+- The only config meeting the precision bar (0.10/benign) is Frame's shipped conservative
+  detector, at 0/27 recall.
+
+So the lever for A-full recall is the static detection program (above), not the LLM tier.
+The earlier 59% was optimistic by construction (a CWE mention with no location is not an
+actionable finding). Probe scripts: `scratchpad/bon_union_probe.py` (recall),
+`scratchpad/precision_half_probe.py` (locatable detect + triage, both sets).
+
+---
+
+## Static S1 deref-precursor: built and gated (2027-01-01)
+
+The S1 deref/field overflow accumulator (`*value = *value*10 + digit`, `p->f = p->f OP
+tainted`) is the first static lever from the refined plan (DESIGN-interprocedural.md). The
+earlier S1 attempt was reverted because it fired CWE-190 on a guarded safe twin; the root
+cause was that the C overflow-confirmation query did not assert the declared range of every
+path-condition variable, so a guard discharged *through another variable*
+(`*value > (UINT_MAX - digit)/10`) could not clear the candidate. Both halves are now built
+in `frame/sil/translator.py`:
+
+- **Deref operands flow through the overflow machinery.** `_operand_int_type` types a
+  single-level pointer deref `*p` from the pointee type the frontend records under the
+  pointer's name (`Procedure.param_types`); `_note_overflow_candidates` is called on Store
+  instructions (C-gated) and recognizes `*p` with taint on the pointer base; `_var_range_facts`
+  bounds `Var("*p")` by that pointee type. Reads facts from the syntax tree; no benchmark
+  shape, no regex. A general C parse-accumulator idiom.
+- **Precision-safe guard discharge.** `_exceeds_type_range` now asserts the declared-type
+  range of EVERY variable in the path-condition query (new `_name_int_type` helper), so a
+  guard expressed through another variable discharges the candidate. Sound by construction:
+  asserting true declared-type facts only reduces satisfiability, never increases it. This
+  also fixed a pre-existing false positive on guarded *local* accumulates.
+
+Gate (scratchpad `deref/`, same-file shapes): BUG (`*value=*value*10+digit`, no guard) ->
+CWE-190; mathematically-correct SAFE twin (`if (*value > (UINT_MAX - digit)/10) return -1;`)
+-> clean; local BUG flagged, guarded local SAFE clean. +4 tests in
+`tests/test_cwe190_detection.py` (27 pass). Full suite 8922 passed / 121 skipped / 0 failed;
+`ruff` clean. No regression: libpng-rowbytes and lua-packsize show the same ceiling verdict
+before and after the change on every `run.py` path exercised.
+
+**Corpus number is unchanged (still 2/27).** The real mbedtls numeric-oid case stays
+undetected because attacker taint does not *reach* the accumulate: the taint enters through a
+caller in another file (C has same-file IPA and cross-file *type* resolution, but no
+cross-file *taint*). The precursor is the detection-mechanism half -- proven to fire on the
+same-file shape -- and it **unblocks** the numeric-oid case for when the A3 interprocedural /
+cross-file taint work lands. It is a prerequisite, not the closer; the dependency is explicit.
