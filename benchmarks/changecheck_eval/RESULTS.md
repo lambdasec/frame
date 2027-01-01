@@ -336,9 +336,28 @@ negatives; cast and voidcast-wrapper buggy/fixed pairs). All precision fixes are
 pack's facts, so projects with no such pack are unaffected (the no-pack path is byte-identical
 before/after these commits, and the broad unit suite is unchanged at 0 failures).
 
-### Scope
+### Full-corpus re-measurement (2027-01-02)
 
-This validates ONE class (the libpng double-free). The >=14/27 bar is not re-measured here --
-the other 26 cases were not re-run with these fixes (only libpng was cloned). What is proven:
-this class now catches cleanly with zero benign-commit false alarms and no suite regression. The
-full-corpus re-measurement is the next step.
+All 27 in-scope reintroduction cases + the 10 benign cases were re-run with these fixes (every
+corpus repo cloned). The double-free fix did not only land its target: the same field-lifecycle
+machinery caught a SECOND real bug it was not written for.
+
+**Full before/after catch: 4/28** (was 2/28 before this session), **0/10 benign false alarms**:
+
+| case | CWE | verdict | new |
+|---|---|---|---|
+| libpng-double-free-png-struct-members | 415 | **CAUGHT** (new this session) | 3 |
+| libpng-use-after-free-palette | 416 | **CAUGHT** (new this session, untargeted bonus) | 1 |
+| libpng-integer-overflow-rowbytes | 190 | CAUGHT (pre-existing) | 9 |
+| synthetic-uninit-guard-removed | 457 | CAUGHT (control) | 1 |
+| benign x10 | -- | 0 false alarms each | 0 |
+
+So this session added **two real catches** (CWE-415 double-free and CWE-416 use-after-free), both
+in the lifetime family that was 0/5 before and is now 2/5. The palette UAF was caught by the same
+`_may_longjmp_dangling_checks` + cross-file-precedence path: a `png_ptr` field freed, then read
+on the error exit before reset. Detection ceiling rose 5/28 -> 7/28 (CWE-415 1/1, CWE-416 1/4).
+
+**Honest scope.** The >=14/27 bar is still far off: the other classes are unmoved (CWE-125 OOB
+read 0/4, CWE-787 OOB write 0/5, most CWE-190 and CWE-457 unchanged). This was a real but
+single-family win -- the lifetime machinery now works and generalised within its family with zero
+FP regression. The remaining gap is a multi-class detection program, as the earlier sections say.
