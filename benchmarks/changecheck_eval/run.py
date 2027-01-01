@@ -36,10 +36,16 @@ HERE = Path(__file__).resolve().parent
 
 
 def _scan_all(tree: str):
-    """Scan a tree for ALL findings, fingerprinted against its own resolved root."""
+    """Scan a tree for ALL findings, fingerprinted against its own resolved root.
+
+    `library_mode=True` matches the shipping check-change engine behaviour and the
+    RESULTS.md ceiling methodology: the corpus is library code (c-ares, mbedtls, ...)
+    whose attacker input enters through a public-API function parameter, so a param is
+    a source. A whole-tree `scan_directory` (not a per-file scan) runs the A0
+    `_project_c_types` cross-file type pre-pass and the A3.3 cross-file taint group."""
     from frame.sil.scanner import FrameScanner, language_extensions
     from frame.sil.fingerprints import assign_fingerprints
-    sc = FrameScanner(language="c", verify=True, use_builtin_packs=True)
+    sc = FrameScanner(language="c", verify=True, use_builtin_packs=True, library_mode=True)
     root = Path(os.path.realpath(tree))
     res = sc.scan_directory(str(root), pattern=None,
                             extensions=language_extensions("c"), project_root=root)
@@ -128,39 +134,29 @@ def _materialize_pair(case, repos_dir):
 
 
 def ceiling_only(case, repos_dir):
-    """Fast ceiling: does a scan of the buggy state's CHANGED files flag the bug's CWE?
-    C/C++ has no cross-file analysis (CLAUDE.md), so scanning a changed file in-place in
-    the materialized tree (where its #includes resolve) equals the whole-repo ceiling for
-    that file, at a fraction of the cost. Used to triage which cases merit a full
-    before/after check-change run (only a `detectable` case can possibly be caught)."""
+    """Detection ceiling: does a WHOLE-TREE scan of the buggy state flag the bug's CWE in a
+    CHANGED file? Scans the whole tree (not the changed files in isolation) because C/C++ now
+    has cross-file analysis -- the A0 `_project_c_types` type pre-pass and the A3.3 cross-file
+    taint group both need the other files present, so a per-file scan undercounts. This is the
+    same ceiling `run_case` computes, without the before/after diff: only a `detectable` case
+    can be caught, so it triages which cases merit a full check-change run."""
     import shutil
     from frame.sil import change_check
-    from frame.sil.scanner import FrameScanner, language_for_file
     row = {"id": case["id"], "scope": case.get("scope", "?"), "cwe": case.get("cwe", ""),
            "kind": case["kind"]}
+    changed = _changed_files(case, repos_dir)
     if case["kind"] == "reintroduction_dirs":
-        tree = str(Path(repos_dir).parent / case["after_dir"])
-        files = [str(p) for p in Path(tree).rglob("*") if p.suffix in (".c", ".h", ".cpp", ".cc")]
+        tree = str(Path(repos_dir).parent / case["after_dir"]); cleanup = lambda: None
     else:
-        changed = _changed_files(case, repos_dir)
         repo = str(Path(repos_dir) / case["repo"])
         tmp = tempfile.mkdtemp(prefix="cceil-")
-        buggy = change_check.materialize(repo, case["parent"], os.path.join(tmp, "buggy"))
-        files = [os.path.join(buggy, rel) for rel in changed
-                 if os.path.exists(os.path.join(buggy, rel))]
-    hit = False
+        tree = change_check.materialize(repo, case["parent"], os.path.join(tmp, "buggy"))
+        cleanup = lambda: shutil.rmtree(tmp, ignore_errors=True)
     try:
-        sc = FrameScanner(language="c", verify=True, use_builtin_packs=True)
-        for fp in files:
-            if language_for_file(fp) not in ("c", "cpp"):
-                continue
-            res = sc.scan_file(fp)
-            if any(v.cwe_id == case.get("cwe") for v in res.vulnerabilities):
-                hit = True
-                break
+        after = _scan_all(tree)
     finally:
-        if case["kind"] != "reintroduction_dirs":
-            shutil.rmtree(tmp, ignore_errors=True)
+        cleanup()
+    hit = any(v.cwe_id == case.get("cwe") and _in_changed(v, changed) for v in after)
     row["ceiling"] = "detectable" if hit else "undetected"
     return row
 
