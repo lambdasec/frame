@@ -12520,6 +12520,21 @@ class SILTranslator:
 
         return result
 
+    @staticmethod
+    def _c_char_const_value(s: str) -> Optional[int]:
+        """The integer value of a C character constant whose body is `s` (the text between
+        the quotes, as the frontend stored it: `0`, `9`, `\\n`, `\\x41`, `A`). Returns the
+        ordinal when `s` denotes exactly one character (escapes decoded), else None -- a
+        multi-character string literal has no integer value and is left for the caller to
+        treat as opaque. Never raises."""
+        if not s:
+            return None
+        try:
+            decoded = s.encode("latin-1", "backslashreplace").decode("unicode_escape")
+        except Exception:
+            return None
+        return ord(decoded) if len(decoded) == 1 else None
+
     def _exp_to_formula(self, exp: Exp) -> Formula:
         """Convert SIL expression to Frame formula"""
         if self._is_c_lang:
@@ -12534,6 +12549,17 @@ class SILTranslator:
                 right = self._exp_to_formula(exp.right)
                 if isinstance(left, (Var, Const, ArithExpr)) and isinstance(right, (Var, Const, ArithExpr)):
                     return ArithExpr({"/": "div", "%": "mod"}.get(exp.op, exp.op), left, right)
+            # A C char literal (`'0'`, `'\n'`) is an INTEGER constant -- its value is the
+            # ordinal of its character. The frontend lowers it to a string-valued ExpConst
+            # (so the syntax-tree escaper/validation passes still see the character), but in
+            # an arithmetic or relational formula it must be its integer value: a guard like
+            # `**p >= '0' && **p <= '9'` is meaningless otherwise, and a string-valued Const
+            # reaching the Z3 encoder raises (which _feasibility_sat swallows as "keep",
+            # silently defeating every range/null/uninit discharge on the guarded path).
+            if isinstance(exp, ExpConst) and isinstance(exp.value, str):
+                iv = self._c_char_const_value(exp.value)
+                if iv is not None:
+                    return Const(iv)
         if isinstance(exp, ExpVar):
             return Var(self._get_var_name(exp.var))
         if isinstance(exp, ExpConst):

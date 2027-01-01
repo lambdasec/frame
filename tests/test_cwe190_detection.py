@@ -52,6 +52,22 @@ def test_in_range_or_unknown_is_not(lines):
     assert not cwe190(*READ, *lines)
 
 
+def test_a_char_class_guard_does_not_defeat_the_solver():
+    # A char-literal comparison in the path condition (`c >= '0' && c <= '9'`) must reach the
+    # solver as its integer value, not as a string. A string-valued constant crashes the Z3
+    # encoder, and `_feasibility_sat` swallows the error as "keep" -- silently turning every
+    # guarded-SAFE arithmetic on a char-guarded path into a false positive (the mbedtls
+    # numeric-oid accumulator, guarded by `if (*num > UINT_MAX/10)` beneath a `**p >= '0'`
+    # loop test, was flagged for exactly this reason). With the char guard present, a
+    # value-bounded multiply is still discharged, and an unbounded one is still reported.
+    safe = ("char c = in[0];", "if (c >= '0' && c <= '9') {", "int d = atoi(in);",
+            "if (d < 1000) { int r = d * 2; printf(\"%d\", r); }", "}")
+    assert not cwe190(*READ, *safe)
+    bug = ("char c = in[0];", "if (c >= '0' && c <= '9') {", "int d = atoi(in);",
+           "int r = d * 1000000; printf(\"%d\", r);", "}")
+    assert cwe190(*READ, *bug)
+
+
 def test_a_guard_too_loose_for_the_multiplier_is_still_reported():
     assert cwe190(*READ, "int d = atoi(in);", "if (d < 2000000000) {", "int r = d * 2;",
                   'printf("%d", r);', "}")
