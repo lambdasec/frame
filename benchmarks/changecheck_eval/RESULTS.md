@@ -194,3 +194,54 @@ caller in another file (C has same-file IPA and cross-file *type* resolution, bu
 cross-file *taint*). The precursor is the detection-mechanism half -- proven to fire on the
 same-file shape -- and it **unblocks** the numeric-oid case for when the A3 interprocedural /
 cross-file taint work lands. It is a prerequisite, not the closer; the dependency is explicit.
+
+---
+
+## Re-measurement after A3.2/A3.3 + preproc_if, with a corrected harness (2027-01-01)
+
+Two things changed since the deref-precursor note above: A3.3 landed cross-file C/C++ taint
+(depth-1 capped), and a C-frontend fix made top-level `#if defined(FEATURE)` blocks analysable
+(real files wrap their whole body in a feature guard, which tree-sitter parses as `preproc_if`,
+not `preproc_ifdef`; without descending into it a file like mbedtls `x509_create.c` translated
+to ZERO procedures). Measuring the effect surfaced a harness bug.
+
+**Harness correction.** `run.py`'s `_scan_all` and `ceiling_only` built the scanner with the
+DEFAULT `library_mode=False`, while the shipping `frame check-change` (`change_check.py`) and
+the 2/27 ceiling above both scan with `library_mode=True`. The committed harness was therefore
+measuring a different engine configuration than the product, reporting 1/28 detectable where
+the real command reaches 5/27. Fixed: `_scan_all` now passes `library_mode=True` (matching
+`change_check.py` exactly), and `ceiling_only` scans the whole buggy tree via `_scan_all`
+instead of the changed files in isolation (the old per-file shortcut assumed C/C++ has no
+cross-file analysis; A0 type resolution and A3.3 taint both need the other files present).
+
+**Detection ceiling: 5/27** (was 2/27), CWE-190 **5/7**:
+
+| CWE | class | detectable |
+|---|---|---|
+| CWE-190 | integer overflow | **5/7** (libpng-rowbytes, lua-packsize, zlib-zip64, mbedtls-numeric-oid, mbedtls-ecdhe-identity) |
+| CWE-125 | OOB read | 0/4 |
+| CWE-415 | double free | 0/1 |
+| CWE-416 | use after free | 0/4 |
+| CWE-457 | uninitialized | 0/6 |
+| CWE-787 | OOB write | 0/5 |
+
+The preproc_if fix is what made the mbedtls cases (numeric-oid, ecdhe-identity) detectable at
+all: their feature-guarded files were previously invisible.
+
+**But the full before/after check-change catch is 1/27** (libpng-rowbytes; +synthetic = 2/28).
+The before/after diff, the mechanism that makes `library_mode` safe, cancels every finding that
+is STABLE across the fixed and buggy trees. Four of the five ceiling-detectable CWE-190 cases
+(zlib-zip64, lua-packsize, numeric-oid, ecdhe-identity) show `new=0`: their CWE-190 finding is
+present in BOTH versions, so it is a coincidental-CWE false positive (the guarded-multiply
+accumulator `*num *= 10` is flagged whether or not the guard is present, because the guard is a
+path fact on a pointer deref the range query does not yet discharge), not a detection of the
+reintroduced bug. Only libpng-rowbytes is a real reintroduced-bug catch.
+
+**Honest implication.** The ceiling rising 2 -> 5 is real (more bug sites are now reached and
+produce a finding of the right CWE), and the prerequisites it proves out (feature-guarded files
+analysable, cross-file taint flowing) are necessary. But the reintroduced overflow sites still
+are not isolated as NEW findings: the stable coincidental-CWE FPs dominate the ceiling, and the
+real catch is unchanged at 1/27. Closing the gap needs the detection to land ON the reintroduced
+site (so the diff sees it as new), which in turn needs the guard-on-deref range discharge (to
+stop the stable multiply FP) and the size value actually reaching a sink. The 50% bar
+(>=14/27 catches) remains a multi-class program, not one more fix.
