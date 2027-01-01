@@ -792,6 +792,12 @@ class Program:
     # C/C++: a typedef name -> the struct_fields key its fields live under (`png_row_infop` ->
     # `png_row_info`), including pointer typedefs, so a variable's field type can be resolved.
     struct_aliases: Dict[str, str] = field(default_factory=dict)
+    # C/C++: project-wide exported-function index (symbol -> the single file key that defines it
+    # non-static), from the scanner's `_project_c_symbols` pre-pass (see c_type_table.
+    # exported_symbols). The cross-file C IPA (A3) resolves a call to a function not defined in
+    # the current file through this, and never guesses: a static or multiply-defined symbol is
+    # absent. Behaviour-neutral until a consumer reads it.
+    exported_symbols: Dict[str, str] = field(default_factory=dict)
 
     # Language-specific map from a receiver's declared type to the receiver
     # names its specs are keyed under (Java: java_specs.type_spec_receivers);

@@ -525,3 +525,41 @@ which matches the `"*value"`/`"value->f"` spelling), else a stale deref fact sur
 (3) confirm, via instrumentation on the real IR, that the guard's false-edge fact survives the
 loop back-edge into the confirmation fixpoint (`_path_fact_fixpoint`). Build test-first against
 the gate above; this is the next static step.
+
+## S1 deref-precursor shipped (2027-01-01)
+
+Built and committed (local, branch only). `_operand_int_type` types a single-level deref `*p`
+from the pointee type; `_note_overflow_candidates` runs on Store instructions and recognizes a
+deref operand with taint on the pointer base; `_var_range_facts` bounds `Var("*p")`. The
+precision fix turned out to be the (3) question above answered cleanly: `_exceeds_type_range`
+now asserts the declared-type range of EVERY path-condition variable, so a guard expressed
+through another variable discharges the candidate -- sound by construction (true facts only
+reduce satisfiability). This cleared the SAFE twin and the BUG fired; it also fixed a
+pre-existing FP on guarded LOCAL accumulates. +4 tests, full suite green, no regression. The
+corpus number stays 2/27: the real numeric-oid overflow needs attacker taint to REACH the
+accumulate, which enters through a caller in another file -- the A3 cross-file-taint direction.
+
+## A3.2 exported-symbol index wired into the scanner (2027-01-01)
+
+Behaviour-neutral, like A3.1. The scanner's new `_project_c_symbols` pre-pass (parse-only,
+beside `_project_c_types` / `_project_c_escapers`) builds the project-wide exported-function
+index with `c_type_table.collect_defined_functions` + `exported_symbols`, keyed by `str(path)`
+(the same file key `scan_file` gives each translator and `ProcRef` uses). It reaches each C/C++
+program as `program.exported_symbols` (recorded in `_build_type_table`, mirroring
+`struct_fields`), handed to the frontend as `project_exports` at both frontend-creation sites.
+Nothing reads it yet. +2 tests (static helper file-local, prototype not a definition, ambiguous
+symbol dropped); full suite 8928 passed, ruff clean; no finding changes.
+
+Architectural note confirmed while wiring: `run_ipa_fixpoint(translators, ipa)` ALREADY takes a
+dict of several translators sharing one `IPAState`, and summaries are keyed by
+`ProcRef=(file_key, proc_name)`. So the cross-file summary MACHINERY mostly exists; A3.2's
+"summary computation" collapses to this index (symbol -> the file key whose
+`return_summaries[(key, symbol)]` holds the summary). A3.3 is therefore the real lever: run the
+shared-`IPAState` fixpoint across the C/C++ translators of a group and extend the C
+`_resolve_callee` to resolve a call to a function not defined in the current file through
+`program.exported_symbols`, applying the existing `_apply_return_summary` /
+`_apply_filled_buffers` / `_apply_filled_fields` paths (no new taint logic, only cross-file
+RESOLUTION). That is a BEHAVIOUR change and must be gated hard: SAST F1 +-0.5, the benign-FP
+check, and the full-corpus re-measure with the real `frame check-change` command, fail-open on
+any unresolved or ambiguous symbol. It is also where CLAUDE.md's "C has no cross-file taint"
+line is revised. Next step, on explicit operator go.

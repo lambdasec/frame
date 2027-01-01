@@ -222,3 +222,43 @@ def test_c_exported_symbol_index():
     c_src = b"int pub(int z){return z;}\n"
     c = ctt.collect_defined_functions(p.parse(c_src), c_src)
     assert ctt.exported_symbols({"a.c": a, "c.c": c}) == {}
+
+
+def test_project_exported_symbol_index_on_program(tmp_path):
+    # A3.2: the scanner's `_project_c_symbols` pre-pass runs over a directory scan and the
+    # exported-symbol index reaches each C program as `program.exported_symbols`, keyed by the
+    # str(path) file key the translators use. A static definition is file-local and absent; a
+    # symbol two files export is ambiguous and absent. Behaviour-neutral (nothing reads it yet).
+    (tmp_path / "parse.c").write_text(
+        "static int digit(char c){ return c - '0'; }\n"
+        "int oid_parse_number(unsigned int *value, char c){ *value = *value*10 + digit(c); return 0; }\n")
+    (tmp_path / "driver.c").write_text(
+        "int oid_parse_number(unsigned int *, char);\n"
+        "int run(char c){ unsigned int v = 0; return oid_parse_number(&v, c); }\n")
+    sc = FrameScanner(language="c", verify=False, library_mode=True)
+    sc.collect_programs = True
+    res = sc.scan_directory(str(tmp_path), pattern=None, extensions=[".c", ".h"])
+    assert res  # the scan ran
+    idx = {}
+    for prog in sc._hunt_programs:
+        idx.update(prog.exported_symbols)
+    parse_key = str(tmp_path / "parse.c")
+    driver_key = str(tmp_path / "driver.c")
+    # the exported (non-static) definitions resolve to their single defining file
+    assert idx.get("oid_parse_number") == parse_key   # defined non-static in parse.c; a prototype in driver.c is not a definition
+    assert idx.get("run") == driver_key
+    # the static helper is file-local and never exported
+    assert "digit" not in idx
+
+
+def test_project_exported_symbol_index_drops_ambiguous(tmp_path):
+    # A symbol defined non-static in two files of the scan is ambiguous and resolves to nothing
+    # (the linker rule, never guessed), so it is absent from `program.exported_symbols`.
+    (tmp_path / "a.c").write_text("int dup(int x){ return x; }\n")
+    (tmp_path / "b.c").write_text("int dup(int y){ return y + 1; }\n")
+    sc = FrameScanner(language="c", verify=False, library_mode=True)
+    sc.collect_programs = True
+    res = sc.scan_directory(str(tmp_path), pattern=None, extensions=[".c", ".h"])
+    assert res
+    for prog in sc._hunt_programs:
+        assert "dup" not in prog.exported_symbols

@@ -175,6 +175,10 @@ class CFrontend:
         # `_project_c_types` pre-pass so a typedef in one header resolves a width in another
         # file; None for a single-file scan (only this file's typedefs are used then).
         self.project_types = None
+        # Project-wide exported-function index (symbol -> defining file key), set by the scanner's
+        # `_project_c_symbols` pre-pass; recorded on `program.exported_symbols` for the cross-file
+        # C IPA (A3). Empty for a single-file scan (no other file to resolve a call into).
+        self.project_exports: Dict[str, str] = {}
         # merged file+project resolved integer typedefs, for `_int_cast_type`
         self._int_typedefs: Dict[str, str] = {}
 
@@ -2895,6 +2899,7 @@ class CFrontend:
         program.int_typedefs = resolved
         program.struct_fields = dict(merged.struct_fields)
         program.struct_aliases = dict(merged.struct_aliases)
+        program.exported_symbols = dict(self.project_exports or {})
         self._int_typedefs = resolved
 
     def _int_cast_type(self, type_node: Optional[TSNode]) -> Optional[str]:
@@ -3245,6 +3250,7 @@ class CppFrontend(CFrontend):
         self.specs = specs or CPP_SPECS
         self.taint_function_params: bool = False
         self.project_types = None
+        self.project_exports: Dict[str, str] = {}
         self._int_typedefs: Dict[str, str] = {}
 
         # State during translation

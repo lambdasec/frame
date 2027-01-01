@@ -1223,6 +1223,7 @@ class FrameScanner:
             if language in ("c", "cpp"):
                 fe.project_escapers = getattr(self, "_c_escapers", None) or {}
                 fe.project_types = getattr(self, "_c_types", None)
+                fe.project_exports = getattr(self, "_c_exports", None) or {}
             if language == "java":
                 fe.project_classes = getattr(self, "_java_classes", None) or {}
         return fe
@@ -1266,6 +1267,29 @@ class FrameScanner:
                 continue
             infos.append(c_type_table.collect(fe.parser.parse(source), source))
         return c_type_table.merge(infos) if infos else None
+
+    def _project_c_symbols(self, files) -> Dict[str, str]:
+        """Project-wide C/C++ exported-function index: symbol -> the single file key that defines
+        it as a non-static (exported) function -- the linker rule. Parse-only (no translation),
+        like the type and escaper pre-passes. A `static` definition is file-local; a symbol
+        defined non-static in two or more files is ambiguous and resolves to nothing. The file
+        key is the string form of the path, matching `ProcRef`'s file key (`str(filepath)` is how
+        `scan_file` keys each translator), so A3 can look a resolved symbol's summary up directly.
+        See c_type_table.collect_defined_functions / exported_symbols."""
+        from frame.sil import c_type_table
+        per_file: Dict[str, Dict[str, bool]] = {}
+        for path in files:
+            lang = language_for_file(str(path))
+            if lang not in ("c", "cpp"):
+                continue
+            fe = self._make_frontend(lang)
+            try:
+                source = Path(path).read_bytes()
+            except OSError:
+                continue
+            per_file[str(path)] = c_type_table.collect_defined_functions(
+                fe.parser.parse(source), source)
+        return c_type_table.exported_symbols(per_file)
 
     def _make_frontend(self, language: str):
         if language == "python":
@@ -1653,6 +1677,7 @@ class FrameScanner:
         if detected_lang in ("c", "cpp") and self.frontend is not None:
             self.frontend.project_escapers = getattr(self, "_c_escapers", None) or {}
             self.frontend.project_types = getattr(self, "_c_types", None)
+            self.frontend.project_exports = getattr(self, "_c_exports", None) or {}
 
         # Minified and generated artifacts are not source: they are build output,
         # they are never the file a security advisory points at, and analysing them
@@ -1804,6 +1829,7 @@ class FrameScanner:
                     candidates, only_files is not None, cross_file_limit, project_root)
             self._c_escapers = self._project_c_escapers(candidates)
             self._c_types = self._project_c_types(candidates)
+            self._c_exports = self._project_c_symbols(candidates)
             order = self._project.order(candidates) if isinstance(self._project, _ProjectGroups) else candidates
             by_path: Dict[str, ScanResult] = {}
             for filepath in order:          # group by group, so each group's analysis is built once
@@ -1815,6 +1841,7 @@ class FrameScanner:
             self._project = None
             self._c_escapers = {}
             self._c_types = None
+            self._c_exports = {}
             self._java_classes = {}
 
         if repo_scale:
