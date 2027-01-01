@@ -33,6 +33,27 @@ except ModuleNotFoundError:  # pragma: no cover
     import tomli as tomllib  # type: ignore
 
 HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parent.parent
+
+
+def _install_project_packs(tree, repo, man):
+    """Seed a repo's project packs into <tree>/.frame/packs, exactly as a real project
+    ships them. The scan then picks them up through FrameScanner.use_project_packs (the
+    standard .frame/packs auto-discovery), so no engine or scanner behaviour changes --
+    only the project-pack application path a real repo already takes. A no-op when the
+    manifest maps no pack to this repo (the unseen corpus projects ship none)."""
+    if not repo:
+        return
+    paths = (man.get("project_packs", {}) or {}).get(repo, [])
+    if not paths:
+        return
+    import shutil
+    dest = Path(tree) / ".frame" / "packs"
+    dest.mkdir(parents=True, exist_ok=True)
+    for rel in paths:
+        src = REPO_ROOT / rel
+        if src.is_file():
+            shutil.copy2(src, dest / src.name)
 
 
 def _scan_all(tree: str):
@@ -104,7 +125,7 @@ def _in_changed(v, changed):
                or p.endswith("/" + c.split("/")[-1]) for c in changed)
 
 
-def _materialize_pair(case, repos_dir):
+def _materialize_pair(case, repos_dir, man):
     """Return (before_tree, after_tree, cleanup) for a case.
 
     reintroduction      : before = fix_commit tree, after = parent tree (the bug is back).
@@ -129,11 +150,13 @@ def _materialize_pair(case, repos_dir):
         after = change_check.materialize(repo, case["commit"], os.path.join(tmp, "after"))
     else:
         raise ValueError(f"unknown kind {kind}")
+    _install_project_packs(before, case.get("repo"), man)
+    _install_project_packs(after, case.get("repo"), man)
     import shutil
     return before, after, lambda: shutil.rmtree(tmp, ignore_errors=True)
 
 
-def ceiling_only(case, repos_dir):
+def ceiling_only(case, repos_dir, man):
     """Detection ceiling: does a WHOLE-TREE scan of the buggy state flag the bug's CWE in a
     CHANGED file? Scans the whole tree (not the changed files in isolation) because C/C++ now
     has cross-file analysis -- the A0 `_project_c_types` type pre-pass and the A3.3 cross-file
@@ -151,6 +174,7 @@ def ceiling_only(case, repos_dir):
         repo = str(Path(repos_dir) / case["repo"])
         tmp = tempfile.mkdtemp(prefix="cceil-")
         tree = change_check.materialize(repo, case["parent"], os.path.join(tmp, "buggy"))
+        _install_project_packs(tree, case.get("repo"), man)
         cleanup = lambda: shutil.rmtree(tmp, ignore_errors=True)
     try:
         after = _scan_all(tree)
@@ -161,8 +185,8 @@ def ceiling_only(case, repos_dir):
     return row
 
 
-def run_case(case, repos_dir, mode):
-    before_t, after_t, cleanup = _materialize_pair(case, repos_dir)
+def run_case(case, repos_dir, mode, man):
+    before_t, after_t, cleanup = _materialize_pair(case, repos_dir, man)
     try:
         before = _scan_all(before_t)
         after = _scan_all(after_t)
@@ -209,8 +233,8 @@ def main():
     rows = []
     for c in cases:
         try:
-            rows.append(ceiling_only(c, args.repos_dir) if args.ceiling_only
-                        else run_case(c, args.repos_dir, args.mode))
+            rows.append(ceiling_only(c, args.repos_dir, man) if args.ceiling_only
+                        else run_case(c, args.repos_dir, args.mode, man))
         except Exception as e:
             rows.append({"id": c["id"], "scope": c.get("scope", "?"),
                          "cwe": c.get("cwe", ""), "kind": c["kind"], "error": repr(e)})

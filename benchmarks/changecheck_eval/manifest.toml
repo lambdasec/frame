@@ -29,6 +29,17 @@ target_false_alarms_per_benign = 0.1     # <= 1 newly-introduced false finding /
 baseline_catch = "1/11 (cJSON+libyaml, dev eval)"
 model_free_floor = true           # catch-rate must hold with no LLM
 
+# Project packs a repo ships in its OWN .frame/packs, applied per repo exactly as a real
+# project would apply them. Paths are relative to the Frame repo root. The harness copies
+# each into <materialized-tree>/.frame/packs/ before scanning, so the standard .frame/packs
+# auto-discovery (FrameScanner.use_project_packs) applies them with NO engine or scanner
+# change -- the same path a real project's .frame/packs takes. A pack here teaches Frame one
+# project's allocator/deallocator/may-longjmp API (project API knowledge belongs in a pack,
+# never in the engine); it is applied to both the before and after trees of every case,
+# because a real project ships the pack on every commit.
+[project_packs]
+libpng = ["benchmarks/packs/libpng.toml"]
+
 # ---- Reintroduction cases (real bug-fix commits, run in reverse) ----
 
 [[case]]
@@ -346,3 +357,110 @@ scope = "in"
 bug_class = "uninitialized_value"
 cwe = "CWE-457"
 note = "controlled: a removed `int x = 0;` initializer; proves the full-findings diff"
+
+# ---- libpng benign commits (FP gate) ----
+# Recent NON-security libpng commits (api / refactor / doc / typo / naming) touching the
+# alloc-heavy files where the field-lifecycle double-free check can fire. Registered BEFORE
+# the run (the pre-registration HARD RULE), chosen by recency and a non-security message, not
+# by outcome. The check must raise NO new finding across these (target <= 0.1 new false
+# finding / benign commit): before = parent, after = commit, both clean states.
+
+[[case]]
+id = "libpng-benign-deprecate-size-typedefs"
+repo = "libpng"
+kind = "benign"
+parent = "73a686527"
+commit = "6d53b5e67"
+scope = "benign"
+bug_class = "benign"
+note = "api: Deprecate png_alloc_size_t, png_size_t and png_ptrdiff_t"
+
+[[case]]
+id = "libpng-benign-remove-64k-alloc-limits"
+repo = "libpng"
+kind = "benign"
+parent = "7a0a36c15"
+commit = "73a686527"
+scope = "benign"
+bug_class = "benign"
+note = "refactor: Remove the vestigial support for 64K allocation limits"
+
+[[case]]
+id = "libpng-benign-doc-zstream-states"
+repo = "libpng"
+kind = "benign"
+parent = "6c7783b15"
+commit = "ba947ba18"
+scope = "benign"
+bug_class = "benign"
+note = "doc: Describe the zstream states that png_read_end must handle"
+
+[[case]]
+id = "libpng-benign-typos-colormap-splt"
+repo = "libpng"
+kind = "benign"
+parent = "646d55aba"
+commit = "0e731d189"
+scope = "benign"
+bug_class = "benign"
+note = "Fix two copy-paste typos in colormap read and sPLT write"
+
+[[case]]
+id = "libpng-benign-typographical-errors"
+repo = "libpng"
+kind = "benign"
+parent = "d54127e3d"
+commit = "8d245089d"
+scope = "benign"
+bug_class = "benign"
+note = "Fix typographical errors"
+
+[[case]]
+id = "libpng-benign-cleanup-pointer-decls"
+repo = "libpng"
+kind = "benign"
+parent = "e0dbfd4b5"
+commit = "d54127e3d"
+scope = "benign"
+bug_class = "benign"
+note = "refactor: Clean up pointer variable declarations"
+
+[[case]]
+id = "libpng-benign-cleanup-const-qualifiers"
+repo = "libpng"
+kind = "benign"
+parent = "61b3a6fc0"
+commit = "e0dbfd4b5"
+scope = "benign"
+bug_class = "benign"
+note = "refactor: Clean up the redundant top-level const qualifiers"
+
+[[case]]
+id = "libpng-benign-naming-clarity-write"
+repo = "libpng"
+kind = "benign"
+parent = "cf155de01"
+commit = "e086e68fa"
+scope = "benign"
+bug_class = "benign"
+note = "refactor: Improve naming clarity in png_image_write* and png_write_*"
+
+[[case]]
+id = "libpng-benign-naming-clarity-read"
+repo = "libpng"
+kind = "benign"
+parent = "e4f7ad4ea"
+commit = "ef1466490"
+scope = "benign"
+bug_class = "benign"
+note = "refactor: Improve naming clarity in the png_image_read_* functions"
+
+[[case]]
+id = "libpng-benign-avoid-signed-overflow-ub"
+repo = "libpng"
+kind = "benign"
+parent = "a625147f6"
+commit = "9929ba276"
+scope = "benign"
+bug_class = "benign"
+note = "refactor: Avoid undefined behavior (signed int overflow) in negations"

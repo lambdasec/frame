@@ -181,3 +181,73 @@ def test_libpng_pack_is_valid():
     from frame.sil.packs.loader import PackSet
     packs = PackSet.build(extra=[_LIBPNG_PACK]).for_language("c")
     assert any(p.name == "libpng" for p in packs)
+
+
+def test_libpng_distinct_field_frees_are_not_a_double_free():
+    # png_free releases argument 1, so freeing two DISTINCT fields of one context object
+    # is two single frees, not a double free of the context. Every C memory analyzer must
+    # release frees_arg, not argument 0 (freeing arg 0 = png_ptr twice read as CWE-415).
+    src = ('#include "png.h"\n'
+           "struct png_struct { char *a; char *b; };\n"
+           "void f(struct png_struct *png_ptr) {\n"
+           "    png_free(png_ptr, png_ptr->a);\n"
+           "    png_free(png_ptr, png_ptr->b);\n"
+           "    png_ptr->a = 0;\n"
+           "    png_ptr->b = 0;\n"
+           "}\n")
+    assert "CWE-415" not in _png_cwes(src)
+
+
+def test_libpng_chained_reset_clears_both_fields():
+    # The same distinct-field frees followed by a chained reset `a = b = NULL;`.
+    src = ('#include "png.h"\n'
+           "struct png_struct { char *a; char *b; };\n"
+           "void f(struct png_struct *png_ptr) {\n"
+           "    png_free(png_ptr, png_ptr->a);\n"
+           "    png_free(png_ptr, png_ptr->b);\n"
+           "    png_ptr->a = png_ptr->b = 0;\n"
+           "}\n")
+    assert "CWE-415" not in _png_cwes(src)
+
+
+# Real libpng wraps the may-longjmp allocation: a C cast `(png_bytep)png_calloc(...)` or the
+# `png_voidcast(type, png_calloc(...))` macro (a pngpriv.h macro invisible to a single-file
+# parse, so it reads as a call with the allocation nested in an argument). The dangling-field
+# check must see the may-longjmp call through the wrapper, and the NULL-the-field fix must still
+# clear it -- this is the actual change-check discriminator for the libpng double-free class.
+
+_PNG_CAST = (
+    '#include "png.h"\n'
+    "typedef char *png_bytep;\n"
+    "struct png_struct {{ png_bytep pal; }};\n"
+    "void f(struct png_struct *png_ptr, int n) {{\n"
+    "    png_free(png_ptr, png_ptr->pal);\n"
+    "{middle}"
+    "    png_ptr->pal = (png_bytep)png_calloc(png_ptr, n);\n"
+    "}}\n")
+
+_PNG_VOIDCAST = (
+    '#include "png.h"\n'
+    "typedef char *png_colorp;\n"
+    "struct png_struct {{ png_colorp pal; }};\n"
+    "void f(struct png_struct *png_ptr, int n) {{\n"
+    "    png_free(png_ptr, png_ptr->pal);\n"
+    "{middle}"
+    "    png_ptr->pal = png_voidcast(png_colorp, png_calloc(png_ptr, n));\n"
+    "}}\n")
+
+
+def test_libpng_may_longjmp_through_cast_is_flagged():
+    assert "CWE-415" in _png_cwes(_PNG_CAST.format(middle=""))
+
+
+def test_libpng_may_longjmp_through_cast_reset_is_clean():
+    assert "CWE-415" not in _png_cwes(_PNG_CAST.format(middle="    png_ptr->pal = 0;\n"))
+
+
+def test_libpng_may_longjmp_through_voidcast_wrapper_is_flagged():
+    assert "CWE-415" in _png_cwes(_PNG_VOIDCAST.format(middle=""))
+
+
+def test_libpng_may_longjmp_through_voidcast_wrapper_reset_is_clean():
+    assert "CWE-415" not in _png_cwes(_PNG_VOIDCAST.format(middle="    png_ptr->pal = 0;\n"))

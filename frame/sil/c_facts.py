@@ -71,6 +71,17 @@ def releasers(*kinds: str) -> FrozenSet[str]:
     return _names(lambda s: s.frees and (not kinds or s.frees in kinds))
 
 
+def free_arg_positions() -> Dict[str, int]:
+    """Releaser -> the argument position it releases (`ProcSpec.frees_arg`, default 0).
+
+    libc `free(p)` releases argument 0, but a project wrapper like `png_free(ctx, p)`
+    releases a later argument; its pack states `frees_arg`. The memory analyzers must free
+    that argument, not argument 0, or freeing two distinct fields of the same context object
+    (`png_free(c, c->a); png_free(c, c->b)`) reads as a double free of the context."""
+    return {n: getattr(s, "frees_arg", 0) or 0 for n, s in _specs().items()
+            if s.frees and _IDENTIFIER.fullmatch(n)}
+
+
 def noreturn() -> FrozenSet[str]:
     return _names(lambda s: s.noreturn)
 

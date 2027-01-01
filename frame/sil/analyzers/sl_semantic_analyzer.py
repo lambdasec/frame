@@ -116,6 +116,7 @@ class SLSemanticAnalyzer:
         # The C library's facts, and those of the packs applied to this file (c_facts.active)
         self.ALLOC_FUNCS = c_facts.allocators('heap', returning=True)
         self.FREE_FUNCS = c_facts.releasers('heap')
+        self.FREE_ARGS = c_facts.free_arg_positions()   # releaser -> arg position it releases
         self.DEREF_FUNCS = frozenset(c_facts.dereferences())
         self.verbose = verbose
         self.heap: Dict[str, MemoryRegion] = {}
@@ -974,10 +975,14 @@ class SLSemanticAnalyzer:
                         print(f"[SL] Safe pattern: {result.reason}")
                     # Don't return - still need to check other aspects
 
-        # Check for free/delete
+        # Check for free/delete. The released argument is `frees_arg` (default 0): libc
+        # `free(p)` releases argument 0, but a wrapper like `png_free(ctx, p)` releases a
+        # later one. Freeing argument 0 there reads two distinct-field frees of one context
+        # object as a double free of the context.
         if func_name in self.FREE_FUNCS:
-            if args:
-                self._handle_free(args[0], loc)
+            pos = self.FREE_ARGS.get(func_name, 0)
+            if len(args) > pos:
+                self._handle_free(args[pos], loc)
             return
 
         # Check for NULL pointer dereference in function calls that dereference args

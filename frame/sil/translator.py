@@ -2267,6 +2267,16 @@ class SILTranslator:
         named = self.program.library_specs.get(func_name)
         if named is not None and (named.is_taint_source() or named.is_taint_sink() or named.is_taint_sanitizer()):
             return None
+        # C/C++: a pack that states a call's MEMORY contract -- it frees, allocates, or may
+        # longjmp -- gives the project's API fact for that function, so apply it at the call
+        # site (the spec handling in `_exec_call`) instead of summarising the wrapper's body,
+        # which just forwards to malloc/free. Without this, a project that DEFINES its own
+        # png_free / png_calloc shadows its own pack, and the field-lifecycle double-free is
+        # seen in a single-file scan but lost in the whole-tree scan that has the definitions.
+        if self._is_c_lang and named is not None and (
+                named.is_deallocator() or named.is_allocator()
+                or getattr(named, "may_longjmp", False)):
+            return None
         local = self._same_file_proc(func_name)
         if local is not None:
             return Callee((self._file_key, local.name), local) if self._plain_callee(local) else None
@@ -4022,7 +4032,7 @@ class SILTranslator:
                 state.freed_pc[key] = list(state.feasibility_constraints)
         return checks
 
-    def _may_longjmp_dangling_checks(self, instr: Call, state: SymbolicState,
+    def _may_longjmp_dangling_checks(self, instr: Instr, state: SymbolicState,
                                      proc_name: str) -> List["VulnerabilityCheck"]:
         """C/C++: control may leave here without returning -- a may-longjmp call such as
         libpng's `png_malloc`, which calls `png_error` (a longjmp) on allocation failure.
@@ -4044,6 +4054,45 @@ class SILTranslator:
             else:
                 checks.append(self._create_double_free_check(instr, state, proc_name, key))
         return checks
+
+    def _exp_has_may_longjmp_call(self, exp: Exp) -> bool:
+        """A may-longjmp call (e.g. libpng `png_malloc` / `png_calloc`) evaluated anywhere in
+        `exp`. On real code the allocation is wrapped -- `(png_bytep)png_calloc(...)`, or
+        libpng's `png_voidcast(type, png_calloc(...))` -- so the may-longjmp call is nested in
+        a cast or another call's argument, not the bare right-hand side, yet it can still
+        longjmp out before the enclosing assignment writes its target, leaving a freed field
+        dangling. A bare may-longjmp call statement is handled by `_exec_call` directly."""
+        found = [False]
+
+        def walk(e: Optional[Exp]) -> None:
+            if found[0] or e is None:
+                return
+            if isinstance(e, ExpCall):
+                spec = self._spec_of_name(self._call_base_name(e))
+                if spec is not None and getattr(spec, "may_longjmp", False):
+                    found[0] = True
+                    return
+                for a in e.args:
+                    walk(a)
+                walk(e.func)
+            elif isinstance(e, ExpCast):
+                walk(e.exp)
+            elif isinstance(e, ExpBinOp):
+                walk(e.left)
+                walk(e.right)
+            elif isinstance(e, ExpUnOp):
+                walk(e.operand)
+            elif isinstance(e, ExpStringConcat):
+                for part in e.parts:
+                    walk(part)
+            elif isinstance(e, ExpTernary):
+                walk(e.true_exp)
+                walk(e.false_exp)
+            elif isinstance(e, (ExpFieldAccess, ExpIndex)):
+                walk(e.base)
+
+        walk(exp)
+        return found[0]
 
     def _record_field_entry_taints(self, callee: Callee, instr: Call, func_name: str,
                                    state: SymbolicState) -> None:
@@ -4478,6 +4527,13 @@ class SILTranslator:
         checks = []
         target = self._get_var_name(instr.id)
         source_vars = self._get_exp_vars(instr.exp)
+
+        # A may-longjmp allocation wrapped in the right-hand side (`f = (T)png_calloc(...)`,
+        # `f = png_voidcast(t, png_calloc(...))`) can longjmp out before this assignment writes
+        # `target`, so any struct field freed and not yet reset dangles on that exit. Check BEFORE
+        # the assignment applies -- once the write lands it would clear `target` from `freed`.
+        if self._is_c_lang and self._exp_has_may_longjmp_call(instr.exp):
+            checks.extend(self._may_longjmp_dangling_checks(instr, state, proc_name))
 
         # Carry an authorization-context tag across a copy (`conference = $tmp`), so the sibling-view
         # check sees the bound name as scoping a later selection. Bookkeeping only (see _exec_call).
@@ -5418,6 +5474,12 @@ class SILTranslator:
                 and spec.algorithm_arg < len(instr.args):
             checks.extend(self._weak_algorithm_id_checks(instr, spec, state, proc_name))
         if self._is_c_lang and spec is not None and getattr(spec, "may_longjmp", False):
+            checks.extend(self._may_longjmp_dangling_checks(instr, state, proc_name))
+        elif self._is_c_lang and any(self._exp_has_may_longjmp_call(a) for a, _ in instr.args):
+            # A may-longjmp allocation nested in this call's arguments (libpng wraps it:
+            # `png_voidcast(type, png_calloc(...))`, hoisted to a call of the wrapper with the
+            # allocation as an argument). It can longjmp out before any later write, so a freed
+            # field dangling now is the same CWE-415 as a bare may-longjmp call.
             checks.extend(self._may_longjmp_dangling_checks(instr, state, proc_name))
 
         # Whose identity the result is: a verified token decoded from the caller's credential

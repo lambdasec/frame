@@ -281,3 +281,64 @@ stable FP), not a catch. The sound version is a core change to the path-fact mac
 benign-commit gates, for +1 to +2 catches (numeric-oid, possibly ecdhe-identity). Against the
 >=14/27 bar that is disproportionate and gate-risking, so it is deferred: the 50% bar stays a
 multi-class program.
+
+---
+
+## First CWE-415 double-free catch: libpng field-lifecycle, via project pack (2027-01-02)
+
+The libpng double-free case (`libpng-double-free-png-struct-members`, CWE-415) is now a real
+before/after change-check **catch**, model-free, through a project pack -- the first
+double-free/UAF-class catch on the corpus (the class was 0/1 at every prior measurement). The
+bug: a `png_struct` member is freed, then a may-longjmp allocation (`png_malloc` / `png_calloc`,
+which call `png_error` -> longjmp on failure) runs before the member is reset, so the member
+dangles on the error exit and teardown frees it again. The fix NULLs the member between the free
+and the alloc; that is exactly the discriminator the change check keys on.
+
+**Result (full before/after diff, library_mode, whole-tree):**
+
+| Metric | value |
+|---|---|
+| libpng double-free | **CAUGHT** (`ceiling=detectable`, `full-diff=CAUGHT`, new=3; fixed tree clean) |
+| FP gate, 10 benign libpng commits | **0 new false findings -> 0.000 / benign commit** (target <= 0.1) |
+| full unit suite | 8953 passed, 121 skipped, 0 failed |
+
+The catch depends on a shipped **project pack** (`benchmarks/packs/libpng.toml`: `png_malloc` /
+`png_calloc` / `png_malloc_warn` allocate + `may_longjmp`, `png_free` frees argument 1,
+`png_error` noreturn). Project API knowledge lives in a pack, never in the engine (per the
+no-brittle-rules rule). The harness now applies a repo's project packs exactly as a real project
+ships `.frame/packs`: `run.py` seeds them into `<materialized-tree>/.frame/packs/` so the standard
+`FrameScanner.use_project_packs` auto-discovery picks them up -- no engine or scanner change. The
+repo->pack mapping is the `[project_packs]` table in `manifest.toml`.
+
+### What was broken, and the three fixes
+
+The reduced-repro passed in the prior session but the real corpus pair did not, for three
+distinct reasons found only by measuring the real before/after trees:
+
+1. **Distinct-field frees read as a double-free** (`sl_semantic_analyzer` freed `args[0]`, not the
+   `frees_arg` position). `png_free(ctx, ctx->a); png_free(ctx, ctx->b)` both marked `ctx` freed.
+   Fixed with a new `c_facts.free_arg_positions()` accessor, consistent with the translator's
+   `frees_arg` handling. This was producing false CWE-415 on the FIXED tree too (masking).
+2. **The may-longjmp allocation is wrapped on real code** -- `(png_bytep)png_calloc(...)` (a cast)
+   or `png_voidcast(type, png_calloc(...))` (a pngpriv.h macro, invisible to a single-file parse,
+   so it reads as a call with the allocation nested in an argument). C2 only fired on a BARE
+   may-longjmp right-hand side. Added `_exp_has_may_longjmp_call` to scan nested calls in both the
+   assignment RHS (`_exec_assign`) and a wrapping call's arguments (`_exec_call`).
+3. **Cross-file shadowing** -- in a whole-tree scan libpng's own `png_free` / `png_calloc`
+   DEFINITIONS (pngmem.c) were resolved as project procedures and summarised, shadowing the pack's
+   memory specs; a single-file `pngset.c` scan fired but the whole-tree scan did not. Fixed
+   `_resolve_callee` so a C call whose pack spec states a memory contract (frees / allocates /
+   may_longjmp) applies that spec at the call site instead of summarising the wrapper -- the same
+   precedence pack source/sink/sanitizer rules already have over same-named project procedures.
+
+Tests: +6 in `tests/test_c_interprocedural_lifecycle.py` (distinct-field and chained-reset
+negatives; cast and voidcast-wrapper buggy/fixed pairs). All precision fixes are gated to the
+pack's facts, so projects with no such pack are unaffected (the no-pack path is byte-identical
+before/after these commits, and the broad unit suite is unchanged at 0 failures).
+
+### Scope
+
+This validates ONE class (the libpng double-free). The >=14/27 bar is not re-measured here --
+the other 26 cases were not re-run with these fixes (only libpng was cloned). What is proven:
+this class now catches cleanly with zero benign-commit false alarms and no suite regression. The
+full-corpus re-measurement is the next step.
