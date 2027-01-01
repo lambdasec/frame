@@ -245,3 +245,39 @@ real catch is unchanged at 1/27. Closing the gap needs the detection to land ON 
 site (so the diff sees it as new), which in turn needs the guard-on-deref range discharge (to
 stop the stable multiply FP) and the size value actually reaching a sink. The 50% bar
 (>=14/27 catches) remains a multi-class program, not one more fix.
+
+---
+
+## Guard-on-deref range discharge landed (2027-01-01)
+
+The guard-on-deref discharge named above is now implemented (commit `3b03a45`). A C char
+literal in a path guard (`**p >= '0' && **p <= '9'`) was lowered to a string-valued `Const`,
+which the Z3 encoder rejects; `_feasibility_sat` swallowed the exception and kept the finding.
+So the guarded-safe multiply `*num *= 10` (provably safe under `*num <= UINT_MAX/10`) was
+reported whether or not the guard held. The fix converts a C char literal to its integer
+ordinal in solver formulas, so the guard is now a real fact the range query can discharge.
+
+**Corpus effect (full before/after diff, library_mode):**
+
+| Metric | before `3b03a45` | after `3b03a45` |
+|---|---|---|
+| full-diff catch | 2/28 | **2/28** (unchanged) |
+| ceiling CWE-190 | 5/7 | **4/7** |
+| mbedtls-numeric-oid ceiling | detectable (stable FP) | **undetected** |
+
+The numeric-oid stable coincidental-CWE FP at the guarded multiply is discharged: it is no
+longer even ceiling-detectable. No catch regressed (still libpng-rowbytes `new=9` + synthetic
+`new=1`), and because the discharge only ever removes a proven-safe finding it cannot add
+findings on a benign commit, so the false-findings-per-benign-commit gate is safe by
+construction. This is a precision win, not a new catch.
+
+**The other half is not being pursued.** Catching the real overflow (the line-294 accumulate
+`*num += **p - '0'`, split from the `*num *= 10` store) as a NEW finding would require carrying
+the guard's bound THROUGH the intervening store via `*num_after == *num_before * 10` -- SSA-style
+value tracking for a self-referential assignment, which `_assignment_fact` deliberately refuses
+("no equational reading without SSA"). A naive candidate would fire in both trees (`new=0`, a
+stable FP), not a catch. The sound version is a core change to the path-fact machinery (joins,
+`_forget`, the fixpoint) with broad FP-regression risk against the SAST F1 (+/-0.5pt) and
+benign-commit gates, for +1 to +2 catches (numeric-oid, possibly ecdhe-identity). Against the
+>=14/27 bar that is disproportionate and gate-risking, so it is deferred: the 50% bar stays a
+multi-class program.
