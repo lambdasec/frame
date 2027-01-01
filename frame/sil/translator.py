@@ -732,6 +732,13 @@ class ReturnSummary:
     # Fields of the returned value holding attacker data (`return { token: req.headers.x }`):
     # field -> taint, with the kinds every path sanitized it for.
     return_fields: Dict[str, Tuple[TaintInfo, Set[str]]] = field(default_factory=dict)
+    # C/C++ heap-lifecycle: pointer parameter -> the field paths this procedure
+    # freed and left DANGLING at exit (freed on some exit path, not reassigned or
+    # nulled afterwards -- reassignment clears `freed`, so membership means still
+    # freed). A later free of the same field in a caller, after this call, is a
+    # double free (CWE-415); the composition runs across files through the summary
+    # (`_apply_freed_field_lifecycle`). Empty outside C/C++.
+    param_freed_fields: Dict[str, Set[str]] = field(default_factory=dict)
 
     def joined(self, other: "ReturnSummary") -> "ReturnSummary":
         """Every flow of either summary, sanitized only for the kinds both paths
@@ -766,11 +773,15 @@ class ReturnSummary:
         param_reads = {p: set(r) for p, r in self.param_reads.items()}
         for p, r in other.param_reads.items():
             param_reads.setdefault(p, set()).update(r)
+        param_freed_fields = {p: set(f) for p, f in self.param_freed_fields.items()}
+        for p, f in other.param_freed_fields.items():
+            param_freed_fields.setdefault(p, set()).update(f)
         return ReturnSummary(source=source, source_sanitized=source_sanitized,
                              params=merged(self.params, other.params), stores=stores,
                              param_fields=param_fields, param_reads=param_reads,
                              param_whole=self.param_whole | other.param_whole,
-                             return_fields=merged_taint(self.return_fields, other.return_fields))
+                             return_fields=merged_taint(self.return_fields, other.return_fields),
+                             param_freed_fields=param_freed_fields)
 
     def key(self):
         return (self.source.source_var if self.source else None,
@@ -782,7 +793,8 @@ class ReturnSummary:
                              for f, (_, k) in fs.items())),
                 tuple(sorted((p, frozenset(r)) for p, r in self.param_reads.items())),
                 frozenset(self.param_whole),
-                tuple(sorted((f, frozenset(k)) for f, (_, k) in self.return_fields.items())))
+                tuple(sorted((f, frozenset(k)) for f, (_, k) in self.return_fields.items())),
+                tuple(sorted((p, frozenset(f)) for p, f in self.param_freed_fields.items())))
 
 
 @dataclass
@@ -1844,6 +1856,7 @@ class SILTranslator:
             # incoming path is already gone. C/C++ only.
             if self._ipa_summarising and not added_succ:
                 self._accumulate_param_fields(current_state)
+                self._accumulate_param_field_lifecycle(current_state)
             if self._is_c_lang and not added_succ:
                 checks.extend(self._finalize_leaks(current_state, proc.name))
 
@@ -3760,6 +3773,21 @@ class SILTranslator:
             # Sanitized for a kind only if every path that sets the field sanitized it.
             fields[fld] = (info, kinds) if fld not in fields else (fields[fld][0], fields[fld][1] & kinds)
 
+    def _accumulate_param_field_lifecycle(self, state: SymbolicState) -> None:
+        """C/C++ at a procedure exit: a pointer parameter's field this procedure freed
+        and LEFT DANGLING (`free(c->buf)` with no `c->buf = ...` after it on this path).
+        `state.freed` is union-joined across branches and an assignment discards the name
+        from it, so `c.buf` in `freed` here means freed on some exit path and not since
+        reassigned. A caller that frees the same field after calling us double-frees it
+        (`_apply_freed_field_lifecycle`); the flow composes across files via the summary."""
+        if self._return_acc is None or self._cur_proc is None or not self._is_c_lang:
+            return
+        params = {p.name for p, _ in self._cur_proc.params} - {"self", "this", "cls"}
+        for key in state.freed:
+            head, _, fld = key.partition(".")
+            if head in params and fld and _PLAIN_LOCAL.match(fld):
+                self._return_acc.param_freed_fields.setdefault(head, set()).add(fld)
+
     def _pack_entries(self, attr: str) -> list:
         """The entries of kind `attr` of the packs applied to this program (`Program.active_packs`)."""
         return [e for p in getattr(self.program, "active_packs", ()) for e in getattr(p, attr, ())]
@@ -3959,6 +3987,40 @@ class SILTranslator:
                 state.add_sanitization(key, sorted(kinds))
             else:
                 state.sanitized.pop(key, None)
+
+    def _apply_freed_field_lifecycle(self, callee: Callee, summary: ReturnSummary, instr: Call,
+                                     func_name: str, state: SymbolicState,
+                                     proc_name: str) -> List["VulnerabilityCheck"]:
+        """C/C++ at a call site: the callee left `p->f` freed and dangling
+        (`summary.param_freed_fields`), so the caller's `c.f` is freed too. A later free
+        of `c.f` on a jointly feasible path -- here if it was already freed, or downstream
+        via the existing free handling -- is a double free (CWE-415). Path-sensitive: the
+        call's facts become the free's facts, so `_double_free_on_feasible_path` decides
+        joint feasibility. Resolves across files through the shared return summary."""
+        checks: List[VulnerabilityCheck] = []
+        if not self._is_c_lang or not summary.param_freed_fields:
+            return checks
+        for (arg, _), param in zip(instr.args, self._call_params(callee.proc, func_name)):
+            dangling = summary.param_freed_fields.get(param)
+            if not dangling:
+                continue
+            # The argument must name the struct: `&c`, or `c` when the parameter is a
+            # pointer or reference (a by-value struct is the callee's own copy).
+            exp = self._cast_strip(arg)
+            if isinstance(exp, ExpUnOp) and exp.op == "&":
+                exp = self._cast_strip(exp.operand)
+            elif param not in (callee.proc.param_types or {}) or param in (callee.proc.scalar_types or {}):
+                continue
+            if not isinstance(exp, ExpVar) or not _PLAIN_LOCAL.match(str(exp.var)):
+                continue
+            for fld in sorted(dangling):
+                key = f"{exp.var}.{fld}"
+                if state.is_freed(key) and self._double_free_on_feasible_path(
+                        state.freed_pc.get(key), state):
+                    checks.append(self._create_double_free_check(instr, state, proc_name, key))
+                state.mark_freed(key)
+                state.freed_pc[key] = list(state.feasibility_constraints)
+        return checks
 
     def _record_field_entry_taints(self, callee: Callee, instr: Call, func_name: str,
                                    state: SymbolicState) -> None:
@@ -5391,6 +5453,8 @@ class SILTranslator:
                 self._apply_return_summary(callee, summary, ipa_instr, func_name, state)
                 self._apply_field_stores(callee, summary, ipa_instr, func_name, state)
                 self._apply_filled_buffers(callee, summary, ipa_instr, func_name, state)
+                checks.extend(self._apply_freed_field_lifecycle(
+                    callee, summary, ipa_instr, func_name, state, proc_name))
                 # A Java object built from attacker data still carries it when used whole (its
                 # `toString`, a library call it is handed to): default argument->result propagation
                 # on top of the fields its constructor stores.
@@ -7179,6 +7243,7 @@ class SILTranslator:
             self._accumulate_return(instr.value, state, proc_name, getattr(instr, "fields", None))
         if self._ipa_summarising:
             self._accumulate_param_fields(state)
+            self._accumulate_param_field_lifecycle(state)
         if self._is_c_lang:
             # CWE-562: returning the address of a local hands back a dangling
             # pointer. Checked before the escape below so the returned pointer's
