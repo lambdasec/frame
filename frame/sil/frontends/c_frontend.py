@@ -430,6 +430,18 @@ class CFrontend:
             elif child.type == "preproc_ifdef" or child.type == "preproc_ifndef":
                 # Recurse into ifdef/ifndef blocks
                 self._translate_node_children(child, program)
+            elif child.type == "preproc_if":
+                # Recurse into `#if COND` blocks too: real C files wrap their whole body in a
+                # feature guard (`#if defined(MBEDTLS_X509_CREATE_C)`), which tree-sitter parses
+                # as `preproc_if`, NOT `preproc_ifdef` -- without this every top-level function in
+                # such a file is dropped (0 procedures). A literal `#if 0` arm is dead (the
+                # in-body handling drops it too); any other condition's first arm is analysed,
+                # like `#ifdef` (an `#else`/`#elif` alternative is a child of an unhandled type
+                # and so is not descended -- first arm only).
+                cond = child.child_by_field_name("condition")
+                if cond is not None and self._get_text(cond).strip() == "0":
+                    continue
+                self._translate_node_children(child, program)
 
     def _translate_function(self, node: TSNode) -> Optional[Procedure]:
         """Translate function definition"""

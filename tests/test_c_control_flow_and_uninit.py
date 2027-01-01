@@ -161,6 +161,34 @@ def test_bare_argument_to_a_macro_may_be_written_but_to_a_function_is_read():
                              "void f(){", "int x;", "get(x, 3);", "}")
 
 
+def test_top_level_if_defined_block_is_descended_for_functions():
+    # Real C files wrap their whole body in a feature guard, e.g.
+    # `#if defined(MBEDTLS_X509_CREATE_C) ... #endif`, which tree-sitter parses as
+    # `preproc_if` (NOT `preproc_ifdef`). Without descending into it, every top-level
+    # function is dropped and the file translates to zero procedures (mbedtls x509_create.c
+    # did exactly this). A literal `#if 0` arm is dead and must stay dropped.
+    prog = CFrontend().translate(
+        "#if defined(FEATURE_X)\n"
+        "int live(int a, int b){ return a + b; }\n"
+        "#endif\n"
+        "#if 0\n"
+        "int dead(void){ return 0; }\n"
+        "#endif\n",
+        "t.c")
+    assert "live" in prog.procedures          # #if defined(...) arm is analysed
+    assert "dead" not in prog.procedures       # #if 0 arm stays dead, like in a function body
+
+
+def test_nested_if_inside_ifdef_reaches_the_function():
+    # `#ifdef A` / `#if COND` nesting is common; the function must still be found.
+    prog = CFrontend().translate(
+        "#ifdef HAVE_FOO\n#if defined(BAR)\n"
+        "void g(int x){ (void)x; }\n"
+        "#endif\n#endif\n",
+        "t.c")
+    assert "g" in prog.procedures
+
+
 # ---- 3. CWE-457 decided by the solver ------------------------------------------
 
 @pytest.mark.parametrize("name, body", [
