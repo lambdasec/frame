@@ -752,6 +752,31 @@ class _ProjectGroups:
                 self.scope["complete"] = False
         return self.context.translator_for(path)
 
+
+class _CCrossFile:
+    """Cross-file C/C++ analysis (A3.3): the C/C++ translators of a directory scan share one
+    `IPAState`, so a call the exported-symbol index resolves into another file is summarised and
+    its entry taints / return summary cross the boundary. C has no import graph, so the only
+    linkage is the exported-symbol index (`program.exported_symbols`); a symbol absent from it
+    (undefined, static, or multiply-defined) resolves to nothing. Keyed by `str(path)`, matching
+    `ProcRef`'s file key. Each translator is retained so the reporting pass reuses it."""
+
+    def __init__(self):
+        from frame.sil.translator import IPAState
+        self.ipa = IPAState()
+        self.translators: Dict[str, Any] = {}
+        self.programs: Dict[str, Any] = {}
+
+    def procedure(self, ref: Optional[Tuple[str, str]]) -> Optional[Any]:
+        if ref is None:
+            return None
+        program = self.programs.get(ref[0])
+        return program.procedures.get(ref[1]) if program is not None else None
+
+    def translator_for(self, path: Union[str, Path]) -> Optional[Any]:
+        return self.translators.get(str(path))
+
+
 _SEVERITY_ORDER = {
     Severity.CRITICAL: 5,
     Severity.HIGH: 4,
@@ -1181,6 +1206,7 @@ class FrameScanner:
         # Set while a directory scan runs with cross-file analysis (`ProjectContext`),
         # and what it covered (for the CLI to report).
         self._project: Any = None
+        self._c_cross: Optional[_CCrossFile] = None   # cross-file C/C++ group (A3.3)
         self.last_project_scope: Optional[Dict[str, Any]] = None
 
         # Initialize verifier
@@ -1290,6 +1316,50 @@ class FrameScanner:
             per_file[str(path)] = c_type_table.collect_defined_functions(
                 fe.parser.parse(source), source)
         return c_type_table.exported_symbols(per_file)
+
+    def _build_c_cross(self, files, exports: Dict[str, str]) -> Optional["_CCrossFile"]:
+        """Build the cross-file C/C++ group (A3.3): translate every C/C++ candidate once, share
+        one IPAState across their translators, and run the inter-procedural fixpoint over them so
+        a call resolved through `exports` is summarised across the file boundary. None (no
+        cross-file work) unless at least two C/C++ files are present and the index names a symbol.
+        Fail-open: a file that fails to translate is left out."""
+        from frame.sil.translator import run_ipa_fixpoint
+        c_files = [p for p in files if language_for_file(str(p)) in ("c", "cpp")]
+        if len(c_files) < 2 or not exports:
+            return None
+        group = _CCrossFile()
+        for path in c_files:
+            lang = language_for_file(str(path))
+            fe = self._get_frontend(lang)           # carries project types / escapers / exports
+            try:
+                source = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+                program = fe.translate(source, str(path))
+            except Exception:
+                continue
+            key = str(path)
+            group.programs[key] = program
+            tr = SILTranslator(program, verbose=self.verbose, ipa=group.ipa, file_key=key)
+            tr._c_cross = group
+            group.translators[key] = tr
+        if len(group.translators) < 2:
+            return None
+        # Static depth-1 cap (A3.3): a procedure that is the target of some cross-file
+        # call edge does not seed taint across a further boundary. Computed here, before
+        # the fixpoint, so it does not depend on the order procedures are visited.
+        from frame.sil.instructions import Call as _Call
+        for key, program in group.programs.items():
+            for proc in program.procedures.values():
+                for instr in proc.get_all_instrs():
+                    if not isinstance(instr, _Call):
+                        continue
+                    name = instr.func
+                    if not isinstance(name, str) or not name or "." in name or name in program.procedures:
+                        continue
+                    defk = program.exported_symbols.get(name)
+                    if defk is not None and defk != key:
+                        group.ipa.cross_callees.add((defk, name))
+        run_ipa_fixpoint(group.translators, group.ipa)
+        return group
 
     def _make_frontend(self, language: str):
         if language == "python":
@@ -1695,6 +1765,11 @@ class FrameScanner:
             if translator is not None:
                 return self.scan(source_code, str(path), program=translator.program,
                                  translator=translator)
+        if detected_lang in ("c", "cpp") and self._c_cross is not None:
+            translator = self._c_cross.translator_for(path)
+            if translator is not None:
+                return self.scan(source_code, str(path), program=translator.program,
+                                 translator=translator)
         return self.scan(source_code, str(path))
 
     @staticmethod
@@ -1830,6 +1905,7 @@ class FrameScanner:
             self._c_escapers = self._project_c_escapers(candidates)
             self._c_types = self._project_c_types(candidates)
             self._c_exports = self._project_c_symbols(candidates)
+            self._c_cross = self._build_c_cross(candidates, self._c_exports)
             order = self._project.order(candidates) if isinstance(self._project, _ProjectGroups) else candidates
             by_path: Dict[str, ScanResult] = {}
             for filepath in order:          # group by group, so each group's analysis is built once
@@ -1839,6 +1915,7 @@ class FrameScanner:
             self.llm_detect = per_file_detect
             self._collecting_hunt_programs = False
             self._project = None
+            self._c_cross = None
             self._c_escapers = {}
             self._c_types = None
             self._c_exports = {}

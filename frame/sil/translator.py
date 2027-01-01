@@ -809,6 +809,14 @@ class IPAState:
     # database THROUGH a service layer (parse-server: a route handler delegates the access
     # check to `enforceRoleSecurity` and the data access to a `RestQuery`, in three files).
     reaches_resource: Set[ProcRef] = field(default_factory=set)
+    # A3.3 cross-file C/C++ depth-1 cap: procedures that are the target of some
+    # cross-file call edge (resolved through the exported-symbol index). Computed
+    # statically once, before the taint fixpoint, so it is order-independent. A
+    # procedure in this set does not seed taint across a FURTHER file boundary:
+    # cross-file C taint flows one forward hop (a caller's tainted argument into
+    # the directly-called function), never the deep argv->interpreter->VM cascades
+    # that light up unrelated internal arithmetic. Empty for every within-file IPA.
+    cross_callees: Set[ProcRef] = field(default_factory=set)
     dirty: Set[ProcRef] = field(default_factory=set)
     entry_markers: Dict[str, Tuple[ProcRef, str]] = field(default_factory=dict)
     # (file, app object) -> request field -> taint: what middleware registered with
@@ -1049,6 +1057,10 @@ class SILTranslator:
         self._ipa = ipa if ipa is not None else IPAState()
         self._file_key = file_key
         self._project = project
+        # C/C++ cross-file group (A3.3): the scanner sets this to the group sharing one IPAState
+        # across a directory scan's C/C++ translators, so `_resolve_callee` can resolve a call to
+        # a function defined in another file through the exported-symbol index. None otherwise.
+        self._c_cross = None
         for ctx_fn, handler, index in getattr(self.program, "context_handler_links", ()) or ():
             sources = self._ipa.context_sources.setdefault((file_key, handler), [])
             if ((file_key, ctx_fn), index) not in sources:
@@ -2247,6 +2259,15 @@ class SILTranslator:
             return Callee((self._file_key, local.name), local) if self._plain_callee(local) else None
         if f"{func_name}#2" in self.program.procedures and "." not in func_name:
             return None
+        # C/C++ cross-file (A3.3): a call to a function defined non-static in exactly one other
+        # file resolves through the exported-symbol index. Fail-open and never a guess.
+        cross = self._c_cross
+        if cross is not None and "." not in func_name:
+            def_key = self.program.exported_symbols.get(func_name)
+            if def_key is not None and def_key != self._file_key:
+                proc = cross.procedure((def_key, func_name))
+                if proc is not None and self._plain_callee(proc):
+                    return Callee((def_key, func_name), proc)
         if self._project is None:
             return None
         ref = self._project.resolve_call(
@@ -2724,6 +2745,13 @@ class SILTranslator:
             return
         self._ipa.callers.setdefault(callee.ref, set()).add(self._cur_ref)
         if callee.ref == self._cur_ref:
+            return
+        # A3.3 cross-file depth-1 cap: a procedure itself reached by a cross-file
+        # call does not seed attacker taint across a further file boundary. Keeps
+        # the shallow, direct source->callee flow cross-file resolution is for,
+        # without the deep transitive cascades (argv -> interpreter -> VM) that
+        # lit up unrelated internal arithmetic. Within-file IPA has an empty set.
+        if callee.ref[0] != self._file_key and self._cur_ref in self._ipa.cross_callees:
             return
         for arg_exp, param in self._call_bindings(callee.proc, func_name, [a for a, _ in instr.args],
                                                   getattr(instr, "kwarg_names", None)):
@@ -9897,8 +9925,13 @@ class SILTranslator:
         for x in exps:
             if isinstance(x, ExpVar):
                 name = self._get_var_name(x.var)
-                lo, hi = self._int_range(*self._declared_int_type(name))
-                out += [Ge(Var(name), Const(lo)), Le(Var(name), Const(hi))]
+                # `_operand_int_type` (which gates candidate creation) may know a width through a
+                # cast or pointee where the narrower `_declared_int_type` does not; assert a range
+                # fact only when the declared scalar type is known, like the field/deref branches.
+                t = self._declared_int_type(name)
+                if t is not None:
+                    lo, hi = self._int_range(*t)
+                    out += [Ge(Var(name), Const(lo)), Le(Var(name), Const(hi))]
             elif isinstance(x, ExpFieldAccess):
                 # A struct-field-deref operand (`row_info->channels`) is bounded by its field's
                 # declared type, exactly as a variable is -- without this the solver may pick the

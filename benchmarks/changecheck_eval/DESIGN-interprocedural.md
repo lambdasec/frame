@@ -563,3 +563,53 @@ RESOLUTION). That is a BEHAVIOUR change and must be gated hard: SAST F1 +-0.5, t
 check, and the full-corpus re-measure with the real `frame check-change` command, fail-open on
 any unresolved or ambiguous symbol. It is also where CLAUDE.md's "C has no cross-file taint"
 line is revised. Next step, on explicit operator go.
+
+## A3.3 built, measured, and cleared the gate with a depth-1 cap (2027-01-01)
+
+Built the cross-file C/C++ lever test-first: a `_CCrossFile` group sharing one `IPAState`
+across a directory scan's C/C++ translators, `_resolve_callee` resolving a call to a function
+defined non-static in one other file through `program.exported_symbols` (fail-open on
+absent/static/ambiguous/self/spec'd), the reporting pass reusing the group's summarised
+translator. A RED->GREEN unit test confirms the mechanism: an attacker source in `driver.c`
+flowing into an overflow accumulate in `parse.c` is caught only cross-file, the callee alone
+stays silent, and a guarded callee stays clear.
+
+FIRST measure was in the WRONG mode. The initial ON-vs-OFF re-measure used `_scan_all`'s
+default `FrameScanner` (`library_mode=False`), but the 2/27 baseline and production
+`check-change` use `library_mode=True` (RESULTS.md). Re-measured correctly, keyed on
+`(path, line, cwe)` (fingerprint-keyed counts were inflated by churn: the same `(file,line,cwe)`
+appearing as both NEW and LOST when cross-file changes a flow's ordinal) and scoped to the
+commit's CHANGED files (what `check-change` actually scores):
+- catches: 0 gained, 0 lost -- A3.3 is catch-NEUTRAL on this corpus. The corpus bugs are all
+  WITHIN-file library-API bugs (e.g. mbedtls numeric-oid is a split-statement add-overflow
+  after a guarded multiply, missed per-file in BOTH modes), so cross-file resolution has no
+  catch upside here. Its value is unseen genuinely-cross-file bugs (the unit test), not this set.
+- the new findings were DEEP transitive cascades: `argv` (lua's interpreter CLI) through many
+  cross-file hops into `lvm.c` VM arithmetic (CWE-190/191/120), a `$ret1` several hops into
+  c-ares `ares_buf.c` (CWE-22), lua `lstrlib.c` size arithmetic -- general-purpose internal
+  code lit up because one IPAState over a whole C codebase lets a source taint the entire call
+  graph. The true positive, by contrast, is a SINGLE forward hop.
+
+Fix: a depth-1 cap. `IPAState.cross_callees` (computed statically in `_build_c_cross`, before
+the fixpoint, so order-independent) is every procedure that is the target of a cross-file call
+edge; `_record_entry_taints` refuses to seed taint across a FURTHER boundary from such a
+procedure. Cross-file C taint therefore flows exactly one forward hop -- a caller's tainted
+argument into the directly-called function -- which keeps the unit-test catch and kills the deep
+cascades. Also fixed the latent `_var_range_facts`/`_declared_int_type` None-unpack crash (an
+ON-only zlib crash the whole-tree pass reached; independently worth keeping).
+
+Gate, with the cap, on the 7 real repos (c-ares, libexpat, libpng, lua, mbedtls, zlib,
+synthetic), buggy tree, ON vs OFF:
+- `library_mode=True` (gate methodology): catches 0 gained / 0 lost; real-new in CHANGED files
+  **0 / 27**; 154 tree-wide (all in test/fuzz/contrib, not scored by check-change).
+- `library_mode=False` (default `frame scan`): catches 0 / 0; real-new in CHANGED files
+  **0 / 27**; 103 tree-wide (same non-production tail).
+- Full suite 8931 passed, ruff clean. Juliet multi-file benign-FP differential 0 delta (the cap
+  only removes cross-file taint, never adds). SAST F1 unchanged by construction: the cap gate is
+  inert when `cross_callees` is empty (populated only in `_build_c_cross`, C/C++-only), and the
+  SAST runner scans per-file (`scan_file`), never building the group.
+
+Residual known limit: a whole-tree `frame scan` of a large C codebase gains a tail of cross-file
+findings in test/fuzz/contrib/stdlib code (the 103-154 above). These are invisible to
+`check-change` (changed-file-scoped) and do not regress the gate, but a future refinement could
+bound the group by connected component / directory to quiet them for full scans.

@@ -124,3 +124,56 @@ def test_guard_through_another_variable_clears_a_plain_local_too():
            "    if (acc > (UINT_MAX - digit) / 10) return;\n"
            "    acc = acc * 10 + digit;\n  }\n  printf(\"%u\", acc);\n}\n")
     assert not _scan190(src)
+
+
+# --- Cross-file overflow (A3.3): the attacker source and the overflow are in different files ----
+# The call crosses the file boundary through the exported-symbol index (`program.exported_symbols`),
+# the shared-IPAState fixpoint seeds the callee's parameter with the caller's attacker taint, and
+# the existing deref-precursor machinery confirms the overflow. Reported in the callee's file;
+# neither file alone can see it (the callee has no attacker source, the caller has no overflow).
+
+_X_HDR = "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n"
+_X_PARSE = (_X_HDR + "int parse(unsigned int *value, const char *p, const char *end)\n{\n"
+            "  *value = 0;\n"
+            "  while (p < end) {\n"
+            "    unsigned int digit = (unsigned int)(*p - '0');\n"
+            "    *value = *value * 10 + digit;\n"
+            "    p++;\n  }\n  return 0;\n}\n")
+_X_PARSE_SAFE = (_X_HDR + "int parse(unsigned int *value, const char *p, const char *end)\n{\n"
+                 "  *value = 0;\n"
+                 "  while (p < end) {\n"
+                 "    unsigned int digit = (unsigned int)(*p - '0');\n"
+                 "    if (*value > (UINT_MAX - digit) / 10)\n      return -1;\n"
+                 "    *value = *value * 10 + digit;\n"
+                 "    p++;\n  }\n  return 0;\n}\n")
+_X_DRIVER = (_X_HDR + "int parse(unsigned int *, const char *, const char *);\n"
+             "void driver(void)\n{\n  char in[32];\n  fgets(in, 32, stdin);\n"
+             "  unsigned int out;\n  parse(&out, in, in + 32);\n  printf(\"%u\", out);\n}\n")
+
+
+def _scan190_dir(tmp_path, parse_src):
+    (tmp_path / "parse.c").write_text(parse_src)
+    (tmp_path / "driver.c").write_text(_X_DRIVER)
+    sc = FrameScanner(language="c", verify=False)
+    res = sc.scan_directory(str(tmp_path), pattern=None, extensions=[".c"])
+    for r in res:
+        assert not r.errors, r.errors
+    return [(r.filename, v.line) for r in res
+            for v in r.vulnerabilities if v.cwe_id == "CWE-190"]
+
+
+def test_cross_file_overflow_through_an_exported_callee(tmp_path):
+    hits = _scan190_dir(tmp_path, _X_PARSE)
+    assert any(f.endswith("parse.c") for f, _ in hits), hits
+
+
+def test_cross_file_overflow_callee_alone_is_silent():
+    # parse.c scanned on its own has no attacker source reaching `p`, so it is correctly silent:
+    # the cross-file finding genuinely depends on the caller's taint, not the callee's shape.
+    assert not _scan190(_X_PARSE)
+
+
+def test_cross_file_guarded_accumulate_stays_clear(tmp_path):
+    # A range guard in the callee clears the overflow even with cross-file attacker taint: the
+    # cross-file path adds no false positive a guarded callee would not already discharge.
+    assert not _scan190_dir(tmp_path, _X_PARSE_SAFE)
