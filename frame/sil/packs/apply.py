@@ -1151,5 +1151,28 @@ def finish_program(program: Program, packs: Optional[PackSet] = None,
     _apply_entrypoints(program, active)
     program.packs_applied = [f"{p.language}/{p.name}" for p in active]
     program.library_facts = {f.name: f for p in active for f in p.functions}   # a later pack wins
+    # The SL memory analyzers read `library_facts` (via c_facts); the translator reads
+    # `library_specs`. Mirror a function's memory/control facts into a spec so the
+    # translator recognises a project's own allocator / deallocator / may-longjmp
+    # wrapper (png_malloc, png_free) as it does the libc ones.
+    for name, f in program.library_facts.items():
+        if not (f.allocates or f.frees or f.noreturn or f.may_longjmp or f.dereferences):
+            continue
+        base = program.library_specs.get(name)
+        spec = copy.copy(base) if base is not None else ProcSpec()
+        if f.allocates:
+            spec.allocates = f.allocates
+        if f.frees:
+            spec.frees = f.frees
+            spec.frees_arg = f.frees_arg
+        if f.allocates_via is not None:
+            spec.allocates_via = f.allocates_via
+        if f.noreturn:
+            spec.noreturn = True
+        if f.may_longjmp:
+            spec.may_longjmp = True
+        if f.dereferences:
+            spec.dereferences = list(f.dereferences)
+        program.library_specs[name] = spec
     program.active_packs = list(active)
     return program

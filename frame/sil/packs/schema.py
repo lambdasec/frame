@@ -60,8 +60,8 @@ _SINK_KEYS = {"call", "name", "args", "arg_names", "kind", "when_kwarg", "json_f
 _SANITIZER_KEYS = {"call", "name", "kinds", "description"}
 _PROPAGATOR_KEYS = {"call", "name", "from", "to", "receiver", "description"}
 _SETTING_KEYS = {"id", "kind", "keys", "value", "values", "at", "call", "receiver", "description"}
-_FUNCTION_KEYS = {"name", "allocates", "frees", "allocates_via", "noreturn", "dereferences", "writes_headers",
-                  "description"}
+_FUNCTION_KEYS = {"name", "allocates", "frees", "frees_arg", "allocates_via", "noreturn", "may_longjmp",
+                  "dereferences", "writes_headers", "description"}
 _LAMBDA_KEYS = {"id", "methods", "qualified", "imports", "param_types", "description"}
 _POLICY_KEYS = {"id", "title", "severity", "cwe", "when", "resources", "overrides", "tags", "references",
                 "description"}
@@ -195,8 +195,10 @@ class FunctionFact:
     name: str
     allocates: str = ""                  # specs.tables.ALLOCATION_KINDS
     frees: str = ""                      # specs.tables.RELEASE_KINDS
+    frees_arg: int = 0                   # the argument a deallocator releases (png_free(ctx, p): 1)
     allocates_via: Optional[int] = None
     noreturn: bool = False
+    may_longjmp: bool = False            # may leave without returning (longjmp on failure)
     dereferences: List[int] = field(default_factory=list)   # -1: every argument
     writes_headers: bool = False         # writes an HTTP header from its literal argument (C)
     description: str = ""
@@ -1048,20 +1050,27 @@ def parse_pack(data: Dict[str, Any], origin: str = "builtin") -> Pack:
         via = t.get("allocates_via")
         if via is not None and (not isinstance(via, int) or isinstance(via, bool) or via < 0):
             raise _fail(origin, f"{where}.allocates_via", "must be an argument position")
+        frees_arg = t.get("frees_arg", 0)
+        if not isinstance(frees_arg, int) or isinstance(frees_arg, bool) or frees_arg < 0:
+            raise _fail(origin, f"{where}.frees_arg", "must be an argument position")
+        if "frees_arg" in t and not t.get("frees"):
+            raise _fail(origin, f"{where}.frees_arg", "only meaningful with frees")
         derefs = t.get("dereferences", [])
         if not isinstance(derefs, list) or not all(isinstance(d, int) and not isinstance(d, bool) and d >= -1
                                                     for d in derefs):
             raise _fail(origin, f"{where}.dereferences", "must be argument positions (-1: every one)")
-        if not isinstance(t.get("noreturn", False), bool):
-            raise _fail(origin, f"{where}.noreturn", "must be true or false")
-        if not isinstance(t.get("writes_headers", False), bool):
-            raise _fail(origin, f"{where}.writes_headers", "must be true or false")
+        for flag in ("noreturn", "may_longjmp", "writes_headers"):
+            if not isinstance(t.get(flag, False), bool):
+                raise _fail(origin, f"{where}.{flag}", "must be true or false")
         fact = FunctionFact(name=t["name"], allocates=t.get("allocates", ""), frees=t.get("frees", ""),
-                            allocates_via=via, noreturn=t.get("noreturn", False), dereferences=list(derefs),
+                            frees_arg=frees_arg, allocates_via=via, noreturn=t.get("noreturn", False),
+                            may_longjmp=t.get("may_longjmp", False), dereferences=list(derefs),
                             writes_headers=t.get("writes_headers", False),
                             description=str(t.get("description", "")))
-        if not (fact.allocates or fact.frees or fact.noreturn or fact.dereferences or fact.writes_headers):
-            raise _fail(origin, where, "states nothing: set allocates, frees, noreturn, dereferences or writes_headers")
+        if not (fact.allocates or fact.frees or fact.noreturn or fact.may_longjmp
+                or fact.dereferences or fact.writes_headers):
+            raise _fail(origin, where,
+                        "states nothing: set allocates, frees, noreturn, may_longjmp, dereferences or writes_headers")
         pack.functions.append(fact)
 
     for i, t in enumerate(data.get("lambda_handler", [])):

@@ -145,6 +145,19 @@ class ProcSpec:
     # "mapped": munmap, "new": delete, "new_array": delete[]); "" when none.
     frees: str = ""
 
+    # The argument position a deallocator releases. 0 for libc `free(p)` / `delete p`;
+    # a wrapper that takes a context first releases a later one (`png_free(png_ptr, p)`
+    # frees argument 1). Ignored unless `frees` is set.
+    frees_arg: int = 0
+
+    # Control may leave this function WITHOUT returning, on some path, and resume
+    # elsewhere: an allocation wrapper that calls a longjmp-based error handler on
+    # failure (libpng's `png_malloc` -> `png_error`). A struct field freed and not yet
+    # reassigned when such a call is made dangles on that non-local exit, and the
+    # object's later teardown frees it again (CWE-415). Distinct from `noreturn`,
+    # which never returns at all.
+    may_longjmp: bool = False
+
     # The argument an allocator stores the new memory through, when it does not return it
     # (posix_memalign(&p, ...) returns an error code); None when it returns the memory.
     allocates_via: Optional[int] = None

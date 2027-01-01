@@ -1,0 +1,41 @@
+[pack]
+name = "libpng"
+language = "c"
+description = "libpng memory wrappers: png_malloc allocates and longjmps on failure, png_free releases its second argument"
+references = [
+    "http://www.libpng.org/pub/png/libpng-manual.txt",
+    "https://github.com/pnggroup/libpng/blob/libpng16/png.h",
+]
+detect = { imports = ["png.h", "pngpriv.h"] }
+
+# png_malloc(png_structp, size) returns the allocation, or calls png_error on
+# failure -- png_error does a longjmp, so control may leave the caller without
+# returning. A struct field freed and not reassigned across such a call dangles
+# on that error path, and the read/write side frees it again (CWE-415). This is
+# the class the NULL-the-field hardening commits fix.
+[[function]]
+name = "png_malloc"
+allocates = "heap"
+may_longjmp = true
+
+[[function]]
+name = "png_malloc_warn"
+allocates = "heap"
+may_longjmp = true
+
+[[function]]
+name = "png_calloc"
+allocates = "heap"
+may_longjmp = true
+
+# png_free(png_structp, ptr) releases its SECOND argument (the first is the
+# context object), unlike libc free(ptr).
+[[function]]
+name = "png_free"
+frees = "heap"
+frees_arg = 1
+
+# png_error(png_structp, message) never returns (longjmp to the setjmp buffer).
+[[function]]
+name = "png_error"
+noreturn = true

@@ -23,11 +23,17 @@ and solver-checked (`_double_free_on_feasible_path`): two frees on mutually
 exclusive branches are not reported.
 """
 
+import os
+
 import pytest
 
 from frame.sil import FrameScanner
 
 CTX = "struct ctx { char *buf; };\n"
+
+_LIBPNG_PACK = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "benchmarks", "packs", "libpng.toml")
 
 
 def _cwes(src, language="c"):
@@ -121,3 +127,57 @@ def test_single_release_is_not_a_double_free():
            + "void release(struct ctx *c) { free(c->buf); }\n"
            + "void teardown(struct ctx *c) { release(c); }\n")
     assert "CWE-415" not in _cwes(src)
+
+
+# =============================================================================
+# The libpng struct-member double-free: a field freed, then a may-longjmp
+# allocation wrapper called before the field is reset. Modelled by the libpng
+# project pack ([[function]] png_free frees arg 1, png_malloc may_longjmp).
+# =============================================================================
+
+_PNG_SET = (
+    '#include "png.h"\n'
+    "struct png_struct {{ char *palette; }};\n"
+    "void png_set_PLTE(struct png_struct *png_ptr, int n) {{\n"
+    "    png_free(png_ptr, png_ptr->palette);\n"
+    "{middle}"
+    "    png_ptr->palette = png_malloc(png_ptr, n);\n"
+    "}}\n")
+
+
+def _png_cwes(src):
+    r = FrameScanner(language="c", verify=False, packs=[_LIBPNG_PACK]).scan(src, "pngset.c")
+    return {v.cwe_id for v in r.vulnerabilities}
+
+
+def test_libpng_freed_member_dangling_across_may_longjmp_alloc():
+    # png_free releases png_ptr->palette (arg 1), then png_malloc may longjmp on
+    # failure before the field is reassigned: the field dangles on that error path
+    # and the cleanup double-frees it.
+    assert "CWE-415" in _png_cwes(_PNG_SET.format(middle=""))
+
+
+def test_libpng_nulling_the_member_removes_the_finding():
+    # The hardening fix: png_ptr->palette = NULL between the free and the realloc.
+    fixed = _PNG_SET.format(middle="    png_ptr->palette = 0;\n")
+    assert "CWE-415" not in _png_cwes(fixed)
+
+
+def test_libpng_pack_detect_gates_the_facts():
+    # Without the png.h include the pack does not apply, so png_free / png_malloc
+    # are unknown and nothing is reported.
+    no_include = _PNG_SET.format(middle="").replace('#include "png.h"\n', "")
+    assert "CWE-415" not in _png_cwes(no_include)
+
+
+def test_libpng_alloc_without_a_prior_free_is_not_a_finding():
+    src = ('#include "png.h"\n'
+           "struct png_struct { char *palette; };\n"
+           "void g(struct png_struct *png_ptr, int n) { png_ptr->palette = png_malloc(png_ptr, n); }\n")
+    assert "CWE-415" not in _png_cwes(src)
+
+
+def test_libpng_pack_is_valid():
+    from frame.sil.packs.loader import PackSet
+    packs = PackSet.build(extra=[_LIBPNG_PACK]).for_language("c")
+    assert any(p.name == "libpng" for p in packs)

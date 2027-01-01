@@ -4022,6 +4022,29 @@ class SILTranslator:
                 state.freed_pc[key] = list(state.feasibility_constraints)
         return checks
 
+    def _may_longjmp_dangling_checks(self, instr: Call, state: SymbolicState,
+                                     proc_name: str) -> List["VulnerabilityCheck"]:
+        """C/C++: control may leave here without returning -- a may-longjmp call such as
+        libpng's `png_malloc`, which calls `png_error` (a longjmp) on allocation failure.
+        A struct field freed and not yet reassigned when this call is made dangles on that
+        non-local exit, and the object's later teardown frees it again (CWE-415). This is
+        exactly the defect the libpng NULL-the-field fix removes. While summarising, the
+        same dangling fields become the procedure's exit summary (an exceptional exit), so
+        the flow also composes into a caller that frees the field."""
+        checks: List[VulnerabilityCheck] = []
+        if self._cur_proc is None:
+            return checks
+        params = {p.name for p, _ in self._cur_proc.params} - {"self", "this", "cls"}
+        for key in sorted(state.freed):
+            head, _, fld = key.partition(".")
+            if head not in params or not fld or not _PLAIN_LOCAL.match(fld):
+                continue
+            if self._ipa_summarising and self._return_acc is not None:
+                self._return_acc.param_freed_fields.setdefault(head, set()).add(fld)
+            else:
+                checks.append(self._create_double_free_check(instr, state, proc_name, key))
+        return checks
+
     def _record_field_entry_taints(self, callee: Callee, instr: Call, func_name: str,
                                    state: SymbolicState) -> None:
         """A method called on an object whose fields carry attacker data starts with
@@ -5394,6 +5417,8 @@ class SILTranslator:
         if self._is_c_lang and spec is not None and spec.algorithm_arg is not None \
                 and spec.algorithm_arg < len(instr.args):
             checks.extend(self._weak_algorithm_id_checks(instr, spec, state, proc_name))
+        if self._is_c_lang and spec is not None and getattr(spec, "may_longjmp", False):
+            checks.extend(self._may_longjmp_dangling_checks(instr, state, proc_name))
 
         # Whose identity the result is: a verified token decoded from the caller's credential
         # (`identity_arg`), or the record a resource selection scoped by the caller returns
@@ -6187,8 +6212,8 @@ class SILTranslator:
                     print(f"[Translator] Allocation: {ret_var} = {func_name}()")
 
             # Handle memory deallocation (free, delete, etc.)
-            if spec.is_deallocator() and len(instr.args) > 0:
-                arg_exp, _ = instr.args[0]
+            if spec.is_deallocator() and len(instr.args) > getattr(spec, "frees_arg", 0):
+                arg_exp, _ = instr.args[getattr(spec, "frees_arg", 0)]
                 freed_var = self._sole_var(arg_exp) or self._exp_to_str(arg_exp)
 
                 # Check for free of non-heap memory (CWE-590): the pointer's
