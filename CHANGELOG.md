@@ -4,6 +4,20 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.6.2] - 2027-01-02
+
+### Added
+
+- **Interprocedural, cross-file C/C++ memory-safety.** Heap-lifetime summaries for a struct field freed in one function now compose across functions and files, so a double-free or use-after-free that spans a free in one place and a reallocation or teardown in another -- linked through a field on a long-lived context object -- is caught. It catches the libpng defect class where a field is freed and a may-longjmp allocation wrapper runs before the field is reset (the field dangles on the error exit and teardown double-frees it, CWE-415), and the matching field use-after-free on the error path (CWE-416). Exported-symbol and struct-field-type resolution across files back it.
+
+### Changed
+
+- **Generated build output is skipped by default.** A directory scan now skips `build`, `dist` and `out` when they hold generated output (a source map, `tsconfig.tsbuildinfo`, or `CMakeCache.txt`), mirroring the conditional virtualenv rule: a hand-written directory of that name is still scanned, and `--no-default-excludes` scans everything. Dependency (SCA) and infrastructure-as-code scans are unaffected.
+
+### Fixed
+
+- Seven false positives from real TypeScript and C/C++ runs, each with a regression test and a true-positive twin: a regex literal bound to a credential-named constant read as a hardcoded secret; `map.get(key)` tainting its result from the key rather than the stored value; a floating-point literal (`kPi * 0.5`) truncated to integer 0 and folded into a spurious divide-by-zero; a C++ declaration in a condition (`if (T* x = ...)`) reported as CWE-480; a `||` short-circuit guard not credited on a null-dereference fall-through; a loop-bound overrun detector applying a later loop's bound to an earlier loop that reuses the counter; and an out-parameter write and read in one statement (`f(&fd) && use(fd)`) reported as an uninitialized read.
+
 ## [1.6.1] - 2026-12-30
 
 ### Added
