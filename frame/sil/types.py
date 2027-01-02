@@ -146,6 +146,14 @@ class Typ:
         return cls(TypeKind.STRING)
 
     @classmethod
+    def regex_type(cls) -> 'Typ':
+        # A regex literal (JS/TS `/pat/flags`). Its value is carried as the
+        # literal text so string consumers (ReDoS, concat) are unchanged, but
+        # the `regex` name marks it as a regex rather than a plain string, so a
+        # credential-named binding to a regex literal is not a hardcoded secret.
+        return cls(TypeKind.STRING, name="regex")
+
+    @classmethod
     def bool_type(cls) -> 'Typ':
         return cls(TypeKind.BOOL)
 
@@ -254,6 +262,14 @@ class ExpConst(Exp):
     @classmethod
     def integer(cls, n: int) -> 'ExpConst':
         return cls(n, Typ.int_type())
+
+    @classmethod
+    def floating(cls, x: float) -> 'ExpConst':
+        # A floating-point literal keeps its real value: the integer model
+        # (`_fact_term`, `_exp_to_arith`) returns None for a non-int constant, so
+        # a float is left unmodelled rather than truncated to an integer -- never
+        # folded to 0, which used to pin `kPi * 0.5` to zero and invent findings.
+        return cls(x, Typ(TypeKind.FLOAT))
 
     @classmethod
     def string(cls, s: str) -> 'ExpConst':

@@ -6670,31 +6670,70 @@ class SILTranslator:
         cache[key] = out
         return out
 
-    def _short_circuit_reads(self, exp, acc=()):
-        """Yield every `ExpIndex` under `exp` with the short-circuit guards that must
-        hold for it to be evaluated: a read in the RHS of `a && b` is guarded by `a`
-        (assume true), one in the RHS of `a || b` by `a` (assume false). Each guard is
-        `(guard_exp, assume_true)`, ready for `_feasibility_guard`."""
+    def _short_circuit_reads(self, exp, acc=(), is_read=None):
+        """Yield every dereferencing node under `exp` (by default an `ExpIndex`) with
+        the short-circuit guards that must hold for it to be evaluated: a read in the
+        RHS of `a && b` is guarded by `a` (assume true), one in the RHS of `a || b` by
+        `a` (assume false). Each guard is `(guard_exp, assume_true)`, ready for
+        `_feasibility_guard`. Pass `is_read` to recognise other dereference forms
+        (`*p`, `p->f`) as well as array indexing."""
+        if is_read is None:
+            is_read = lambda e: isinstance(e, ExpIndex)  # noqa: E731
         if isinstance(exp, ExpBinOp) and exp.op in ("&&", "||", "and", "or"):
-            yield from self._short_circuit_reads(exp.left, acc)
+            yield from self._short_circuit_reads(exp.left, acc, is_read)
             extra = acc + ((exp.left, exp.op in ("&&", "and")),)
-            yield from self._short_circuit_reads(exp.right, extra)
+            yield from self._short_circuit_reads(exp.right, extra, is_read)
             return
-        if isinstance(exp, ExpIndex):
+        if is_read(exp):
             yield exp, acc
         if not isinstance(exp, Exp):
             return
         for child in vars(exp).values():
             if isinstance(child, Exp):
-                yield from self._short_circuit_reads(child, acc)
+                yield from self._short_circuit_reads(child, acc, is_read)
             elif isinstance(child, (list, tuple)):
                 for item in child:
                     if isinstance(item, Exp):
-                        yield from self._short_circuit_reads(item, acc)
+                        yield from self._short_circuit_reads(item, acc, is_read)
                     elif isinstance(item, tuple):
                         for sub in item:
                             if isinstance(sub, Exp):
-                                yield from self._short_circuit_reads(sub, acc)
+                                yield from self._short_circuit_reads(sub, acc, is_read)
+
+    def _deref_sc_guard_sets(self, instr, base: str) -> List[List[Formula]]:
+        """Short-circuit guard facts guarding each dereference of `base` in this
+        C/C++ instruction's expressions. A dereference on the RHS of `a && b` /
+        `a || b` is only evaluated when the left operand holds (true for `&&`, false
+        for `||`), so that operand guards the read even though it is not yet on the
+        branch's path condition -- after `p == NULL || p->len`, `p` is non-null
+        wherever `p->len` is read. Returns one guard-formula list per dereferencing
+        occurrence of `base`; an unconditionally reached occurrence yields an empty
+        list. An empty result means no occurrence was found, and the caller keeps its
+        default (unguarded) confirmation."""
+
+        def is_deref(e) -> bool:
+            if isinstance(e, ExpIndex):
+                return True
+            if isinstance(e, ExpUnOp) and e.op == "*":
+                return True
+            return isinstance(e, ExpFieldAccess) and bool(getattr(e, "is_arrow", False))
+
+        sets: List[List[Formula]] = []
+        seen: set = set()
+        for exp in self._iter_instr_exps(instr):
+            for sub, sc_guards in self._short_circuit_reads(exp, is_read=is_deref):
+                if id(sub) in seen:
+                    continue
+                seen.add(id(sub))
+                if (self._deref_field_pointer(sub) or self._deref_base(sub)) != base:
+                    continue
+                facts: List[Formula] = []
+                for g_exp, assume_true in sc_guards:
+                    f = self._feasibility_guard(g_exp, assume_true)
+                    if f is not None:
+                        facts.append(f)
+                sets.append(facts)
+        return sets
 
     def _lvalue_field_path(self, exp) -> str:
         """The trailing dotted field path of an lvalue: `pdata` for `s->pdata`,
@@ -9891,12 +9930,17 @@ class SILTranslator:
             return pc
 
         seen = set()
-        for pos, instr, base, proc_name in self._null_candidates:
+        for pos, instr, base, proc_name, sc_sets in self._null_candidates:
             if pos is None or ("null", pos, base) in seen:
                 continue
             seen.add(("null", pos, base))
             pc = facts_at(pos)
-            if pc is None or not self._provably_null(base, pc):
+            if pc is None:
+                continue
+            # `base` is a defect only if it is provably null on SOME reachable
+            # dereference of it: a deref behind `p == NULL || ...` carries that
+            # short-circuit guard, which makes `p` non-null there.
+            if not any(self._provably_null(base, pc + list(g)) for g in (sc_sets or [[]])):
                 continue
             check = self._create_null_deref_check(instr, None, proc_name, base)
             check.path_condition = self._relevant_facts(base, pc)
@@ -9940,14 +9984,20 @@ class SILTranslator:
                 continue
             out.append(check)
 
-        for pos, check, var in self._maybe_null_candidates:
+        for pos, check, var, sc_sets in self._maybe_null_candidates:
             key = ("null-result", pos, var)
             if pos is None or key in seen:
                 continue
             seen.add(key)
             pc = facts_at(pos)
-            if pc is None or not self._feasibility_sat(
-                    self._build_conjunction(list(pc) + [Eq(Var(var), Const(None))])):
+            if pc is None:
+                continue
+            # A defect only if `var` can still be null on SOME reachable
+            # dereference: a deref behind `v == NULL || ...` carries that
+            # short-circuit guard, which excludes null there.
+            if not any(self._feasibility_sat(
+                    self._build_conjunction(list(pc) + list(g) + [Eq(Var(var), Const(None))]))
+                    for g in (sc_sets or [[]])):
                 continue
             check.path_condition = self._relevant_facts(var, pc)
             out.append(check)
@@ -10480,9 +10530,11 @@ class SILTranslator:
                 checks.append(self._create_uaf_check(instr, state, proc_name, base))
             elif self._provably_null(base, state.feasibility_constraints):
                 # Candidate only: decided against the path-fact fixpoint in
-                # _confirm_path_candidates.
+                # _confirm_path_candidates. Record any short-circuit guards on the
+                # deref (`p == NULL || p->f`) so confirmation sees `p != NULL`.
                 self._null_candidates.append(
-                    (getattr(self, "_cur_pos", None), instr, base, proc_name))
+                    (getattr(self, "_cur_pos", None), instr, base, proc_name,
+                     self._deref_sc_guard_sets(instr, base)))
         checks.extend(self._null_result_deref_checks(instr, state, proc_name))
         return checks
 
@@ -10523,7 +10575,9 @@ class SILTranslator:
             callee = self._returns_null_normally(self._single_def(base))
             if callee is not None:
                 check = self._null_result_check(instr, proc_name, base, callee)
-                self._maybe_null_candidates.append((getattr(self, "_cur_pos", None), check, base))
+                self._maybe_null_candidates.append(
+                    (getattr(self, "_cur_pos", None), check, base,
+                     self._deref_sc_guard_sets(instr, base)))
         return checks
 
     def _null_result_check(self, instr: Instr, proc_name: str, what: str, callee: str) -> VulnerabilityCheck:
@@ -10862,14 +10916,22 @@ class SILTranslator:
         a bare declaration marks its target uninitialized; any real write, an
         address-of, or a bare/`&` call argument marks the target initialized. The
         read check runs against the pre-instruction state, before the update, so a
-        read on the right of its own reinitialization is still caught."""
+        read on the right of its own reinitialization is still caught.
+
+        Exception: a variable whose address is taken in the SAME instruction
+        (`g(&fd) && use(fd)`, `(g(&fd), use(fd))`) is a possible out-parameter
+        write that may run before the read in that instruction, so the read
+        cannot be proven to hit an uninitialized value -- it is not nominated.
+        `&fd` in a separate earlier instruction has already cleared the set, and
+        a bare read with no address-of in the instruction is still caught."""
         checks: List[VulnerabilityCheck] = []
         if not self._is_c_lang:
             return checks
 
         if state.uninitialized and not self._cur_proc_unreliable():
+            addr_taken = self._addr_taken_vars(instr)
             for v in self._uninit_value_reads(instr):
-                if v in state.uninitialized:
+                if v in state.uninitialized and v not in addr_taken:
                     # Candidate only: the walk merges "maybe uninitialized" as a
                     # set, which cannot see branch correlation. The read is
                     # reported only if the solver finds a feasible path to it on
@@ -11580,6 +11642,44 @@ class SILTranslator:
                         inits.setdefault(self._get_var_name(ins.id), set()).add(exp.value)
         return inits
 
+    def _loop_body_nodes(self, proc: Procedure, head_id: int) -> Set[int]:
+        """The nodes of the natural loop headed by `head_id`: every node that can
+        reach a latch (a node with a back edge to the head) without passing back
+        through the head, plus the head itself.
+
+        A loop's guard bounds its counter only inside its own body. When a later,
+        separate loop reuses the same counter name with a looser guard, scanning
+        every node in the procedure would pair that looser guard with the earlier
+        loop's in-bounds access -- a false overrun. Restricting the scan to this
+        loop's body keeps each access under the guard that actually governs it.
+        """
+        preds: Dict[int, List[int]] = {}
+        for nid, node in proc.nodes.items():
+            for s in node.succs:
+                preds.setdefault(s, []).append(nid)
+        # Forward-reachable from the head: the loop's body lives inside this set,
+        # which is what tells a latch (a back edge from inside) apart from the
+        # pre-header edge that enters the head from before the loop.
+        forward: Set[int] = set()
+        stack = [head_id]
+        while stack:
+            n = stack.pop()
+            for s in proc.nodes[n].succs if n in proc.nodes else ():
+                if s not in forward and s != head_id:
+                    forward.add(s)
+                    stack.append(s)
+        latches = [p for p in preds.get(head_id, []) if p in forward]
+        body: Set[int] = set(latches)
+        stack = list(latches)
+        while stack:
+            n = stack.pop()
+            for p in preds.get(n, []):
+                if p != head_id and p in forward and p not in body:
+                    body.add(p)
+                    stack.append(p)
+        body.add(head_id)
+        return body
+
     def _loop_bound_checks(self, proc: Procedure) -> List[VulnerabilityCheck]:
         """CWE-787 / CWE-125: a fixed-array access inside a counting loop whose
         guard lets the counter reach or pass the array bound. C/C++ only.
@@ -11620,7 +11720,11 @@ class SILTranslator:
                 continue
             start = min(starts)
 
-            for node in proc.nodes.values():
+            body = self._loop_body_nodes(proc, head_id)
+            for node_id in body:
+                node = proc.nodes.get(node_id)
+                if node is None:
+                    continue
                 for ins in node.instrs:
                     for base, index, is_write in self._subscript_accesses(ins):
                         idx = self._cast_strip(index)

@@ -40,9 +40,26 @@ def test_an_unchecked_null_result_read_through(body, params, line, language):
     (["char *eq = strchr(s, '=');", "if (eq != NULL)", "{", "*eq = '\\0';", "}"], "char *s"),
     (['char *home = getenv("HOME");', 'printf("%s", home ? home : "/");'], "void"),
     (["char *p = malloc(10);", "p[0] = 'a';", "free(p);"], "void"),          # an allocator: not reported
+    # A `|| short-circuit` guard: the read on the RHS is only evaluated when the
+    # left operand is false, so `v == NULL || v[0] == 0` makes `v` non-null where
+    # `v[0]` is read (the continuation after the early return is safe too).
+    (['char *v = getenv("X");', "if (v == NULL || v[0] == 0)", "{", "return;", "}",
+      'printf("%s", v);'], "void"),
+    (['char *v = getenv("X");', "if (!v || v[0] == 0)", "{", "return;", "}",
+      'printf("%s", v);'], "void"),
 ])
 def test_a_checked_result_or_an_allocation_is_not(body, params):
     assert cwe690(body, params) == []
+
+
+def test_or_short_circuit_guard_credits_the_rhs_read_but_a_twin_is_not():
+    """Regression: a read on the RHS of `v == NULL || v[0] == 0` is reached only
+    when `v != NULL` (short-circuit), so it is not a null-result deref; the same
+    read with no such guard still is."""
+    guarded = ['char *v = getenv("X");', "if (v == NULL || v[0] == 0)", "{", "return;", "}"]
+    unguarded = ['char *v = getenv("X");', "if (v[0] == 0)", "{", "return;", "}"]
+    assert cwe690(guarded) == []
+    assert "if (v[0] == 0)" in cwe690(unguarded)
 
 
 def test_returns_null_is_validated(tmp_path):

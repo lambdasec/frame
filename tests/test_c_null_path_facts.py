@@ -60,9 +60,24 @@ def test_provably_null_dereference_is_reported(name, body):
     ("address passed to a callee", ["void init(int**);", "void f(){", "int *p = NULL;",
                                     "init(&p);", "*p = 5;", "}"]),
     ("global reset by a callee", ["int *g;", "void h();", "void f(){", "g = NULL;", "h();", "*g = 5;", "}"]),
+    # `|| short-circuit`: `p[0]` on the RHS is reached only when `p == NULL` is
+    # false, so `p` is non-null where it is dereferenced even though `p` was just
+    # assigned NULL. The false edge of `a || b` must add BOTH (not a) and (not b).
+    ("or short-circuit guards the rhs deref",
+     ["void f(char *p){", "p = 0;", "if (p == 0 || p[0] == 0) return;", "}"]),
+    ("negated or short-circuit guards the rhs deref",
+     ["void f(char *p){", "p = 0;", "if (!p || p[0] == 0) return;", "}"]),
 ])
 def test_correct_idioms_stay_clean(name, body):
     assert not scan(*body), name
+
+
+def test_or_short_circuit_rhs_deref_is_not_null_but_an_unguarded_twin_is():
+    """Regression: `p[0]` on the RHS of `p == NULL || p[0]` is reached only when
+    `p != NULL`, so it is not a null dereference; the same read with no guarding
+    left operand still is."""
+    assert not scan("void f(char *p){", "p = 0;", "if (p == 0 || p[0] == 0) return;", "}")
+    assert scan("void f(char *p){", "p = 0;", "if (p[0] == 0) return;", "}")
 
 
 def test_finding_is_verified_with_a_concrete_witness():

@@ -22,7 +22,7 @@ exclusion) and are GREEN against the current default-exclude behavior.
 
 import pathlib
 
-from frame.sil.scanner import FrameScanner, DEFAULT_EXCLUDED_SCAN_DIRS
+from frame.sil.scanner import FrameScanner, DEFAULT_EXCLUDED_SCAN_DIRS, GENERATED_OUTPUT_DIRS
 
 
 def _scanned_filenames(results):
@@ -212,6 +212,88 @@ def test_exclude_dirs_empty_list_disables_filtering(tmp_path):
     assert str(tmp_path / "app.py") in filenames
     assert str(git_dir / "hook.py") in filenames
     assert len(results) == 2
+
+
+# --- Generated/compiled output dirs (issue #12): conditional on a marker -----
+
+def test_generated_output_dirs_are_not_in_the_shared_default_set():
+    # build/dist/out are gated only in the source-scan walk, never added to the
+    # shared default set -- so SCA and IaC scans (which build their exclude sets
+    # from DEFAULT_EXCLUDED_SCAN_DIRS) still read manifests/config in them.
+    for name in GENERATED_OUTPUT_DIRS:
+        assert name not in DEFAULT_EXCLUDED_SCAN_DIRS
+
+
+def test_build_dir_with_sourcemap_marker_is_skipped(tmp_path):
+    # A build/ that holds a source map is compiled output (issue #12: 25 of 38
+    # findings were under build/). Skipped by default.
+    (tmp_path / "app.js").write_text("var x = 1;\n")
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "app.js").write_text("var x = 1;\n")
+    (build / "app.js.map").write_text("{}\n")
+
+    scanner = FrameScanner(language="javascript", verify=False)
+    results = scanner.scan_directory(str(tmp_path), "**/*.js")
+
+    filenames = _scanned_filenames(results)
+    assert str(tmp_path / "app.js") in filenames
+    assert str(build / "app.js") not in filenames
+
+
+def test_build_dir_with_nested_sourcemap_is_skipped(tmp_path):
+    # Compiled output usually mirrors the source tree: build/<pkg>/x.js.map.
+    (tmp_path / "app.js").write_text("var x = 1;\n")
+    pkg = tmp_path / "build" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "x.js").write_text("var x = 1;\n")
+    (pkg / "x.js.map").write_text("{}\n")
+
+    scanner = FrameScanner(language="javascript", verify=False)
+    results = scanner.scan_directory(str(tmp_path), "**/*.js")
+
+    assert str(pkg / "x.js") not in _scanned_filenames(results)
+
+
+def test_dist_dir_with_tsbuildinfo_marker_is_skipped(tmp_path):
+    (tmp_path / "app.js").write_text("var x = 1;\n")
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "app.js").write_text("var x = 1;\n")
+    (dist / "tsconfig.tsbuildinfo").write_text("{}\n")
+
+    scanner = FrameScanner(language="javascript", verify=False)
+    results = scanner.scan_directory(str(tmp_path), "**/*.js")
+
+    assert str(dist / "app.js") not in _scanned_filenames(results)
+
+
+def test_hand_written_build_dir_without_a_marker_is_scanned(tmp_path):
+    # A `build/` of real source (no source map, no build-tool marker) is a
+    # plausible project directory -- like the bare `venv` case, it is NOT
+    # excluded. This is why the rule is marker-based, not a name ban.
+    (tmp_path / "app.js").write_text("var x = 1;\n")
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "builder.js").write_text("var y = 2;\n")
+
+    scanner = FrameScanner(language="javascript", verify=False)
+    results = scanner.scan_directory(str(tmp_path), "**/*.js")
+
+    assert str(build / "builder.js") in _scanned_filenames(results)
+
+
+def test_no_default_excludes_scans_generated_output_too(tmp_path):
+    (tmp_path / "app.js").write_text("var x = 1;\n")
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "app.js").write_text("var x = 1;\n")
+    (build / "app.js.map").write_text("{}\n")
+
+    scanner = FrameScanner(language="javascript", verify=False)
+    results = scanner.scan_directory(str(tmp_path), "**/*.js", exclude_dirs=[])
+
+    assert str(build / "app.js") in _scanned_filenames(results)
 
 
 def test_exclude_dirs_custom_set_overrides_default(tmp_path):

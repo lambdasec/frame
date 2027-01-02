@@ -10,6 +10,10 @@ false positive on real code, and each is paired with the nearest true positive.
 - Java `documentBuilder.parse(x)` is XXE only when the parser can resolve
   external entities (Tomcat WebdavServlet builds it in a same-class helper that
   installs an EntityResolver).
+- JS `map.get(k)` returns the stored value, not the key, so a tainted key does
+  not taint the result; likewise `map.has(k)` / `set.has(k)`. Only on a receiver
+  the type model proves is a Map/Set -- an unproven `.get` keeps default
+  argument->result propagation.
 """
 
 import pytest
@@ -73,6 +77,49 @@ def test_js_suffix_matching_still_reaches_member_specs():
             "  res.send('ok');\n"
             "});\n")
     assert "CWE-89" in cwes(code, "javascript", "t.js")
+
+
+# ---- JS: Map/Set lookups carry the stored value, not the key -------------
+
+def _lookup_app(decl, stmt, language="javascript"):
+    # `cmd` is whatever the lookup returns; a tainted key must not make it attacker data.
+    return ("const { execSync } = require('child_process');\n"
+            + APP + decl + "\n"
+            "app.get('/x', function (req, res) {\n"
+            f"  var cmd = {stmt}\n"
+            "  execSync('git log ' + cmd);\n"
+            "  res.send('ok');\n"
+            "});\n")
+
+
+@pytest.mark.parametrize("decl,stmt,language", [
+    # a receiver the type model proves is a Map/WeakMap/Set: the key does not flow to the result
+    ("const lookup = new Map();", "lookup.get(req.query.id);", "javascript"),
+    ("const lookup = new WeakMap();", "lookup.get(req.query.id);", "javascript"),
+    ("const lookup = new Map();", "lookup.has(req.query.id) ? 'y' : 'n';", "javascript"),
+    ("const lookup = new Set();", "lookup.has(req.query.id) ? 'y' : 'n';", "javascript"),
+    ("const lookup = new Map<string, string>();", "lookup.get(req.query.id);", "typescript"),
+])
+def test_js_keyed_lookup_key_does_not_taint_result(decl, stmt, language):
+    assert "CWE-78" not in cwes(_lookup_app(decl, stmt, language),
+                                language, "t.ts" if language == "typescript" else "t.js")
+
+
+@pytest.mark.parametrize("decl,stmt", [
+    # receiver not proven a Map: default argument->result propagation is kept
+    ("", "unknownThing.get(req.query.id);"),
+    # Set has no get: only the methods the type model lists are receiver-only
+    ("const lookup = new Set();", "lookup.get(req.query.id);"),
+])
+def test_js_unproven_keyed_lookup_still_propagates(decl, stmt):
+    assert "CWE-78" in cwes(_lookup_app(decl, stmt), "javascript", "t.js")
+
+
+def test_js_key_reaching_sink_directly_still_flagged():
+    # the lookup result is clean, but the key itself at the sink is still attacker data
+    code = _lookup_app("const lookup = new Map();",
+                       "lookup.get(req.query.id);\n  execSync('echo ' + req.query.id);")
+    assert "CWE-78" in cwes(code, "javascript", "t.js")
 
 
 # ---- Java: only a permissive hostname verifier is CWE-295 ----------------

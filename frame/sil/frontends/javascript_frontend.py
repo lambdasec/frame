@@ -2873,6 +2873,7 @@ class JavaScriptFrontend:
     _STRING_ONLY_METHODS = _TYPES.string_only_methods
     _GLOBAL_CONSTRUCTOR_KINDS = _TYPES.constructors
     _GLOBAL_FACTORIES = _TYPES.factories
+    _RECEIVER_ONLY_LOOKUP = _TYPES.receiver_only_lookup
 
     def _module_kind(self, module: str) -> Optional[str]:
         """Kind of the values a module hands out, if it is known not to be a
@@ -3221,6 +3222,26 @@ class JavaScriptFrontend:
         if args and args[0].type in ("arrow_function", "function", "function_expression"):
             return "callback-search"
         return self._value_kind(func.child_by_field_name("object")) or RECEIVER_UNKNOWN
+
+    def _receiver_only_lookup_spec(self, call_node: Optional[TSNode]) -> Optional[ProcSpec]:
+        """A propagation spec for a keyed-collection lookup whose result carries the receiver's
+        taint but NOT the key's: `map.get(k)` / `map.has(k)` on a value the type model proves is a
+        Map, `set.has(k)` on a proven Set (`[receiver_only_lookup]` in javascript-types.toml).
+        `Map.get` returns the stored value and `.has` a boolean, so a tainted key does not reach the
+        result. None when the receiver is not a proven Map/Set (default argument->result propagation
+        is kept): we never disable key propagation for an arbitrary `.get`."""
+        if call_node is None:
+            return None
+        func = call_node.child_by_field_name("function")
+        if func is None or func.type != "member_expression":
+            return None
+        prop = func.child_by_field_name("property")
+        if prop is None:
+            return None
+        kind = self._value_kind(func.child_by_field_name("object"))
+        if kind is not None and self._get_text(prop) in self._RECEIVER_ONLY_LOOKUP.get(kind, ()):
+            return ProcSpec(taint_from_receiver=True)
+        return None
 
     _FUNCTION_SCOPES = frozenset({"function_declaration", "function_expression", "function",
                                   "arrow_function", "method_definition",
@@ -3616,6 +3637,7 @@ class JavaScriptFrontend:
             receiver_type=self._receiver_kind(call_node),
             kwarg_names=kwarg_names,
             arg_forms=self._call_arg_forms(func_name, args),
+            pack_spec=self._receiver_only_lookup_spec(call_node),
             **self._literal_fields(args),
         )
         instrs.append(call_instr)
@@ -4961,7 +4983,10 @@ class JavaScriptFrontend:
             pattern = self._get_text(pat_node) if pat_node else ""
             flags_node = node.child_by_field_name("flags")
             flags = self._get_text(flags_node) if flags_node else ""
-            return ExpConst.string(f"/{pattern}/{flags}")      # as written: `g`, `m` change what it means
+            # Tagged as a regex (not a plain string) so a credential-named
+            # binding to a regex literal (`const token = /.../`) is not read as
+            # a hardcoded secret. The value is still the literal text.
+            return ExpConst(f"/{pattern}/{flags}", Typ.regex_type())   # `g`, `m` change what it means
 
         elif node.type == "parenthesized_expression":
             for child in node.children:

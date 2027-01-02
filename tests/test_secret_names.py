@@ -49,3 +49,17 @@ def test_a_host_named_secret_is_metadata(lang, code, reported):
     found = [v for v in FrameScanner(language=lang).scan(code, name).vulnerabilities
              if v.cwe_id in ("CWE-798", "CWE-259", "CWE-321")]
     assert bool(found) == reported
+
+
+@pytest.mark.parametrize("code, reported", [
+    # A regex literal bound to a credential-named const is not a secret (issue #12).
+    ('const token = /^[A-Za-z0-9]{32}$/;\n', False),
+    ('const apiKey = /Bearer\\s+[A-Za-z0-9._-]+/g;\n', False),
+    # A genuine string literal still is.
+    ('const token = "q8Hk2LmZp4Rt7XvNa1Bc3De5";\n', True),
+])
+def test_a_regex_literal_is_not_a_hardcoded_secret(code, reported):
+    from frame.sil.scanner import FrameScanner
+    found = [v for v in FrameScanner(language="javascript").scan(code, "t.js").vulnerabilities
+             if v.cwe_id in ("CWE-798", "CWE-259", "CWE-321")]
+    assert bool(found) == reported

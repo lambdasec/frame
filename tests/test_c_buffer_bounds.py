@@ -102,6 +102,27 @@ def test_loop_over_a_larger_array_is_not_reported():
     assert "CWE-787" not in _cwes(src)
 
 
+def test_reused_counter_does_not_carry_a_later_loops_bound_back():
+    # Two separate, correctly bounded loops that happen to reuse the counter `i`.
+    # `a[i]` is only ever 0..3 under its own guard `i<4`; `b[i]` is only ever
+    # 0..7 under `i<8`. The guard of the SECOND loop must not be paired with the
+    # access of the FIRST -- doing so reported a[i] "reaching 7, past 4".
+    src = ("void f(void){char a[4];char b[8];int i;"
+           "for(i=0;i<4;i++)a[i]=0;"
+           "for(i=0;i<8;i++)b[i]=0;}")
+    assert "CWE-787" not in _cwes(src)
+    assert "CWE-125" not in _cwes(src)
+
+
+def test_reused_counter_still_flags_the_loop_that_overruns():
+    # Same reuse, but now the SECOND loop is the off-by-one (b[8] indexed to 8).
+    # Restricting each guard to its own loop body must still catch it.
+    src = ("void f(void){char a[4];char b[8];int i;"
+           "for(i=0;i<4;i++)a[i]=0;"
+           "for(i=0;i<=8;i++)b[i]=0;}")
+    assert "CWE-787" in _cwes(src)
+
+
 # =============================================================================
 # Tainted index (positives)
 # =============================================================================

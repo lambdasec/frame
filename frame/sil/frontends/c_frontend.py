@@ -2448,8 +2448,12 @@ class CFrontend:
         elif node.type == "number_literal":
             text = self._get_text(node)
             try:
-                if "." in text:
-                    return ExpConst.integer(int(float(text)))
+                if "." in text or any(c in text for c in "eEpP") and not text.lower().startswith("0x"):
+                    # A floating-point literal keeps its real value -- truncating
+                    # it to an integer (`int(float("0.5"))` == 0) folded `kPi * 0.5`
+                    # to 0 and invented divide-by-zero and range findings. The
+                    # integer model leaves a non-int constant unmodelled instead.
+                    return ExpConst.floating(float(text.rstrip("fFlL")))
                 parsed = parse_c_integer(text)
                 return ExpConst.integer(parsed if parsed is not None else 0)
             except ValueError:

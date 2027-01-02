@@ -205,3 +205,18 @@ def test_product_of_two_variables_divisor_is_not_reported():
 def test_python_division_is_not_perturbed():
     src = "def f(a, b):\n    return a / b\n"
     assert "CWE-369" not in _cwes(src, language="python")
+
+
+def test_float_constant_is_not_truncated_to_zero_divisor():
+    # A floating-point literal must keep its real value. When `0.5` was lowered
+    # as `int(float("0.5")) == 0`, `half = kPi * 0.5` folded to 0 and `r / half`
+    # was reported as a divide by zero. The integer model leaves a non-integer
+    # constant unmodelled, so the divisor is not provably zero and nothing fires.
+    src = (
+        "double f(double r) {\n"
+        "    const double kPi = 3.14159;\n"
+        "    double half = kPi * 0.5;\n"
+        "    return r / half;\n"
+        "}\n"
+    )
+    assert "CWE-369" not in _cwes(src, language="cpp")

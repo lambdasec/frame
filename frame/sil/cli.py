@@ -173,7 +173,9 @@ def create_parser() -> argparse.ArgumentParser:
              "directories by default (.git, .claude/worktrees, "
              ".cursor/worktrees, .worktrees, .idea, .vscode, node_modules, "
              ".venv, venv [only if it looks like a virtualenv], .tox, "
-             "__pycache__, .mypy_cache, .pytest_cache). Pass this to scan "
+             "__pycache__, .mypy_cache, .pytest_cache), and build/dist/out "
+             "[only when they hold generated output: a source map, "
+             "tsconfig.tsbuildinfo or CMakeCache.txt]. Pass this to scan "
              "them too."
     )
     scan_parser.add_argument(

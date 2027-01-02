@@ -109,3 +109,14 @@ then = 0
 push = 0
 unshift = 0
 splice = 2
+
+# Keyed-collection lookups whose result is the STORED value / a boolean, never the key:
+# `map.get(k)` returns what was put in, `map.has(k)` / `set.has(k)` a boolean, so a tainted key
+# does not flow to the result -- only the receiver's contents do. Read by the JS frontend
+# (`_receiver_only_lookup_spec`) to give such a call a receiver-only propagation spec, but ONLY on a
+# receiver the type model proves is a Map or Set (`new Map()`, `new WeakMap()`, `new Set()`,
+# `new WeakSet()`); an unproven receiver keeps the default argument->result propagation. Keyed by
+# receiver kind (see [constructors]: WeakMap is "Map", WeakSet is "Set").
+[receiver_only_lookup]
+Map = ["get", "has"]
+Set = ["has"]

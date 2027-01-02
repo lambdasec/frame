@@ -1367,7 +1367,14 @@ class SLSemanticAnalyzer:
         """
         Check for assignment in condition (CWE-480).
 
-        Detects patterns like: if (x = 5) instead of if (x == 5)
+        Detects `if (x = 5)` (an assignment where `==` was meant). Read from the
+        syntax tree, never the text: the condition is CWE-480 only when it
+        contains an `assignment_expression` node. A C++ declaration-in-condition
+        (`if (Foo* x = get())`) is a `declaration` whose `=` belongs to an
+        `init_declarator`, not an assignment, so it is never flagged -- the old
+        text regex matched its `= get()` and false-positived. An assignment buried
+        in a call argument (`if (foo(x = 5))`) is deliberate, so the walk does not
+        descend into an `argument_list`.
         """
         # Get the condition part of the if statement
         condition = self._find_child(node, 'parenthesized_expression') or \
@@ -1375,25 +1382,32 @@ class SLSemanticAnalyzer:
         if not condition:
             return
 
-        cond_text = condition.text.decode('utf8') if condition.text else ''
-        import re
+        if not self._contains_assignment_expression(condition):
+            return
 
-        # Pattern: single = surrounded by non-= characters (not == or !=)
-        # This catches: if (x = 5) but not if (x == 5) or if (x != 5)
-        # Be careful to avoid false positives for compound expressions
-        assignment_match = re.search(r'[^=!<>]\s*=\s*[^=]', cond_text)
-        if assignment_match:
-            # Check it's not in a function call context like malloc(...)
-            # and not a comparison like x == y
-            if not re.search(r'\w+\s*\([^)]*=[^)]*\)', cond_text):
-                self._add_vuln(MemoryVuln(
-                    vuln_type=VulnType.BUFFER_OVERFLOW,  # Reusing type for logic error
-                    cwe_id="CWE-480",
-                    location=loc,
-                    var_name="condition",
-                    description=f"Assignment in condition instead of comparison: '{cond_text.strip()}'",
-                    confidence=0.85
-                ))
+        cond_text = condition.text.decode('utf8') if condition.text else ''
+        self._add_vuln(MemoryVuln(
+            vuln_type=VulnType.BUFFER_OVERFLOW,  # Reusing type for logic error
+            cwe_id="CWE-480",
+            location=loc,
+            var_name="condition",
+            description=f"Assignment in condition instead of comparison: '{cond_text.strip()}'",
+            confidence=0.85
+        ))
+
+    def _contains_assignment_expression(self, node: Any) -> bool:
+        """Does the condition subtree contain an `assignment_expression` that is
+        the condition itself (possibly under parentheses or logical operators),
+        rather than one passed as a call argument? The walk skips `argument_list`
+        so `foo(x = 5)` is not mistaken for an assignment-as-condition."""
+        for child in node.children:
+            if child.type == 'assignment_expression':
+                return True
+            if child.type == 'argument_list':
+                continue
+            if self._contains_assignment_expression(child):
+                return True
+        return False
 
     def _check_unchecked_allocs(self):
         """

@@ -188,3 +188,27 @@ def test_a_c_ternary_is_either_branch(value, reported):
     code = ("#include <stdio.h>\n#include <stdlib.h>\n\nvoid f(void)\n{\n    char *user = getenv(\"USER\");\n"
             f"    char *who = {value};\n    system(who);\n}}\n")
     assert (("CWE-78", 8) in findings(code)) == reported
+
+
+@pytest.mark.parametrize("lang", ["c", "cpp"])
+def test_assignment_in_condition_is_cwe_480(lang):
+    # `if (x = 5)` is an assignment where `==` was meant. Decided from the syntax
+    # tree: the condition holds an `assignment_expression`.
+    code = "void f(void)\n{\n    int x = 0;\n    if (x = 5)\n    {\n        return;\n    }\n}\n"
+    assert ("CWE-480", 4) in findings(code, lang)
+
+
+def test_cpp_declaration_in_condition_is_not_cwe_480():
+    # `if (Foo* x = get())` is a C++ declaration-in-condition: legal, and its `=`
+    # belongs to an `init_declarator`, not an assignment. The old text regex
+    # matched its `= get()` and false-positived; the syntax tree does not.
+    code = ("struct Foo;\nstruct Foo *get(void);\nvoid use(struct Foo *);\n\n"
+            "void f(void)\n{\n    if (struct Foo *x = get())\n    {\n        use(x);\n    }\n}\n")
+    assert not {f for f in findings(code, "cpp") if f[0] == "CWE-480"}
+
+
+def test_assignment_as_call_argument_in_condition_is_not_cwe_480():
+    # A deliberate assignment passed as a call argument (`if (foo(x = 5))`) is not
+    # the assignment-as-condition mistake; the walk does not descend argument lists.
+    code = "int foo(int);\nvoid f(void)\n{\n    int x = 0;\n    if (foo(x = 5))\n    {\n        return;\n    }\n}\n"
+    assert not {f for f in findings(code) if f[0] == "CWE-480"}

@@ -169,7 +169,7 @@ concurrency = 8
 trajectory_dir = ".frame/traces"
 ```
 
-Unknown keys and values of the wrong type are an error naming the file, so a typo never silently disables a setting. Flags win over the file (`--min-severity`, `--fail-on`, `--disable RULE`, `--pack PATH`, `--model`, `--root`). Directory scans skip `.git`, `node_modules`, `.venv`, `__pycache__` and similar; `--no-default-excludes` scans them. [`examples/configs/`](../examples/configs/README.md) has a minimal, an AI, a dependencies and a hunt config to start from.
+Unknown keys and values of the wrong type are an error naming the file, so a typo never silently disables a setting. Flags win over the file (`--min-severity`, `--fail-on`, `--disable RULE`, `--pack PATH`, `--model`, `--root`). Directory scans skip `.git`, `node_modules`, `.venv`, `__pycache__` and similar, and `build`/`dist`/`out` when they hold generated output (a source map, `tsconfig.tsbuildinfo` or `CMakeCache.txt`); `--no-default-excludes` scans them. [`examples/configs/`](../examples/configs/README.md) has a minimal, an AI, a dependencies and a hunt config to start from.
 
 The settings tables:
 

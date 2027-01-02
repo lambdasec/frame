@@ -223,6 +223,20 @@ def test_infeasible_uninitialized_read_is_not_reported(name, body):
     assert "CWE-457" not in cwes(*body), name
 
 
+def test_address_of_out_param_in_the_same_instruction_is_not_uninitialized():
+    # An N-API-style out-parameter: `query(&fd)` MAY write through `&fd`, and the
+    # `&&` sequence point makes it run before `use(fd)`. The address-of and the
+    # read land in one lowered instruction (the nested call in the return), so
+    # the read must not be flagged -- the write may already have initialized fd.
+    fp = ["int query(int *);", "int use(int);", "int f(void){", "int fd;",
+          "return query(&fd) && use(fd);", "}"]
+    assert "CWE-457" not in cwes(*fp)
+    # The true-positive twin: no out-parameter write, so the read of `fd` is a
+    # genuine use of an uninitialized value and is still reported.
+    tp = ["int use(int);", "int f(void){", "int fd;", "return use(fd);", "}"]
+    assert "CWE-457" in cwes(*tp)
+
+
 def test_definedness_is_a_ghost_fact_not_memory():
     prog = translate("void g(void);", "void f(int c){", "int x;", "if (c) x = 1;", "g();", "}")
     proc = prog.procedures["f"]

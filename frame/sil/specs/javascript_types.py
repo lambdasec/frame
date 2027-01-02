@@ -18,7 +18,7 @@ PATH = Path(__file__).parent / "data" / "javascript-types.toml"
 _SHAPE = {"modules": {"node_core", "in_memory"},
           "methods": {"array_to_array", "string_to_string"},
           "string_only_methods": None, "constructors": None, "factories": None, "array_index_params": int,
-          "callback_values": int, "receiver_writes": int}
+          "callback_values": int, "receiver_writes": int, "receiver_only_lookup": {"Map", "Set"}}
 
 
 class JavaScriptTypes(NamedTuple):
@@ -32,6 +32,7 @@ class JavaScriptTypes(NamedTuple):
     array_index_params: Dict[str, int]
     callback_values: Dict[str, int]
     receiver_writes: Dict[str, int]
+    receiver_only_lookup: Dict[str, FrozenSet[str]]
 
 
 @lru_cache(maxsize=None)
@@ -58,7 +59,8 @@ def load(path: Path = PATH) -> JavaScriptTypes:
         frozenset(m["node_core"]), frozenset(m["in_memory"]),
         frozenset(f["array_to_array"]), frozenset(f["string_to_string"]),
         dict(data["string_only_methods"]), dict(data["constructors"]), dict(data["factories"]),
-        dict(data["array_index_params"]), dict(data["callback_values"]), dict(data["receiver_writes"]))
+        dict(data["array_index_params"]), dict(data["callback_values"]), dict(data["receiver_writes"]),
+        {k: frozenset(v) for k, v in data["receiver_only_lookup"].items()})
 
 
 __all__ = ["PATH", "JavaScriptTypes", "load"]

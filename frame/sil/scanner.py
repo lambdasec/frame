@@ -647,6 +647,23 @@ DEFAULT_EXCLUDED_SCAN_DIRS: FrozenSet[Union[str, Tuple[str, ...]]] = frozenset({
 })
 
 
+# Generated/compiled output directories, skipped by the source-code scan ONLY
+# when they actually contain generated output (a marker), mirroring the
+# conditional `venv` rule above: a hand-written `build/` of real source (no
+# marker) is still scanned, and `--no-default-excludes` disables this along
+# with the rest (the check runs only when default-style excludes are in
+# effect). Deliberately NOT in DEFAULT_EXCLUDED_SCAN_DIRS, so dependency (SCA)
+# and IaC scans -- which read manifests/config that can legitimately sit in
+# such a directory -- are unaffected; only the source scan's file walk, via
+# `_is_excluded_dir_member`, consults this set. Compiled front-end output
+# (tsc, webpack, CMake) is a large false-positive source and rarely project
+# source, which is what issue #12 reported (25 of 38 findings were under
+# `build/`).
+GENERATED_OUTPUT_DIRS: FrozenSet[str] = frozenset({"build", "dist", "out"})
+# Cheap, reliable "this directory is generated output" markers.
+_GENERATED_OUTPUT_MARKERS = ("tsconfig.tsbuildinfo", "CMakeCache.txt")
+
+
 # Files a cross-file analysis may span. A directory scan over this many Python
 # and JS/TS files analyses each file alone (with a warning); a `--changed` scan
 # keeps the files nearest the change.
@@ -1773,6 +1790,33 @@ class FrameScanner:
         return self.scan(source_code, str(path))
 
     @staticmethod
+    def _is_generated_output_dir(path: Path) -> bool:
+        """Does `path` look like generated/compiled output rather than
+        hand-written source? True when it holds a build-tool marker
+        (`tsconfig.tsbuildinfo`, `CMakeCache.txt`) or a source map (`*.map`) at
+        its top level or one level down -- compiled JS mirrors the source tree
+        under `build/<pkg>/`. Cheap: a couple of stats and at most a two-level
+        directory listing, paid once per candidate build/dist/out directory."""
+        for marker in _GENERATED_OUTPUT_MARKERS:
+            if (path / marker).is_file():
+                return True
+        try:
+            with os.scandir(path) as entries:
+                for e in entries:
+                    if e.is_file() and e.name.endswith(".map"):
+                        return True
+                    if e.is_dir():
+                        try:
+                            with os.scandir(e.path) as subs:
+                                if any(s.is_file() and s.name.endswith(".map") for s in subs):
+                                    return True
+                        except OSError:
+                            pass
+        except OSError:
+            pass
+        return False
+
+    @staticmethod
     def _is_excluded_dir_member(
             filepath: Path, root: Path,
             excluded_dirs: FrozenSet[Union[str, Tuple[str, ...]]]) -> bool:
@@ -1812,6 +1856,14 @@ class FrameScanner:
         multi = [e for e in excluded_dirs if isinstance(e, tuple) and e]
 
         for i, part in enumerate(dir_parts):
+            if part in GENERATED_OUTPUT_DIRS:
+                # Generated output (build/dist/out) is skipped only when it
+                # actually looks generated -- a hand-written source dir of that
+                # name is still scanned. Disabled with the defaults (the early
+                # `not excluded_dirs` return above covers --no-default-excludes).
+                gen_dir = root.joinpath(*dir_parts[:i + 1])
+                if FrameScanner._is_generated_output_dir(gen_dir):
+                    return True
             if part not in single:
                 continue
             if part == "venv":
@@ -3023,6 +3075,10 @@ class FrameScanner:
                     if isinstance(instr, Assign):
                         if not isinstance(instr.exp, ExpConst) or not isinstance(instr.exp.value, str):
                             continue
+                        # A regex literal (`const token = /.../`) is not a secret,
+                        # even though its value is carried as text.
+                        if getattr(instr.exp.typ, "name", None) == "regex":
+                            continue
                         loc = instr.loc
                         v = self._secret_binding(str(instr.id), instr.exp.value, filename,
                                                  loc.line if loc else 0, loc.column if loc else 0, proc.name,
@@ -3043,6 +3099,8 @@ class FrameScanner:
                                 continue
                             arg = instr.args[i][0] if isinstance(instr.args[i], tuple) else instr.args[i]
                             if not isinstance(arg, ExpConst) or not isinstance(arg.value, str):
+                                continue
+                            if getattr(arg.typ, "name", None) == "regex":
                                 continue
                             v = self._secret_binding(kwname, arg.value, filename,
                                                      loc.line if loc else 0, loc.column if loc else 0,
