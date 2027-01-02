@@ -160,6 +160,58 @@ def test_js_set_add_on_unproven_receiver_does_not_store():
     assert "CWE-94" not in cwes(code, "javascript", "t.js")
 
 
+# ---- JS: the receiver-only key precision holds when the lookup is NESTED ----
+# A `map.get(key)` written directly in an expression (not assigned to a variable) must drop the
+# tainted key just as the assignment form does -- the key reaches neither the result nor the sink.
+
+@pytest.mark.parametrize("sink", [
+    "eval(m.get(req.query.k));",                         # TaintSink argument
+    "execSync(m.get(req.query.k));",                     # spec sink argument
+    "execSync('echo ' + m.get(req.query.k));",           # concatenated into a sink
+    "eval(`x${m.get(req.query.k)}`);",                   # template-literal interpolation
+    "eval(m.has(req.query.k) ? 'y' : 'n');",             # has() -> boolean, key still dropped
+])
+def test_js_nested_keyed_lookup_key_does_not_reach_sink(sink):
+    code = ("const { execSync } = require('child_process');\n" + APP
+            + "app.get('/x', function (req, res) {\n  const m = new Map();\n"
+            f"  {sink}\n  res.send('ok');\n}});\n")
+    assert not (cwes(code, "javascript", "t.js") & {"CWE-94", "CWE-78"})
+
+
+def test_js_nested_keyed_lookup_with_tainted_variable_key_is_clean():
+    # the key is a tainted local rather than a request path read inline: still dropped
+    code = (APP + "app.get('/x', function (req, res) {\n"
+            "  const k = req.query.k;\n  const m = new Map();\n  eval(m.get(k));\n"
+            "  res.send('ok');\n});\n")
+    assert "CWE-94" not in cwes(code, "javascript", "t.js")
+
+
+def test_js_nested_keyed_lookup_of_stored_taint_still_fires():
+    # the precision is about the KEY: a tainted VALUE stored under a constant key must still reach
+    # the sink through a nested lookup (the recall twin of the key-drop)
+    code = (APP + "app.get('/x', function (req, res) {\n"
+            "  const m = new Map();\n  m.set('k', req.query.v);\n  eval(m.get('k'));\n"
+            "  res.send('ok');\n});\n")
+    assert "CWE-94" in cwes(code, "javascript", "t.js")
+
+
+def test_js_nested_lookup_key_at_sink_directly_still_fires():
+    # the key is dropped only as it flows THROUGH the lookup; the same tainted key used directly
+    # at a sink in the same expression is still attacker data
+    code = ("const { execSync } = require('child_process');\n" + APP
+            + "app.get('/x', function (req, res) {\n  const m = new Map();\n"
+            "  execSync(m.get(req.query.k) + ' ' + req.query.k);\n  res.send('ok');\n});\n")
+    assert "CWE-78" in cwes(code, "javascript", "t.js")
+
+
+def test_js_nested_lookup_on_unproven_receiver_still_propagates():
+    # receiver not proven a Map: the nested form keeps default argument->result propagation,
+    # so the key flows (no spurious precision on an arbitrary `.get`)
+    code = (APP + "app.get('/x', function (req, res) {\n"
+            "  const bag = makeBag();\n  eval(bag.get(req.query.k));\n  res.send('ok');\n});\n")
+    assert "CWE-94" in cwes(code, "javascript", "t.js")
+
+
 # ---- Java: only a permissive hostname verifier is CWE-295 ----------------
 
 def _verifier(body, fields=""):

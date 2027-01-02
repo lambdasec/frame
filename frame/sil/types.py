@@ -422,6 +422,11 @@ class ExpCall(Exp):
     literal_keys: Optional[List[str]] = field(default=None, compare=False, repr=False)
     literal_reads: Optional[Dict[str, List[str]]] = field(default=None, compare=False, repr=False)
     literal_values: Optional[Dict[str, str]] = field(default=None, compare=False, repr=False)
+    # A propagation ProcSpec for this call when it is written in an expression rather than assigned
+    # (`eval(m.get(k))`): the same spec the frontend would attach to an assigned Call's `pack_spec`.
+    # Carries the receiver-only-lookup spec so a proven `map.get(k)` drops the key's taint wherever
+    # the call appears, matching the assignment form. `Any` avoids a types <- procedure import cycle.
+    pack_spec: Optional[Any] = field(default=None, compare=False, repr=False)
 
     def __str__(self) -> str:
         args_str = ", ".join(str(a) for a in self.args)

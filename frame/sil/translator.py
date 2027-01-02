@@ -2577,9 +2577,29 @@ class SILTranslator:
         receiver's elements, not the selector), as when the same call is assigned."""
         if spec is self._UNSET:
             spec = self._spec_of_name(self._call_exp_name(exp))
+        if spec is None:
+            # A call written in an expression (not assigned) carries its own spec when the frontend
+            # could only decide it structurally -- a receiver-only lookup (`eval(m.get(k))`) on a
+            # proven Map/Set, which has no named spec row. Honour it so the key does not flow.
+            spec = getattr(exp, "pack_spec", None)
         if spec and not spec.is_taint_sanitizer() and not spec.is_taint_source() \
                 and (spec.taint_propagates or spec.taint_from_receiver):
             return [exp.args[i] for i in spec.propagating_indices(len(exp.args))]
+        return list(exp.args)
+
+    @staticmethod
+    def _pack_spec_flowing_args(exp: ExpCall) -> List[Exp]:
+        """The arguments of a call written in an expression that reach its result's taint,
+        restricted ONLY when the call carries its own structural propagation spec (`exp.pack_spec`,
+        a receiver-only lookup such as a proven `m.get(key)`): the key is dropped. A call with no
+        such spec keeps every argument, so ordinary and named-spec calls are unchanged. Used where a
+        value expression is walked syntactically (`_get_exp_vars`, `_field_chains`), so those paths
+        honour the same key-drop the taint-leaf analysis already gets from the pack_spec."""
+        spec = getattr(exp, "pack_spec", None)
+        if spec is not None and not spec.is_taint_sanitizer() and not spec.is_taint_source() \
+                and (spec.taint_propagates or spec.taint_from_receiver):
+            idxs = set(spec.propagating_indices(len(exp.args)))
+            return [a for i, a in enumerate(exp.args) if i in idxs]
         return list(exp.args)
 
     def _clean_dict_reads(self, exp: Exp, state: SymbolicState) -> Set[str]:
@@ -5115,7 +5135,7 @@ class SILTranslator:
                 walk(e.base)
             elif isinstance(e, ExpCall):
                 walk(e.func)
-                for a in e.args:
+                for a in self._pack_spec_flowing_args(e):   # a receiver-only lookup drops its key
                     walk(a)
             elif isinstance(e, ExpBinOp):
                 walk(e.left)
@@ -12392,7 +12412,11 @@ class SILTranslator:
                 # the value read as an expression
                 if isinstance(exp.func, ExpFieldAccess) and not isinstance(exp.func.base, (ExpVar, ExpFieldAccess)):
                     result.extend(self._get_exp_vars(exp.func.base))
-            for arg in exp.args:
+            # A call written in an expression that carries its own propagation spec (a receiver-only
+            # lookup, `m.get(key)` on a proven Map/Set) contributes only its flowing arguments as
+            # sink data: the key does not reach the result, so it is not the sink's data either.
+            # Like the constant-table index above, this drops the key, not the receiver.
+            for arg in self._pack_spec_flowing_args(exp):
                 result.extend(self._get_exp_vars(arg))
             result.extend(self._summary_request_reads(exp))
             return result

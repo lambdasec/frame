@@ -4980,6 +4980,10 @@ class JavaScriptFrontend:
             literal = self._literal_fields(arg_nodes)
             nested.literal_keys, nested.literal_reads = literal["literal_keys"], literal["literal_reads"]
             nested.literal_values = literal["literal_values"]
+            # A keyed-collection lookup nested in an expression (`eval(m.get(k))`) carries the same
+            # receiver-only spec the assignment form attaches as pack_spec, so the tainted key does
+            # not flow to the result here either -- only the proven Map/Set receiver's contents do.
+            nested.pack_spec = self._receiver_only_lookup_spec(node)
             return nested
 
         elif node.type == "regex":

@@ -4,6 +4,12 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.6.4] - 2027-01-02
+
+### Fixed
+
+- **False positive: a tainted key through a nested Map/Set lookup.** The receiver-only-lookup precision from 1.6.2 (a `map.get(k)` returns the stored value, not the tainted key `k`) applied only when the lookup was assigned to a variable. When it was written directly in an expression -- `eval(m.get(req.query.k))`, a concatenation, or a template literal -- the key still reached the sink. The precision now holds wherever the lookup appears: the key is dropped from the result, the sink's data, and field-path collection alike. Unchanged: a tainted stored value still flows (`m.set('k', v)` then `m.get('k')`), a tainted key used directly at a sink still fires, and a lookup on an unproven receiver keeps default propagation.
+
 ## [1.6.3] - 2027-01-02
 
 ### Fixed
