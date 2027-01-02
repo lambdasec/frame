@@ -4,6 +4,16 @@ All notable changes to Frame are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.6.3] - 2027-01-02
+
+### Fixed
+
+- **False positive: assignment in condition (CWE-480), a 1.6.2 regression.** The check flagged any `assignment_expression` anywhere in an `if` condition, so a deliberate assignment whose result is compared -- `if ((x = f()) == 0)`, and the `if (!p || (*p = 1) == 0)` idiom -- was reported as a likely `==` typo. It now flags only when the condition as a whole is an assignment (`if (x = y)`), which also leaves a parenthesized assignment (`if ((x = 5))`, the `-Wparentheses` intent signal) and an assignment passed as a call argument (`if (foo(x = 5))`) unflagged.
+
+### Added
+
+- **Recall: stored values propagate through Map and Set.** `map.set(k, v)` and `set.add(v)` now carry attacker data into a Map or Set that the type model proves, so a later receiver-only lookup (`map.get(k)`) or iteration reaches a sink. The Map/Set key-taint precision from 1.6.2 is unchanged: a tainted key with a constant value stays clean, and `.set`/`.add` on an unproven receiver is untouched.
+
 ## [1.6.2] - 2027-01-02
 
 ### Added
