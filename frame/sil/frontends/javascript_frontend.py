@@ -3930,11 +3930,18 @@ class JavaScriptFrontend:
             if target is not None:
                 passed = [(ExpConst.null(), Typ.unknown_type())] * position + [(receiver, Typ.unknown_type())]
                 out.append(Call(loc=loc, ret=None, func=ExpConst.string(target), args=passed))
+        writable = plain and obj.type != "this"
         first = self._TYPES.receiver_writes.get(method)
-        if first is not None and len(args) > first and plain and obj.type != "this" \
-                and self._value_kind(obj) == "Array":
+        if first is not None and len(args) > first and writable and self._value_kind(obj) == "Array":
             stored = [self._translate_value(a) for a in args[first:]]
             out.append(Assign(loc=loc, id=PVar(receiver_text), exp=ExpStringConcat([receiver] + stored)))
+        # Keyed-collection writes (`map.set(k, v)`, `set.add(v)`) store the value argument into a
+        # proven Map/Set receiver, so a later receiver-only lookup (`map.get(k)`) carries it.
+        kind = self._value_kind(obj) if writable else None
+        value_pos = self._TYPES.receiver_only_writes.get(kind, {}).get(method) if kind else None
+        if value_pos is not None and len(args) > value_pos:
+            stored = self._translate_value(args[value_pos])
+            out.append(Assign(loc=loc, id=PVar(receiver_text), exp=ExpStringConcat([receiver, stored])))
         return out
 
     @staticmethod

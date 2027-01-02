@@ -122,6 +122,44 @@ def test_js_key_reaching_sink_directly_still_flagged():
     assert "CWE-78" in cwes(code, "javascript", "t.js")
 
 
+# ---- JS: Map/Set writes store the value, so a later lookup carries it ------
+
+@pytest.mark.parametrize("decl,store,read", [
+    # `map.set(k, v)` stores v into a proven Map; `map.get(k)` then returns attacker data
+    ("const m = new Map();", "m.set('k', req.query.v);", "m.get('k')"),
+    ("const m = new WeakMap();", "m.set(obj, req.query.v);", "m.get(obj)"),
+])
+def test_js_map_set_then_get_carries_stored_value(decl, store, read):
+    code = (APP + decl + "\napp.get('/x', function (req, res) {\n"
+            f"  {store}\n  eval({read});\n  res.send('ok');\n}});\n")
+    assert "CWE-94" in cwes(code, "javascript", "t.js")
+
+
+def test_js_set_add_then_iterate_carries_stored_value():
+    # `set.add(v)` stores v into a proven Set; iterating it yields attacker data
+    code = (APP + "const s = new Set();\napp.get('/x', function (req, res) {\n"
+            "  s.add(req.query.v);\n  for (const item of s) { eval(item); }\n"
+            "  res.send('ok');\n});\n")
+    assert "CWE-94" in cwes(code, "javascript", "t.js")
+
+
+def test_js_map_set_tainted_key_constant_value_stays_clean():
+    # the stored VALUE is a constant; a tainted key must not make the looked-up value attacker data
+    code = (APP + "const m = new Map();\napp.get('/x', function (req, res) {\n"
+            "  m.set(req.query.v, 'safe-constant');\n  eval(m.get('k'));\n"
+            "  res.send('ok');\n});\n")
+    assert "CWE-94" not in cwes(code, "javascript", "t.js")
+
+
+def test_js_set_add_on_unproven_receiver_does_not_store():
+    # `obj.add(v)` on a receiver the type model cannot prove a Set is not a collection write:
+    # a later `obj.get('k')` keeps default propagation rather than a spurious stored-value flow
+    code = (APP + "app.get('/x', function (req, res) {\n"
+            "  const bag = makeBag();\n  bag.add(req.query.v);\n  eval(bag.other());\n"
+            "  res.send('ok');\n});\n")
+    assert "CWE-94" not in cwes(code, "javascript", "t.js")
+
+
 # ---- Java: only a permissive hostname verifier is CWE-295 ----------------
 
 def _verifier(body, fields=""):

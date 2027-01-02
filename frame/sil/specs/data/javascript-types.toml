@@ -120,3 +120,13 @@ splice = 2
 [receiver_only_lookup]
 Map = ["get", "has"]
 Set = ["has"]
+
+# Keyed-collection methods that store a value argument INTO the receiver's contents, by receiver
+# kind: `map.set(k, v)` stores v (the argument at position 1, not the key), `set.add(v)` stores v
+# (position 0). Gated on a proven Map/Set receiver exactly like [receiver_only_lookup], so
+# `obj.set(...)` / `obj.add(...)` on an unproven receiver is untouched. A later receiver-only
+# lookup (`map.get(k)`) then carries what was stored. Keyed by receiver kind (WeakMap is "Map",
+# WeakSet is "Set"; see [constructors]).
+[receiver_only_writes]
+Map = { set = 1 }
+Set = { add = 0 }

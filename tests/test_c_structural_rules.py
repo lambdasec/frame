@@ -212,3 +212,30 @@ def test_assignment_as_call_argument_in_condition_is_not_cwe_480():
     # the assignment-as-condition mistake; the walk does not descend argument lists.
     code = "int foo(int);\nvoid f(void)\n{\n    int x = 0;\n    if (foo(x = 5))\n    {\n        return;\n    }\n}\n"
     assert not {f for f in findings(code) if f[0] == "CWE-480"}
+
+
+@pytest.mark.parametrize("lang", ["c", "cpp"])
+def test_compared_assignment_in_condition_is_not_cwe_480(lang):
+    # `(*p = 1) == 0`: the assignment's result is compared, so its value is used
+    # deliberately, not mistaken for `==`. A logical operator around it (`||`)
+    # does not make it a bare truth value.
+    code = ("int f(int *p)\n{\n    if (!p || (*p = 1) == 0)\n    {\n        return -1;\n    }\n"
+            "    return *p;\n}\n")
+    assert not {f for f in findings(code, lang) if f[0] == "CWE-480"}
+
+
+@pytest.mark.parametrize("lang", ["c", "cpp"])
+def test_parenthesized_assignment_in_condition_is_not_cwe_480(lang):
+    # Redundant parentheses around the assignment are the -Wparentheses intent
+    # signal: `if ((x = 5))` is deliberate, not the mistake.
+    code = "void f(void)\n{\n    int x = 0;\n    if ((x = 5))\n    {\n        return;\n    }\n}\n"
+    assert not {f for f in findings(code, lang) if f[0] == "CWE-480"}
+
+
+@pytest.mark.parametrize("lang", ["c", "cpp"])
+def test_whole_condition_assignment_with_logical_rhs_is_cwe_480(lang):
+    # `x = 5 || a` parses as `x = (5 || a)`: the condition as a whole is still an
+    # assignment used as the truth value, so it stays the mistake -- the
+    # true-positive twin of the compared/parenthesized cases.
+    code = "void f(int a)\n{\n    int x = 0;\n    if (x = 5 || a)\n    {\n        return;\n    }\n}\n"
+    assert ("CWE-480", 4) in findings(code, lang)
